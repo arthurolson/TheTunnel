@@ -385,7 +385,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 | Where | Version |
 |---|---|
 | Latest build (Builds/TheTunnelDev.apk) | 27.11.2026.2 (every player sees the others' lasers and the same menus) |
-| Meta store, ArtDev channel | 23.11.2026.3 (uploaded with Developer Hub) |
+| Meta store, ArtDev channel | 27.11.2026.2 (build ID 2660157034427597, uploaded with ovr-platform-util on 28.11.2026) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
 | Quest 3S 3497C10HC4041K | 24.11.2026.1 (Space Setup done 23.11.2026) |
