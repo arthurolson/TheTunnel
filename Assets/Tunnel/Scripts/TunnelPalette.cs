@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
@@ -29,6 +30,8 @@ using XRMultiplayer;
 /// (<see cref="ArMarkerCube"/>); AR canvas instead lays a virtual canvas on the physical panel the marker is taped to,
 /// which the marker paints on, and Copy to wall then copies its painting. While either runs, the status line shows
 /// its state on this headset.
+/// Close palette takes this palette and its marker away, for everyone (a pencil line being drawn goes on the wall
+/// first); the TS Menu's Paint button places a new one.
 /// Shared: everyone sees the same disks, choices and messages. Works locally when not connected.
 /// </summary>
 public class TunnelPalette : NetworkBehaviour
@@ -54,6 +57,7 @@ public class TunnelPalette : NetworkBehaviour
     [SerializeField] Button m_ClearRow;
     [SerializeField] Button m_RealRow;
     [SerializeField] Button m_CopyRow;
+    [SerializeField] Button m_CloseRow;
     [SerializeField] TMP_Text m_Status;
 
     [Header("Real marker")]
@@ -173,6 +177,7 @@ public class TunnelPalette : NetworkBehaviour
         m_ClearRow?.onClick.AddListener(PressClear);
         m_RealRow?.onClick.AddListener(() => RealMarkerTracker.Get().Toggle(this, m_BoardOverlay, m_BoardBrush));
         m_CopyRow?.onClick.AddListener(CopyToWall);
+        m_CloseRow?.onClick.AddListener(Close);
         m_ArCubeRow?.onClick.AddListener(() => ToggleArCube(ArMarkerCube.Shows.Cube));
         m_ArCanvasRow?.onClick.AddListener(() => ToggleArCube(ArMarkerCube.Shows.Canvas));
         SetStatus("Touch a disk with the marker's tip to take its colour. Select a disk here to change its colour.");
@@ -432,6 +437,18 @@ public class TunnelPalette : NetworkBehaviour
         TunnelSegmentPaint.ClearAll();
         Debug.Log("[Paint] every mark cleared from the walls and canvases (copies kept)");
         ShareStatus("Marks cleared from the walls and the canvas. Copies on the walls are kept (delete one with the TS Menu's Delete).");
+    }
+
+    // Takes this palette and its marker (or markers) away, for everyone; a pencil line in progress goes on the wall.
+    void Close()
+    {
+        var markers = TunnelMarker.all.Where(m => m != null && m.palette == this).ToArray();
+        foreach (var marker in markers)
+            marker.FinishPencilLine();
+        Debug.Log($"[Paint] palette closed, with {markers.Length} marker{(markers.Length == 1 ? "" : "s")}");
+        foreach (var marker in markers)
+            TunnelMenu.Delete(marker.gameObject);
+        TunnelMenu.Delete(gameObject);
     }
 
     // The painting on the real panel, on this headset, if there is one.

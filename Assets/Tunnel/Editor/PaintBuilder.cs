@@ -230,7 +230,7 @@ static class PaintBuilder
         background.color = menuPanel.color;
 
         var titleTemplate = control.Find("Container List/Title").gameObject;
-        var title = Text(titleTemplate, canvasRect, "Title", "Palette", new Vector2(-270f, 335f), new Vector2(500f, 60f));
+        var title = Text(titleTemplate, canvasRect, "Title", "Palette", new Vector2(-370f, 335f), new Vector2(300f, 60f));
         title.alignment = TextAlignmentOptions.Left;
 
         // Colour chooser: the TS Menu's, editing the selected disk's colour.
@@ -302,6 +302,10 @@ static class PaintBuilder
         var clear = Row("Clear Row", -70f, "Clear all marks");
         var real = Row("Real Marker Row", -130f, "□  Real marker");
         var copyRow = Row("Copy Row", -190f, "Copy to wall");
+        // Close, beside the title: takes the palette and its marker away.
+        var closeRow = Row("Close Row", 335f, "Close palette");
+        ((RectTransform)closeRow.transform).sizeDelta = new Vector2(220f, 50f);
+        ((RectTransform)closeRow.transform).anchoredPosition = new Vector2(-120f, 335f);
         // The AR marker's two uses, side by side in one row.
         var arCubeRow = Row("AR Cube Row", -250f, "□  AR cube");
         var arCanvasRow = Row("AR Canvas Row", -250f, "□  AR canvas");
@@ -340,6 +344,7 @@ static class PaintBuilder
         so.FindProperty("m_ClearRow").objectReferenceValue = clear;
         so.FindProperty("m_RealRow").objectReferenceValue = real;
         so.FindProperty("m_CopyRow").objectReferenceValue = copyRow;
+        so.FindProperty("m_CloseRow").objectReferenceValue = closeRow;
         so.FindProperty("m_ArCubeRow").objectReferenceValue = arCubeRow;
         so.FindProperty("m_ArCanvasRow").objectReferenceValue = arCanvasRow;
         so.FindProperty("m_ArCubePrefab").objectReferenceValue = arCube;
