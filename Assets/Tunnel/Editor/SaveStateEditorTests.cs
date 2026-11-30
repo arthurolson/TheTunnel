@@ -340,8 +340,9 @@ static class SaveStateEditorTests
             $"the list shows it, not uploaded (no token): \"{menu.saved.FirstOrDefault().info}\"");
         Field<Button>(menu, "m_SaveButton").onClick.Invoke();
         ids = TunnelStateStore.Ids();
-        Check(ids.Count == 2 && TunnelStateStore.Name(ids[1]) == "State 2", "saving again keeps State 2 beside it");
-        string secondId = ids.LastOrDefault();
+        // Two saves in the same second are ordered by their random letters, so find State 2 by its name.
+        string secondId = ids.FirstOrDefault(id => id != firstId);
+        Check(ids.Count == 2 && TunnelStateStore.Name(secondId) == "State 2", "saving again keeps State 2 beside it");
 
         // Change everything.
         TunnelClearAll.Clear();
@@ -475,7 +476,7 @@ static class SaveStateEditorTests
         foreach (var c in PaintingCopy.all.Where(c => c != null))
         {
             var marks = c.GetComponent<TunnelSegmentPaint>().SaveMarks();
-            Add($"painting copy {c.paintCanvasMeters.x:0.00} x {c.paintCanvasMeters.y:0.00} m, {marks.ops.Count(o => !o.endStroke)} ops/{marks.ops.Sum(o => o.stamps?.Length ?? 0)} chars", c.transform);
+            Add($"painting copy {c.paintCanvasMeters.x:0.00} x {c.paintCanvasMeters.y:0.00} m, {PaintSummary(marks)}", c.transform);
         }
         foreach (var f in TunnelFigure.all.Where(f => f != null))
             Add("figure", f.transform, 0.05f);
@@ -488,10 +489,47 @@ static class SaveStateEditorTests
             var look = root.GetComponentInChildren<TunnelSegmentAppearance>(true);
             var texture = root.GetComponentInChildren<TunnelSegmentTexture>(true);
             var marks = root.GetComponentInChildren<TunnelSegmentPaint>(true).SaveMarks();
-            int stamps = marks.ops.Sum(o => (o.stamps?.Length ?? 0));
             var hsva = look.colorHsva;
-            return $"colour {hsva.x:0.00},{hsva.y:0.00},{hsva.z:0.00},{hsva.w:0.00} texture \"{texture?.textureName}\" paint {marks.ops.Count(o => !o.endStroke)} ops/{stamps} chars";
+            return $"colour {hsva.x:0.00},{hsva.y:0.00},{hsva.z:0.00},{hsva.w:0.00} texture \"{texture?.textureName}\" paint {PaintSummary(marks)}";
         }));
         return result;
+    }
+
+    // What the marks draw, however they're split into batches (a restore puts a stroke's batches back as fewer):
+    // strokes, runs of one style, stamps, and a checksum of the stamps and styles in order.
+    static string PaintSummary(PaintMarks marks)
+    {
+        int strokes = 0, runs = 0, stamps = 0;
+        uint hash = 2166136261;
+        string last = null;
+        void Mix(byte b) { hash ^= b; hash *= 16777619; }
+        foreach (var op in marks.ops)
+        {
+            if (op.endStroke)
+            {
+                if (last != null)
+                {
+                    strokes++;
+                    Mix(0xFF);
+                }
+                last = null;
+                continue;
+            }
+            var bytes = System.Convert.FromBase64String(op.stamps ?? "");
+            if (bytes.Length < 4)
+                continue;
+            string style = $"{op.mode}/{op.color.r},{op.color.g},{op.color.b},{op.color.a}/{op.diameter:0.#####}";
+            if (style != last)
+            {
+                runs++;
+                foreach (char ch in style)
+                    Mix((byte)ch);
+                last = style;
+            }
+            foreach (var b in bytes)
+                Mix(b);
+            stamps += bytes.Length / 4;
+        }
+        return $"{strokes} strokes, {runs} runs, {stamps} stamps, checksum {hash:x8}";
     }
 }

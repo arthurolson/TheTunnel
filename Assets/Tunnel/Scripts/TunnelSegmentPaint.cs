@@ -94,6 +94,7 @@ public class TunnelSegmentPaint : NetworkBehaviour
     int m_HistoryStamps;
 
     readonly List<Mesh> m_MeshPool = new();
+    readonly List<(PaintStyle style, Vector2[] uvs)> m_Run = new(), m_Single = new();
     CommandBuffer m_Commands;
 
     void Awake()
@@ -266,7 +267,7 @@ public class TunnelSegmentPaint : NetworkBehaviour
     public System.Collections.IEnumerator ReplayInto(TunnelSegmentPaint target)
     {
         var history = m_History.ToArray();
-        int stamps = 0, thisFrame = 0;
+        int stamps = 0, thisFrame = 0, drawsThisFrame = 0;
         var uvs = new List<Vector2>();
         foreach (var (kind, style, packed) in history)
         {
@@ -275,18 +276,21 @@ public class TunnelSegmentPaint : NetworkBehaviour
             if (kind == OpKind.EndStroke)
             {
                 target.EndStroke();
-                continue;
             }
-            if (kind != OpKind.Stamps || packed == null)
-                continue;
-            uvs.Clear();
-            uvs.AddRange(Unpack(packed));
-            target.Draw(style, uvs);
-            stamps += uvs.Count;
-            thisFrame += uvs.Count;
-            if (thisFrame >= 2000)
+            else
             {
-                thisFrame = 0;
+                if (kind != OpKind.Stamps || packed == null)
+                    continue;
+                uvs.Clear();
+                uvs.AddRange(Unpack(packed));
+                target.Draw(style, uvs);
+                stamps += uvs.Count;
+                thisFrame += uvs.Count;
+            }
+            // A few thousand stamps and a few dozen messages a frame, so the network keeps up.
+            if (thisFrame >= 2000 || ++drawsThisFrame >= 60)
+            {
+                thisFrame = drawsThisFrame = 0;
                 yield return null;
             }
         }
@@ -331,39 +335,69 @@ public class TunnelSegmentPaint : NetworkBehaviour
         if (marks == null || marks.ops.Count == 0)
             yield break;
         yield return null;
-        int stamps = 0, thisFrame = 0;
+        int stamps = 0, draws = 0, stampsThisFrame = 0, drawsThisFrame = 0;
+        // A stroke was saved a frame's stamps at a time: batches in a row with the same style are put back as one.
         var uvs = new List<Vector2>();
+        PaintStyle style = default;
+        int frames = 1;
         foreach (var op in marks.ops)
         {
             if (this == null)
                 yield break;
-            if (op.endStroke)
+            if (!op.endStroke)
             {
-                EndStroke();
-                continue;
+                byte[] bytes;
+                try { bytes = System.Convert.FromBase64String(op.stamps ?? ""); }
+                catch (System.FormatException) { continue; }
+                var packed = new ushort[bytes.Length / 2];
+                System.Buffer.BlockCopy(bytes, 0, packed, 0, packed.Length * 2);
+                if (packed.Length < 2)
+                    continue;
+                var opStyle = new PaintStyle((PaintMode)op.mode, op.color, op.diameter);
+                if (uvs.Count > 0 && SameStyle(style, opStyle) && uvs.Count < k_MaxStampsPerMessage)
+                {
+                    uvs.AddRange(Unpack(packed));
+                    continue;
+                }
+                Flush();
+                style = opStyle;
+                uvs.AddRange(Unpack(packed));
             }
-            byte[] bytes;
-            try { bytes = System.Convert.FromBase64String(op.stamps ?? ""); }
-            catch (System.FormatException) { continue; }
-            var packed = new ushort[bytes.Length / 2];
-            System.Buffer.BlockCopy(bytes, 0, packed, 0, packed.Length * 2);
-            uvs.Clear();
-            uvs.AddRange(Unpack(packed));
-            if (uvs.Count == 0)
-                continue;
-            Draw(new PaintStyle((PaintMode)op.mode, op.color, op.diameter), uvs);
-            stamps += uvs.Count;
-            thisFrame += uvs.Count;
-            if (thisFrame >= 4000)
+            else
             {
-                thisFrame = 0;
+                Flush();
+                EndStroke();
+                drawsThisFrame++;
+            }
+            // A few thousand stamps and a few dozen draws a frame, so the headset's canvas and the network keep up.
+            if (stampsThisFrame >= 4000 || drawsThisFrame >= 60)
+            {
+                stampsThisFrame = drawsThisFrame = 0;
+                frames++;
                 yield return null;
             }
         }
+        Flush();
         if (this != null)
             EndStroke();
-        Debug.Log($"[SaveState] painted {stamps} saved stamps back on {name}");
+        Debug.Log($"[SaveState] painted {stamps} saved stamps back on {name}: {marks.ops.Count} saved batches as {draws} draws over {frames} frames");
+
+        void Flush()
+        {
+            if (uvs.Count == 0)
+                return;
+            Draw(style, uvs);
+            stamps += uvs.Count;
+            stampsThisFrame += uvs.Count;
+            draws++;
+            drawsThisFrame++;
+            uvs.Clear();
+        }
     }
+
+    static bool SameStyle(PaintStyle a, PaintStyle b) =>
+        a.mode == b.mode && a.color.r == b.color.r && a.color.g == b.color.g && a.color.b == b.color.b
+        && a.color.a == b.color.a && Mathf.Approximately(a.diameter, b.diameter);
 
     // At most this many stamps, evenly picked along the way (the first and last kept).
     static Vector2[] Thin(List<Vector2> uvs, int most)
@@ -511,24 +545,34 @@ public class TunnelSegmentPaint : NetworkBehaviour
         if (m_Pending.Count > 0)
         {
             BeginTarget(m_CanvasTexture);
+            // Stamps in a row of the same kind (paint, airbrush or eraser) within one stroke go in one mesh: colour and
+            // size are per stamp, so it looks the same, and a restore's thousands of small batches stay a few draws.
+            m_Run.Clear();
             foreach (var (kind, style, uvs) in m_Pending)
             {
-                switch (kind)
+                if (kind == OpKind.Stamps)
                 {
-                    case OpKind.Clear:
-                        m_Commands.ClearRenderTarget(true, true, Color.clear);
-                        m_HasPaint = false;
-                        break;
-                    case OpKind.EndStroke:
-                        m_Commands.ClearRenderTarget(true, false, Color.clear); // the stencil
-                        break;
-                    default:
-                        DrawStamps(style, uvs, ref meshes);
-                        if (style.mode != PaintMode.Eraser)
-                            m_HasPaint = true;
-                        break;
+                    if (uvs == null || uvs.Length == 0)
+                        continue;
+                    if (m_Run.Count > 0 && Pass(m_Run[0].style) != Pass(style))
+                        DrawRun(ref meshes);
+                    m_Run.Add((style, uvs));
+                    if (style.mode != PaintMode.Eraser)
+                        m_HasPaint = true;
+                    continue;
+                }
+                DrawRun(ref meshes);
+                if (kind == OpKind.Clear)
+                {
+                    m_Commands.ClearRenderTarget(true, true, Color.clear);
+                    m_HasPaint = false;
+                }
+                else
+                {
+                    m_Commands.ClearRenderTarget(true, false, Color.clear); // the stencil
                 }
             }
+            DrawRun(ref meshes);
             m_Pending.Clear();
         }
 
@@ -561,32 +605,67 @@ public class TunnelSegmentPaint : NetworkBehaviour
         m_Commands.SetViewProjectionMatrices(Matrix4x4.identity, Matrix4x4.Ortho(0f, 1f, 0f, 1f, -1f, 1f));
     }
 
-    // One quad per stamp: corners in canvas space, the stamp's corner (-1..1) and centre for the brush shader.
+    static int Pass(PaintStyle style) => style.mode switch
+    {
+        PaintMode.Airbrush => k_AirPass,
+        PaintMode.Eraser => k_ErasePass,
+        _ => k_HardPass,
+    };
+
+    // Draws the stamps gathered in m_Run (all for one pass) as one mesh, and empties it.
+    void DrawRun(ref int meshIndex)
+    {
+        if (m_Run.Count == 0)
+            return;
+        DrawStamps(m_Run, ref meshIndex);
+        m_Run.Clear();
+    }
+
     void DrawStamps(PaintStyle style, Vector2[] uvs, ref int meshIndex)
     {
         if (uvs == null || uvs.Length == 0)
             return;
+        m_Single.Clear();
+        m_Single.Add((style, uvs));
+        DrawStamps(m_Single, ref meshIndex);
+    }
+
+    // One quad per stamp, in order, in one mesh (all the batches use the same pass): corners in canvas space, the
+    // stamp's corner (-1..1) and centre for the brush shader, and its colour.
+    void DrawStamps(List<(PaintStyle style, Vector2[] uvs)> batches, ref int meshIndex)
+    {
+        int count = 0;
+        foreach (var (_, uvs) in batches)
+            count += uvs?.Length ?? 0;
+        if (count == 0)
+            return;
         var meters = canvasMeters;
-        var half = new Vector2(style.diameter * 0.5f / meters.x, style.diameter * 0.5f / meters.y);
-        var vertices = new Vector3[uvs.Length * 4];
-        var corners = new Vector2[uvs.Length * 4];
-        var centers = new Vector2[uvs.Length * 4];
-        var colors = new Color32[uvs.Length * 4];
-        var triangles = new int[uvs.Length * 6];
-        for (int i = 0; i < uvs.Length; i++)
+        var vertices = new Vector3[count * 4];
+        var corners = new Vector2[count * 4];
+        var centers = new Vector2[count * 4];
+        var colors = new Color32[count * 4];
+        var triangles = new int[count * 6];
+        int i = 0;
+        foreach (var (style, uvs) in batches)
         {
-            var c = uvs[i];
-            for (int k = 0; k < 4; k++)
+            if (uvs == null)
+                continue;
+            var half = new Vector2(style.diameter * 0.5f / meters.x, style.diameter * 0.5f / meters.y);
+            foreach (var c in uvs)
             {
-                var corner = new Vector2(k == 1 || k == 2 ? 1f : -1f, k >= 2 ? 1f : -1f);
-                vertices[i * 4 + k] = new Vector3(c.x + corner.x * half.x, c.y + corner.y * half.y, 0f);
-                corners[i * 4 + k] = corner;
-                centers[i * 4 + k] = c;
-                colors[i * 4 + k] = style.color;
+                for (int k = 0; k < 4; k++)
+                {
+                    var corner = new Vector2(k == 1 || k == 2 ? 1f : -1f, k >= 2 ? 1f : -1f);
+                    vertices[i * 4 + k] = new Vector3(c.x + corner.x * half.x, c.y + corner.y * half.y, 0f);
+                    corners[i * 4 + k] = corner;
+                    centers[i * 4 + k] = c;
+                    colors[i * 4 + k] = style.color;
+                }
+                int v = i * 4, t = i * 6;
+                triangles[t] = v; triangles[t + 1] = v + 2; triangles[t + 2] = v + 1;
+                triangles[t + 3] = v; triangles[t + 4] = v + 3; triangles[t + 5] = v + 2;
+                i++;
             }
-            int v = i * 4, t = i * 6;
-            triangles[t] = v; triangles[t + 1] = v + 2; triangles[t + 2] = v + 1;
-            triangles[t + 3] = v; triangles[t + 4] = v + 3; triangles[t + 5] = v + 2;
         }
         if (meshIndex == m_MeshPool.Count)
             m_MeshPool.Add(new Mesh { name = "Paint Stamps", indexFormat = IndexFormat.UInt32 });
@@ -597,13 +676,7 @@ public class TunnelSegmentPaint : NetworkBehaviour
         mesh.uv2 = centers;
         mesh.colors32 = colors;
         mesh.triangles = triangles;
-        int pass = style.mode switch
-        {
-            PaintMode.Airbrush => k_AirPass,
-            PaintMode.Eraser => k_ErasePass,
-            _ => k_HardPass,
-        };
-        m_Commands.DrawMesh(mesh, Matrix4x4.identity, m_Brush, 0, pass);
+        m_Commands.DrawMesh(mesh, Matrix4x4.identity, m_Brush, 0, Pass(batches[0].style));
     }
 
     bool EnsureCanvas()
