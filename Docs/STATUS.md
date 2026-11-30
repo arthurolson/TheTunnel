@@ -390,7 +390,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 | Meta store, ArtDev channel | 27.11.2026.2 (build ID 2660157034427597, uploaded with ovr-platform-util on 28.11.2026) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
-| Quest 3S 3497C10HC4041K | 27.11.2026.2 (Space Setup done 23.11.2026; has a GitHub token since 30.11.2026) |
+| Quest 3S 3497C10HC4041K | 30.11.2026.3 (launch-tested: starts, focused, stands on the Space Setup floor, reads the shared states, no errors; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026) |
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
 | Quest 3 2G0YC1ZF760BMQ | 27.11.2026.1 (launch-tested: starts, focused, occlusion on, no errors) |
 | Quest 3 2G0YC1ZF7X0DTC | 25.11.2026.2 (launch-tested: starts; no Space Setup floor arrived, as on 24.11.2026.1) |
