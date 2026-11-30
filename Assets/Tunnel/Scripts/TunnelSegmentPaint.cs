@@ -381,6 +381,8 @@ public class TunnelSegmentPaint : NetworkBehaviour
         if (this != null)
             EndStroke();
         Debug.Log($"[SaveState] painted {stamps} saved stamps back on {name}: {marks.ops.Count} saved batches as {draws} draws over {frames} frames");
+        if (PaintDebug.on && this != null)
+            yield return SaveCanvasPicture("restored");
 
         void Flush()
         {
@@ -393,6 +395,34 @@ public class TunnelSegmentPaint : NetworkBehaviour
             drawsThisFrame++;
             uvs.Clear();
         }
+    }
+
+    // For checking a headset's canvas against the saved marks: once everything waiting is drawn, saves the canvas as
+    // a picture in the app's storage (Paint debug/<segment>-<time>-<how>.png). Only with paint-debug.txt there.
+    System.Collections.IEnumerator SaveCanvasPicture(string what)
+    {
+        for (int guard = 0; guard < 3000 && this != null && m_Pending.Count > 0; guard++)
+            yield return null;
+        yield return null;
+        if (this == null)
+            yield break;
+        var picture = ReadCanvas();
+        if (picture == null)
+            yield break;
+        try
+        {
+            string folder = System.IO.Path.Combine(Application.persistentDataPath, "Paint debug");
+            System.IO.Directory.CreateDirectory(folder);
+            string file = System.IO.Path.Combine(folder,
+                $"{name.Replace("(Clone)", "")}-{all.IndexOf(this)}-{System.DateTime.Now:HHmmss}-{what}-{(PaintDebug.batched ? "batched" : "one stroke a frame")}.png");
+            System.IO.File.WriteAllBytes(file, picture.EncodeToPNG());
+            Debug.Log($"[Paint] saved the canvas of {name} as {file}");
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning($"[Paint] couldn't save the canvas picture: {e.Message}");
+        }
+        Destroy(picture);
     }
 
     static bool SameStyle(PaintStyle a, PaintStyle b) =>
@@ -547,9 +577,13 @@ public class TunnelSegmentPaint : NetworkBehaviour
             BeginTarget(m_CanvasTexture);
             // Stamps in a row of the same kind (paint, airbrush or eraser) within one stroke go in one mesh: colour and
             // size are per stamp, so it looks the same, and a restore's thousands of small batches stay a few draws.
+            // At most one end of a stroke (or clear) a frame, the last thing drawn, as when painting live: on the
+            // headset (Vulkan) a frame that cleared the stencil several times lost most of a restored painting's paint.
             m_Run.Clear();
+            int done = 0;
             foreach (var (kind, style, uvs) in m_Pending)
             {
+                done++;
                 if (kind == OpKind.Stamps)
                 {
                     if (uvs == null || uvs.Length == 0)
@@ -571,9 +605,14 @@ public class TunnelSegmentPaint : NetworkBehaviour
                 {
                     m_Commands.ClearRenderTarget(true, false, Color.clear); // the stencil
                 }
+                if (!PaintDebug.batched)
+                    break;
             }
             DrawRun(ref meshes);
-            m_Pending.Clear();
+            if (done >= m_Pending.Count)
+                m_Pending.Clear();
+            else
+                m_Pending.RemoveRange(0, done); // the rest next frame
         }
 
         if (m_PreviewDirty)
@@ -727,6 +766,38 @@ public class TunnelSegmentPaint : NetworkBehaviour
         m_Overlay.SetVector(s_CanvasSize, new Vector4(w, h, 0f, 0f));
         Debug.Log($"[Paint] {name}: canvas {w} x {h} ({meters.x / w * 1000f:0.0} mm texels)");
         return true;
+    }
+
+    /// <summary>
+    /// For tracking down paint that doesn't come back on a headset: with a file paint-debug.txt in the app's storage,
+    /// each restored canvas is saved as a picture; if the file says "batched", a frame draws every end of a stroke
+    /// waiting (as before 30.11.2026.2) instead of at most one.
+    /// </summary>
+    static class PaintDebug
+    {
+        static bool s_Read, s_On, s_Batched;
+        public static bool on { get { Read(); return s_On; } }
+        public static bool batched { get { Read(); return s_Batched; } }
+
+        static void Read()
+        {
+            if (s_Read)
+                return;
+            s_Read = true;
+            try
+            {
+                string path = System.IO.Path.Combine(Application.persistentDataPath, "paint-debug.txt");
+                if (!System.IO.File.Exists(path))
+                    return;
+                s_On = true;
+                s_Batched = System.IO.File.ReadAllText(path).Contains("batched");
+                Debug.Log($"[Paint] paint-debug.txt: restored canvases are saved as pictures; {(s_Batched ? "every end of a stroke waiting is drawn in one frame" : "one end of a stroke a frame")}");
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning($"[Paint] couldn't read paint-debug.txt: {e.Message}");
+            }
+        }
     }
 
     static RenderTexture MakeTexture(string name, int width, int height, GraphicsFormat depthFormat)

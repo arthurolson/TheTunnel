@@ -713,9 +713,9 @@ static class ArMarkerEditorTests
         foreach (var (name, paint) in scenarios)
         {
             source.Clear();
-            Call(source, "LateUpdate");
+            Drawn(source);
             paint();
-            Call(source, "LateUpdate");
+            Drawn(source);
             report.AppendLine($"  {name}: {Compare(source, Copy(source, cube.canvasPaintMeters), out bool same)}");
             if (same)
                 ok++;
@@ -723,10 +723,10 @@ static class ArMarkerEditorTests
 
         // Everything at once, without clearing in between.
         source.Clear();
-        Call(source, "LateUpdate");
+        Drawn(source);
         foreach (var (_, paint) in scenarios)
             paint();
-        Call(source, "LateUpdate");
+        Drawn(source);
         string all = Compare(source, Copy(source, cube.canvasPaintMeters), out bool allSame);
         report.AppendLine($"  all of it on one canvas: {all}");
         if (allSame)
@@ -743,7 +743,7 @@ static class ArMarkerEditorTests
         TunnelSegmentPaint Copy(TunnelSegmentPaint from, Vector2 meters)
         {
             TunnelPalette.FinishPencilLines(); // as Copy to wall does first
-            Call(from, "LateUpdate");
+            Drawn(from);
             var holder = new GameObject("Copy Holder");
             holder.SetActive(false);
             var copy = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Tunnel/Paint/Paint_Copy_Networked.prefab"),
@@ -755,8 +755,17 @@ static class ArMarkerEditorTests
             var replay = from.ReplayInto(paint);
             while (replay.MoveNext())
                 Call(paint, "LateUpdate");
-            Call(paint, "LateUpdate");
+            Drawn(paint);
             return paint;
+        }
+
+        // Frames until everything waiting is on the canvas (a frame draws at most one end of a stroke).
+        void Drawn(TunnelSegmentPaint paint)
+        {
+            var pending = (System.Collections.IList)typeof(TunnelSegmentPaint).GetField("m_Pending", flags).GetValue(paint);
+            Call(paint, "LateUpdate");
+            for (int guard = 0; guard < 100000 && pending.Count > 0; guard++)
+                Call(paint, "LateUpdate");
         }
     }
 
