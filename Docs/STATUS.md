@@ -394,4 +394,4 @@ What has been built, what is in progress, and where each build is. Updated as wo
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
 | Quest 3 2G0YC1ZF760BMQ | 27.11.2026.1 (launch-tested: starts, focused, occlusion on, no errors) |
 | Quest 3 2G0YC1ZF7X0DTC | 25.11.2026.2 (launch-tested: starts; no Space Setup floor arrived, as on 24.11.2026.1) |
-| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 30.11.2026.2 (launch-tested: starts, stands on the Space Setup floor, reads the shared states; has paint-debug.txt; log buffer 16 MB) |
+| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 30.11.2026.3 (launch-tested: starts, focused, stands on the Space Setup floor, reads the shared states, no errors) |
