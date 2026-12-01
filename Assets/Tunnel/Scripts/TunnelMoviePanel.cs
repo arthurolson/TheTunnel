@@ -8,7 +8,8 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 
 /// <summary>
 /// A container's 3D movie menu (see <see cref="TunnelMovie"/>), shown beside the container. Its top row chooses the
-/// movie from every one there is (the two built in, Antibody action and Ligand binding, then those people made), with ◄
+/// movie from every one there is (the three built in, Antibody action, Ligand binding and Atorvastatin orbitals, then
+/// those people made), with ◄
 /// and ► (or a tap on the name for the next); choosing another while one plays stops it. Under it, New movie... opens
 /// the New movie menu beside this one, for everyone (see <see cref="TunnelNewMoviePanel"/>), and Delete movie deletes
 /// the movie chosen, for everyone, if someone made it (a second tap confirms; the built-in two can't be deleted). The
@@ -22,6 +23,8 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 /// how long each antibody or ligand stays bound) and Save starting state (which asks for a name on its keyboard,
 /// then saves; the name offered is the movie's). Its status shows what is happening, what is in the container (viruses
 /// and antibodies, or EGFRs and ligands), and the latest message.
+/// With Atorvastatin orbitals chosen, Start, Pause, Play, Play again, the sites and both sliders don't apply and are
+/// greyed; the status says which orbital is shown, chosen on the orbital menu (see <see cref="TunnelOrbitalPanel"/>).
 /// Anyone can take it by the bar along its top and move it, for everyone; let go of within 25 cm of a flat tunnel
 /// wall, it lies flat on the wall, like a sign. Hiding the controls (TS Menu > Containers) and showing them again
 /// puts it back beside the container.
@@ -525,16 +528,24 @@ public class TunnelMoviePanel : MonoBehaviour
         SetRow(m_MatchSizeRow, canMatch ? $"Match {movie.sizeLabel}" : "Match size", canMatch);
         bool armed = m_DeleteArmedFor == movie.id && Time.unscaledTime <= m_DeleteArmedUntil;
         SetRow(m_DeleteMovieRow, armed ? "<color=#F55>Tap again</color>" : "Delete", !movie.builtIn);
-        SetRow(m_StartRow, $"{(state == TunnelMovie.State.Ended ? "Start again" : "Start")}  <color=#AAA>{movie.name}</color>", state == TunnelMovie.State.Ready || state == TunnelMovie.State.Ended);
-        SetRow(m_PauseRow, "Pause", state == TunnelMovie.State.Playing);
-        SetRow(m_PlayRow, "Play", state == TunnelMovie.State.Paused);
+        bool orbitals = movie.showsOrbitals;
+        if (orbitals)
+            SetRow(m_StartRow, "<color=#AAA>Nothing to start: use the orbital menu</color>", false);
+        else
+            SetRow(m_StartRow, $"{(state == TunnelMovie.State.Ended ? "Start again" : "Start")}  <color=#AAA>{movie.name}</color>", state == TunnelMovie.State.Ready || state == TunnelMovie.State.Ended);
+        SetRow(m_PauseRow, "Pause", state == TunnelMovie.State.Playing && !orbitals);
+        SetRow(m_PlayRow, "Play", state == TunnelMovie.State.Paused && !orbitals);
         SetRow(m_PlayAgainRow, state == TunnelMovie.State.Restarting
                 ? $"Starting again in {m_Movie.countdown} s..."
                 : state == TunnelMovie.State.Ready
                 ? "Play again  <color=#AAA>(once it has started)</color>"
                 : "Play again  <color=#AAA>all let go, then from the start</color>",
-            m_Movie.canPlayAgain);
-        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (ligands ? "  Show capture spheres" : "  Show binding sites"), true);
+            m_Movie.canPlayAgain && !orbitals);
+        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (ligands ? "  Show capture spheres" : "  Show binding sites"), !orbitals);
+        if (m_DiameterSlider != null && m_DiameterSlider.interactable == orbitals)
+            m_DiameterSlider.interactable = !orbitals;
+        if (m_BindingTimeSlider != null && m_BindingTimeSlider.interactable == orbitals)
+            m_BindingTimeSlider.interactable = !orbitals;
         SetRow(m_SaveRow, state == TunnelMovie.State.Ready ? "Save starting state..." : "Save starting state...  <color=#AAA>as it was at the start</color>", m_Saving == null);
 
         string stateText = state switch
@@ -551,7 +562,17 @@ public class TunnelMoviePanel : MonoBehaviour
             if (m_Title.text != title)
                 m_Title.text = title;
         }
-        if (m_Status != null)
+        if (m_Status != null && orbitals)
+        {
+            var shown = m_Movie.GetComponent<TunnelOrbitals>();
+            string what = shown != null && shown.data != null
+                ? $"<color=#AAA>In the container:</color> {shown.data.name}, orbital {shown.orbital} ({TunnelOrbitals.Label(shown.orbital, shown.data.homo)}) at ×{shown.level:0.0}\n"
+                : "<color=#F55>This build has no orbitals for this movie.</color>\n";
+            string text = what + (m_Note.Length > 0 ? m_Note : m_Movie.message);
+            if (m_Status.text != text)
+                m_Status.text = text;
+        }
+        else if (m_Status != null)
         {
             int capsids = m_Movie.CountCapsids(), covered = m_Movie.CountCovered(), antibodies = m_Movie.CountAntibodies(), bound = m_Movie.CountBound();
             string coveredText = covered == 0 ? "" : ligands ? $" ({covered} with {movie.BinderWord(1)} bound)" : $" ({covered} fully covered)";

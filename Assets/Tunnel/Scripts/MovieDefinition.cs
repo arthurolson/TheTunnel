@@ -21,14 +21,18 @@ public enum MovieColourEffect : byte
 /// binding time), how a receptor shows what is bound to it (its colour), the magnification its molecules are made at
 /// (choosing it sets the Molecules list's Magnification to it), and, for a movie someone made with the New movie menu,
 /// how many of each fill the container and the container's medium and heat to start with.
-/// The two built in (Antibody action and Ligand binding) are always there; the ones people make are stored on the
-/// host (see <see cref="MovieLibrary"/>) and shared with everyone.
+/// The three built in (Antibody action, Ligand binding and Atorvastatin orbitals) are always there; the ones people make
+/// are stored on the host (see <see cref="MovieLibrary"/>) and shared with everyone.
+/// A movie can instead show a molecule's orbitals (<see cref="orbitals"/>, Atorvastatin orbitals): nothing binds; the
+/// molecule and one of its molecular orbitals are shown in the container, with their own menu (see
+/// <see cref="TunnelOrbitals"/>).
 /// </summary>
 [Serializable]
 public class MovieDefinition
 {
     public const string k_AntibodyActionId = "antibody-action";
     public const string k_LigandBindingId = "ligand-binding";
+    public const string k_AtorvastatinOrbitalsId = "atorvastatin-orbitals";
 
     [Tooltip("Stays the same for the movie's life: 'antibody-action', 'ligand-binding' or 'user-...'.")]
     public string id;
@@ -67,6 +71,12 @@ public class MovieDefinition
     public string created;
     public string createdWith; // the app's version
 
+    [Tooltip("A molecule whose orbitals it shows instead of binding (its data's name, such as Atorvastatin); empty for a binding movie.")]
+    public string orbitals;
+
+    /// <summary>Whether it shows a molecule's orbitals (nothing binds; see <see cref="TunnelOrbitals"/>).</summary>
+    public bool showsOrbitals => !string.IsNullOrEmpty(orbitals);
+
     /// <summary>Antibodies (IGG) binding the viruses' sites; each virus shifts toward green as its sites are taken.</summary>
     public static MovieDefinition AntibodyAction => new()
     {
@@ -98,19 +108,34 @@ public class MovieDefinition
         colour = new Color(0.55f, 0.82f, 1f, 1f),
     };
 
-    /// <summary>The two built-in movies, in the order the menu lists them.</summary>
-    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding };
+    /// <summary>
+    /// The drug atorvastatin as a ball-and-stick model with one of its molecular orbitals round it (blue positive, red
+    /// negative), chosen on its own menu by number and isosurface level, as in Mol*'s alpha-orbitals demo.
+    /// </summary>
+    public static MovieDefinition AtorvastatinOrbitals => new()
+    {
+        id = k_AtorvastatinOrbitalsId,
+        name = "Atorvastatin orbitals",
+        builtIn = true,
+        receptor = "",
+        binder = "",
+        orbitals = "Atorvastatin",
+        colour = new Color(0.35f, 0.6f, 1f, 1f),
+    };
+
+    /// <summary>The three built-in movies, in the order the menu lists them.</summary>
+    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals };
 
     /// <summary>Whether a molecule with binding sites takes part in this movie as its receptor.</summary>
     public bool Includes(CapsidSites capsid)
     {
-        if (capsid == null || capsid.pocket != pocket || !Same(capsid.binds, binder))
+        if (capsid == null || showsOrbitals || capsid.pocket != pocket || !Same(capsid.binds, binder))
             return false;
         return string.IsNullOrEmpty(receptor) || Same(CapsidSites.MoleculeName(capsid.gameObject), receptor);
     }
 
     /// <summary>Whether a molecule is this movie's binder (by its name in the Molecules list).</summary>
-    public bool IsBinder(GameObject molecule) => molecule != null && Same(CapsidSites.MoleculeName(molecule), binder);
+    public bool IsBinder(GameObject molecule) => molecule != null && !showsOrbitals && Same(CapsidSites.MoleculeName(molecule), binder);
 
     static bool Same(string a, string b) => string.Equals(a ?? "", b ?? "", StringComparison.OrdinalIgnoreCase);
 
@@ -162,6 +187,7 @@ public class MovieDefinition
         viscosity = viscosity,
         temperature = temperature,
         motion = (byte)(Enum.TryParse(motion, out TunnelContainer.Motion m) ? m : TunnelContainer.Motion.Random),
+        orbitals = Fixed32(orbitals),
     };
 
     static FixedString64Bytes Fixed64(string text)
@@ -203,6 +229,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
     public float viscosity;
     public float temperature;
     public byte motion;
+    public FixedString32Bytes orbitals;
 
     public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
     {
@@ -224,6 +251,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
         serializer.SerializeValue(ref viscosity);
         serializer.SerializeValue(ref temperature);
         serializer.SerializeValue(ref motion);
+        serializer.SerializeValue(ref orbitals);
     }
 
     public bool Equals(MovieEntry other) =>
@@ -231,7 +259,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
         && builtIn == other.builtIn && pocket == other.pocket && receptors == other.receptors && binders == other.binders && magnification == other.magnification
         && captureRadius == other.captureRadius && siteDiameter == other.siteDiameter && bindingTime == other.bindingTime
         && colourEffect == other.colourEffect && colour == other.colour && hasStart == other.hasStart
-        && viscosity == other.viscosity && temperature == other.temperature && motion == other.motion;
+        && viscosity == other.viscosity && temperature == other.temperature && motion == other.motion && orbitals.Equals(other.orbitals);
 
     public override bool Equals(object obj) => obj is MovieEntry other && Equals(other);
 
@@ -257,6 +285,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
         viscosity = viscosity,
         temperature = temperature,
         motion = ((TunnelContainer.Motion)motion).ToString(),
+        orbitals = orbitals.ToString(),
     };
 }
 
@@ -265,7 +294,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
 /// file per movie in the app's own storage (3D Movies/Movie definitions/&lt;id&gt;.json under
 /// Application.persistentDataPath), so they are there again after the app restarts. Only the host reads and writes
 /// them; the other players see the host's list through each container's movie (see <see cref="TunnelMovie.movies"/>).
-/// The two built-in movies are not stored here and can't be deleted.
+/// The built-in movies are not stored here and can't be deleted.
 /// </summary>
 public static class MovieLibrary
 {
@@ -378,7 +407,7 @@ public static class MovieLibrary
     /// <summary>Removes a movie made here (never a built-in one). True if there was one.</summary>
     public static bool Delete(string id)
     {
-        if (string.IsNullOrEmpty(id) || id == MovieDefinition.k_AntibodyActionId || id == MovieDefinition.k_LigandBindingId)
+        if (string.IsNullOrEmpty(id) || id == MovieDefinition.k_AntibodyActionId || id == MovieDefinition.k_LigandBindingId || id == MovieDefinition.k_AtorvastatinOrbitalsId)
             return false;
         var movie = Find(id);
         string path = PathOf(id);

@@ -18,6 +18,7 @@ GameObject:
   - component: {fileID: 1203998025758367699}
   - component: {fileID: 4843898452584592835}
   - component: {fileID: 673636216158446994}
+  - component: {fileID: 3751546893793580033}
   m_Layer: 0
   m_Name: Container_Box_Networked
   m_TagString: Untagged
@@ -403,3 +404,24 @@ MonoBehaviour:
   m_PanelGap: 0.04
   m_RestartDelay: 5
   m_PanelSnapDistance: 0.25
+--- !u!114 &3751546893793580033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2873252042790380236}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6d22562a507d04f2aaa6f935b7361377, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TunnelOrbitals
+  ShowTopMostFoldoutHeaderGroup: 1
+  m_Data:
+  - {fileID: 4900000, guid: 8514d03aae34b4b428e1b3b1da95e6ed, type: 3}
+  m_PanelPrefab: {fileID: 3949803757759363014, guid: d90c926642e1c45479227149a4ff099b, type: 3}
+  m_ModelMaterial: {fileID: 2100000, guid: 55cb5215356ad4ae99f05b61407ba27d, type: 2}
+  m_PositiveMaterial: {fileID: 2100000, guid: ec407940b1e324991b854760a518cd36, type: 2}
+  m_NegativeMaterial: {fileID: 2100000, guid: 1fde84a2009e24fdbb4a90639d35bf9d, type: 2}
+  m_Fill: 0.85
+  m_PanelGap: 0.04

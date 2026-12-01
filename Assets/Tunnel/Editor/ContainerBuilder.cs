@@ -201,6 +201,8 @@ static class ContainerBuilder
                 movieSo.FindProperty("m_PanelPrefab").objectReferenceValue = AssetDatabase.LoadAssetAtPath<TunnelMoviePanel>(k_MoviePanelPath);
                 movieSo.FindProperty("m_Prefabs").objectReferenceValue = AssetDatabase.LoadAssetAtPath<TunnelPrefabRegistry>(k_RegistryPath);
                 movieSo.ApplyModifiedPropertiesWithoutUndo();
+                // Its Atorvastatin orbitals movie's model, menu and materials (Tunnel > Movie > Build Orbitals).
+                OrbitalBuilder.AddTo(container);
             }
 
             string path = $"{k_Folder}/{container.name}.prefab";

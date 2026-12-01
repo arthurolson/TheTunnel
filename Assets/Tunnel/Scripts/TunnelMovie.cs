@@ -25,6 +25,9 @@ using UnityEngine;
 /// scale, 10 Å at first; see <see cref="captureRadius"/>), and a free ligand that touches it glides into its pose in the
 /// crystal structure (9S3X), stays bound for the binding time, and is then let go out of the pocket, resting briefly
 /// before it can bind again. An EGFR with its ligand bound is light blue.
+/// Atorvastatin orbitals, the third, binds nothing: the drug atorvastatin and one of its molecular orbitals are shown
+/// in the container, chosen on an orbital menu of their own beside it (see <see cref="TunnelOrbitals"/>); Start and the
+/// binding controls don't apply to it.
 /// A movie someone made fills the container with its receptors and binders when it is created, scattered and moving,
 /// and sets the container's medium and heat whenever it is chosen.
 /// Its controls are a small menu beside the container (shown by the TS Menu's Containers list, see
@@ -449,6 +452,11 @@ public class TunnelMovie : NetworkBehaviour
         if (setSize && movie.magnification > 0)
             TunnelMoleculeMenu.SetMagnification(movie.sizeToUse);
         string size = movie.magnification > 0 ? $" at {movie.sizeLabel}" : "";
+        if (movie.showsOrbitals)
+        {
+            Announce($"{movie.name} chosen: the molecule and one of its orbitals are in the container. Choose the orbital and its level on the orbital menu beside it.");
+            return;
+        }
         Announce(movie.builtIn ? $"{movie.name}{size} chosen: the Molecules list now makes molecules{size}. Press Start."
             : $"{movie.name}{size} chosen: {movie.receptors} {movie.ReceptorWord(movie.receptors)} and {movie.binders} {movie.BinderWord(movie.binders)}. Press Start.");
     }
@@ -862,6 +870,11 @@ public class TunnelMovie : NetworkBehaviour
         if (state != State.Ready && state != State.Ended)
             return;
         var movie = definition;
+        if (movie.showsOrbitals)
+        {
+            Announce($"{movie.name} has nothing to start: choose the orbital and its level on the orbital menu beside the container.");
+            return;
+        }
         int capsids = CountCapsids();
         if (capsids == 0)
         {
