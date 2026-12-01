@@ -6,7 +6,8 @@ using UnityEngine.UI;
 /// <summary>
 /// Makes the Atorvastatin orbitals movie's parts (see <see cref="TunnelOrbitals"/>): its materials (the ball-and-stick
 /// model, and the orbital's blue positive and red negative surfaces), its orbital menu (<see cref="TunnelOrbitalPanel"/>,
-/// from the TS Menu's rows and the Containers list's slider, like the movie menu), and puts the orbitals on the Box and
+/// from the TS Menu's rows and the Containers list's slider, with the movie menu's bar along its top to carry it by),
+/// and puts the orbitals on the Box and
 /// Sphere containers (Build Containers does the same when it makes them, see <see cref="AddTo"/>).
 /// The molecule and its orbitals are Assets/Tunnel/Movie/Orbitals/Atorvastatin.bytes, made from Mol*'s alpha-orbitals
 /// demo by make_orbital_data.py in that folder's Source~.
@@ -179,8 +180,12 @@ static class OrbitalBuilder
             status.alignment = TextAlignmentOptions.TopLeft;
             status.textWrappingMode = TextWrappingModes.Normal;
 
+            // The movie menu's bar along its top, which hands take it by (one hand moves it, kept upright).
+            var grab = MovieBuilder.BuildBar(panel, title.font, k_CanvasSize.y);
+
             var component = panel.AddComponent<TunnelOrbitalPanel>();
-            component.Configure(title, orbital, orbitalText, previous, next, homo, lumo, level, levelText, status, k_CanvasSize.x * k_CanvasScale);
+            component.Configure(title, orbital, orbitalText, previous, next, homo, lumo, level, levelText, status, k_CanvasSize.x * k_CanvasScale,
+                k_CanvasSize.y * k_CanvasScale, grab, MovieBuilder.k_BarSpace);
             PrefabUtility.SaveAsPrefabAsset(panel, k_PanelPath);
             Object.DestroyImmediate(panel);
             return $"panel {k_PanelPath}";

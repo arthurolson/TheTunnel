@@ -1,6 +1,9 @@
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 /// <summary>
 /// The orbital menu of the Atorvastatin orbitals movie (see <see cref="TunnelOrbitals"/>), beside the container on the
@@ -10,7 +13,10 @@ using UnityEngine.UI;
 /// and whether it is occupied. The Isosurface level slider sets where the surfaces are drawn, ×0.5 to ×3 of Mol*'s level
 /// (at ×1 they hold 85% of the orbital; higher draws them tighter round the atoms), and says the level in atomic
 /// units. Its status says when an orbital is being worked out, and that a hand can turn the molecule.
-/// Everything set here is set for everyone. Made by Tunnel > Movie > Build Orbitals.
+/// Everything set here is set for everyone. Anyone can take it by the bar along its top and move it, for everyone; let
+/// go of within 25 cm of a flat tunnel wall, it lies flat on the wall (and goes with the tunnel when someone moves it).
+/// Hiding the controls (TS Menu > Containers) and showing them again puts it back beside the container.
+/// Made by Tunnel > Movie > Build Orbitals.
 /// </summary>
 public class TunnelOrbitalPanel : MonoBehaviour
 {
@@ -48,6 +54,22 @@ public class TunnelOrbitalPanel : MonoBehaviour
     [Tooltip("The panel's width (meters).")]
     float m_Width = 0.25f;
 
+    [SerializeField]
+    [Tooltip("The panel's height, without the bar (meters).")]
+    float m_Height = 0.28f;
+
+    [SerializeField]
+    [Tooltip("What hands take it by: the bar along its top.")]
+    XRGrabInteractable m_Grab;
+
+    [SerializeField]
+    [Tooltip("Room the bar takes above the canvas (meters).")]
+    float m_BarSpace = 0.035f;
+
+    bool m_Holding;
+    float m_OwnPoseUntil;
+    float m_NextShare;
+
     TunnelOrbitals m_Orbitals;
     int m_OrbitalShown = -1;
     float m_LevelShown = -1f;
@@ -56,6 +78,26 @@ public class TunnelOrbitalPanel : MonoBehaviour
     float m_OwnChangeUntil;
 
     public float width => m_Width;
+
+    public float height => m_Height;
+
+    /// <summary>Its whole height, the bar included (meters).</summary>
+    public float totalHeight => m_Height + m_BarSpace;
+
+    /// <summary>How far the middle of the whole menu (bar included) is above the canvas's middle (meters).</summary>
+    public float centreOffset => m_BarSpace * 0.5f;
+
+    /// <summary>How far its back is behind its face (meters): on a wall, the back is just off the wall.</summary>
+    public float back => 0.012f;
+
+    /// <summary>Whether a hand on this headset holds it.</summary>
+    public bool held => m_Holding;
+
+    /// <summary>
+    /// Whether this headset places it itself: while held here, and a moment after letting go (until everyone's shared
+    /// place for it has caught up).
+    /// </summary>
+    public bool ownPose => m_Holding || Time.unscaledTime < m_OwnPoseUntil;
 
     public TunnelOrbitals orbitals => m_Orbitals;
 
@@ -72,6 +114,11 @@ public class TunnelOrbitalPanel : MonoBehaviour
             m_OrbitalSlider.wholeNumbers = true;
             m_OrbitalSlider.onValueChanged.AddListener(OnOrbitalMoved);
         }
+        if (m_Grab != null)
+        {
+            m_Grab.firstSelectEntered.AddListener(OnTaken);
+            m_Grab.lastSelectExited.AddListener(OnLetGo);
+        }
         if (m_LevelSlider != null)
         {
             // In tenths: 5 to 30 is ×0.5 to ×3.
@@ -82,6 +129,75 @@ public class TunnelOrbitalPanel : MonoBehaviour
             m_LevelSlider.onValueChanged.AddListener(OnLevelMoved);
         }
     }
+
+    void OnDestroy()
+    {
+        if (m_Grab != null)
+        {
+            m_Grab.firstSelectEntered.RemoveListener(OnTaken);
+            m_Grab.lastSelectExited.RemoveListener(OnLetGo);
+        }
+    }
+
+    void OnDisable() => m_Holding = false;
+
+    #region Moving
+
+    void OnTaken(SelectEnterEventArgs args)
+    {
+        m_Holding = true;
+        m_NextShare = 0f;
+        Debug.Log($"[Orbital] {name} taken in hand");
+    }
+
+    void OnLetGo(SelectExitEventArgs args)
+    {
+        m_Holding = false;
+        m_OwnPoseUntil = Time.unscaledTime + 1f;
+        if (isActiveAndEnabled)
+            StartCoroutine(SettleAfterLetGo());
+    }
+
+    IEnumerator SettleAfterLetGo()
+    {
+        yield return null; // after the interaction toolkit has let go
+        if (m_Orbitals == null || m_Holding)
+            yield break;
+        Settle();
+    }
+
+    /// <summary>
+    /// Let go of here: flat on a tunnel wall if one is within 25 cm, else where it is; shared with everyone. True if it
+    /// went onto a wall.
+    /// </summary>
+    public bool Settle()
+    {
+        if (m_Orbitals == null)
+            return false;
+        bool onWall = m_Orbitals.SnapPanel(out var pose);
+        transform.SetPositionAndRotation(pose.position, pose.rotation);
+        if (TryGetComponent(out Rigidbody body))
+        {
+            body.position = pose.position;
+            body.rotation = pose.rotation;
+        }
+        m_Orbitals.SetPanelPose(pose, true);
+        m_OwnPoseUntil = Time.unscaledTime + 1f;
+        if (onWall)
+            XRMultiplayer.PlayerHudNotification.Instance?.ShowText("Orbital menu on the wall: take it by its bar to move it", 2f);
+        return onWall;
+    }
+
+    // While carried, everyone sees it move.
+    void ShareWhileHeld()
+    {
+        if (!m_Holding || m_Orbitals == null || Time.unscaledTime < m_NextShare)
+            return;
+        m_NextShare = Time.unscaledTime + 1f / 15f;
+        m_Orbitals.SetPanelPose(new Pose(transform.position, transform.rotation), false);
+    }
+
+    #endregion
 
     /// <summary>Shows the orbital this many along (+1 the next, -1 the one before), for everyone.</summary>
     public void Step(int by)
@@ -167,6 +283,7 @@ public class TunnelOrbitalPanel : MonoBehaviour
 
     void Update()
     {
+        ShareWhileHeld();
         if (m_Orbitals == null || m_Orbitals.data == null)
             return;
         ShowRange();
@@ -222,8 +339,11 @@ public class TunnelOrbitalPanel : MonoBehaviour
 #if UNITY_EDITOR
     /// <summary>Set by Tunnel > Movie > Build Orbitals.</summary>
     public void Configure(TMP_Text title, Slider orbital, TMP_Text orbitalText, Button previous, Button next, Button homo, Button lumo,
-        Slider level, TMP_Text levelText, TMP_Text status, float width)
+        Slider level, TMP_Text levelText, TMP_Text status, float width, float height, XRGrabInteractable grab, float barSpace)
     {
+        m_Height = height;
+        m_Grab = grab;
+        m_BarSpace = barSpace;
         m_Title = title;
         m_OrbitalSlider = orbital;
         m_OrbitalText = orbitalText;

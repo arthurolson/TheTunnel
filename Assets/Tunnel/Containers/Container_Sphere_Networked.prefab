@@ -409,3 +409,4 @@ MonoBehaviour:
   m_NegativeMaterial: {fileID: 2100000, guid: 1fde84a2009e24fdbb4a90639d35bf9d, type: 2}
   m_Fill: 0.85
   m_PanelGap: 0.04
+  m_PanelSnapDistance: 0.25

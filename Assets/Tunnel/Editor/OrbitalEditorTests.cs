@@ -12,7 +12,9 @@ using Debug = UnityEngine.Debug;
 /// Editor hosting: the data (76 atoms, 234 orbitals, HOMO 106, Mol*'s grid); an orbital's values and its levels against
 /// numbers worked out separately with numpy from the same formula (make_orbital_data.py's data); surfaces facing out;
 /// then in a box: choosing the movie on the movie menu shows the molecule, its orbital and the orbital menu right of
-/// the box; the menu's ◄ ►, HOMO, LUMO and both sliders change what is shown (and how long each takes); the turn; Start
+/// the box; the menu's ◄ ►, HOMO, LUMO and both sliders change what is shown (and how long each takes); the turn (and
+/// by an interactor); the menu carried by its bar, laid on a tunnel wall, and back beside the box after the controls
+/// are hidden; Start
 /// does nothing; another movie hides it all, and choosing it again brings back the same orbital.
 /// Runs from Tunnel > Movie > Test Orbitals (in Play mode); logs PASS or FAIL with the tag [Orbital].
 /// </summary>
@@ -224,6 +226,29 @@ static class OrbitalEditorTests
         else
             Check(false, "no interactor in the scene to turn it by hand");
 
+        // Carried by its bar: everyone's menu goes where it's put; let go near a wall it lies flat on it.
+        Check(panel.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>() != null && panel.transform.Find("Move Bar") != null,
+            "the orbital menu has a bar to carry it by");
+        var carriedTo = new Pose(box.transform.position + Vector3.up * 0.6f, Quaternion.Euler(0f, 30f, 0f));
+        orbitals.SetPanelPose(carriedTo, true);
+        for (int i = 0; i < 3; i++)
+            yield return null;
+        Check(orbitals.panelMoved && (panel.transform.position - carriedTo.position).magnitude < 0.01f, "carried somewhere, it stays there for everyone");
+        var segment = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Tunnel/TG_TunnelSegment.prefab"), new Vector3(60f, 0f, 60f), Quaternion.identity);
+        segment.name = "Orbital Test Segment";
+        yield return null;
+        var geometry = segment.GetComponentInChildren<UnityEngine.XR.Templates.MRTTabletopAssets.TunnelSegmentGeometry>();
+        var frame = geometry.transform;
+        panel.transform.SetPositionAndRotation(frame.TransformPoint(new Vector3(geometry.width * 0.5f - 0.15f, 1.3f, 0f)), Quaternion.Euler(10f, 50f, 5f));
+        bool onWall = panel.Settle();
+        Check(onWall && Vector3.Angle(-panel.transform.forward, frame.TransformDirection(Vector3.left)) < 0.5f && orbitals.panelMoved,
+            "let go of 15 cm from the tunnel wall, it lies flat on it facing in, for everyone");
+        Check(Mathf.Abs(frame.InverseTransformPoint(panel.transform.position).x - (geometry.width * 0.5f - panel.back)) < 0.002f, "its back just off the wall");
+        for (int i = 0; i < 70; i++) // past the second it places itself after being let go
+            yield return null;
+        Check(Vector3.Angle(-panel.transform.forward, frame.TransformDirection(Vector3.left)) < 0.5f, "and stays there");
+        Object.Destroy(segment);
+
         // Start does nothing; another movie puts it all away, and choosing it again brings back the same orbital.
         movie.StartMovie();
         Check(movie.state == TunnelMovie.State.Ready && movie.message.Contains("nothing to start"), $"Start: \"{movie.message}\"");
@@ -239,5 +264,14 @@ static class OrbitalEditorTests
         movie.SetControls(false);
         yield return null;
         Check(!orbitals.panel.gameObject.activeSelf && orbitals.view.activeSelf, "controls hidden: the orbital menu goes, the molecule stays");
+        Check(!orbitals.panelMoved, "hiding the controls puts it back beside the box next time");
+        movie.SetControls(true);
+        for (int i = 0; i < 3; i++)
+            yield return null;
+        if (head != null)
+        {
+            float side = head.InverseTransformPoint(orbitals.panel.transform.position).x - head.InverseTransformPoint(box.transform.position).x;
+            Check(orbitals.panel.gameObject.activeSelf && side > 0.2f, $"shown again, it is right of the box ({side:0.00} m)");
+        }
     }
 }

@@ -14,7 +14,8 @@ using Debug = UnityEngine.Debug;
 /// <see cref="MovieDefinition.AtorvastatinOrbitals"/>): the drug atorvastatin as a ball-and-stick model in the middle
 /// of the container, sized to fit inside it, with one of its molecular orbitals round it as see-through surfaces, blue
 /// where the orbital is positive and red where it is negative, as in Mol*'s alpha-orbitals demo.
-/// Its own small menu beside the container (see <see cref="TunnelOrbitalPanel"/>, on the side away from the movie menu)
+/// Its own small menu beside the container (see <see cref="TunnelOrbitalPanel"/>, on the side away from the movie menu;
+/// anyone can carry it by the bar along its top, for everyone, and let go near a tunnel wall it lies flat on the wall)
 /// picks the orbital by its number (0 to 233, as in Mol*; the HOMO, 106, at first) and sets the isosurface level as a
 /// multiple of Mol*'s (×0.5 to ×3; at ×1 the surfaces hold 85% of the orbital). A hand that takes the molecule turns it
 /// where it is. The orbital, the level and the turn are the same for everyone; works when not connected too.
@@ -51,6 +52,10 @@ public class TunnelOrbitals : NetworkBehaviour
     [Tooltip("Gap between the container's side and the orbital menu (meters).")]
     float m_PanelGap = 0.04f;
 
+    [SerializeField]
+    [Tooltip("The menu let go of with its middle this close to a flat tunnel wall (meters) lies flat on the wall.")]
+    float m_PanelSnapDistance = 0.25f;
+
     /// <summary>The isosurface level, as a multiple of Mol*'s (×1: the surfaces hold 85% of the orbital): the slider's range, in tenths.</summary>
     public const float k_MinLevel = 0.5f, k_MaxLevel = 3f, k_DefaultLevel = 1f;
 
@@ -61,6 +66,14 @@ public class TunnelOrbitals : NetworkBehaviour
     readonly NetworkVariable<int> m_Orbital = new(-1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<float> m_Level = new(k_DefaultLevel, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<Quaternion> m_Turn = new(Quaternion.identity, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    // Where someone put the orbital menu, once they have moved it by its bar (until the controls are hidden).
+    readonly NetworkVariable<bool> m_PanelMoved = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<Vector3> m_PanelPosition = new(Vector3.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<Quaternion> m_PanelRotation = new(Quaternion.identity, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    bool m_LocalPanelMoved;
+    Pose m_LocalPanelPose = Pose.identity;
+    bool m_PanelPlacedAtShared;
+    UnityEngine.XR.Templates.MRTTabletopAssets.TunnelSegmentGeometry m_PanelWall;
     int m_LocalOrbital = -1;
     float m_LocalLevel = k_DefaultLevel;
     Quaternion m_LocalTurn = Quaternion.identity;
@@ -200,6 +213,8 @@ public class TunnelOrbitals : NetworkBehaviour
             m_Orbital.Value = m_LocalOrbital;
             m_Level.Value = m_LocalLevel;
             m_Turn.Value = m_LocalTurn;
+            if (m_LocalPanelMoved)
+                StorePanelPose(m_LocalPanelPose.position, m_LocalPanelPose.rotation);
         }
     }
 
@@ -304,7 +319,16 @@ public class TunnelOrbitals : NetworkBehaviour
         float scale = side * 0.5f * m_Fill / Mathf.Max(0.1f, m_ModelRadius);
         m_View.transform.SetPositionAndRotation(t.position, t.rotation * turn);
         m_View.transform.localScale = Vector3.one * scale;
-        PlacePanel(false);
+        RidePanelWithWall();
+        if (m_Panel == null || !m_Panel.gameObject.activeSelf || m_Panel.ownPose)
+            return;
+        if (panelMoved)
+            FollowSharedPose();
+        else
+        {
+            m_PanelPlacedAtShared = false;
+            PlacePanel(false);
+        }
     }
 
     #region The model
@@ -692,6 +716,14 @@ public class TunnelOrbitals : NetworkBehaviour
         {
             if (m_Panel != null && m_Panel.gameObject.activeSelf)
                 m_Panel.gameObject.SetActive(false);
+            // Hidden, it goes back beside the container next time it's shown (as the movie menu does).
+            if (panelMoved && (!IsSpawned || IsServer))
+            {
+                if (IsSpawned)
+                    m_PanelMoved.Value = false;
+                else
+                    m_LocalPanelMoved = false;
+            }
             return;
         }
         if (m_Panel == null)
@@ -706,8 +738,113 @@ public class TunnelOrbitals : NetworkBehaviour
         if (!m_Panel.gameObject.activeSelf)
         {
             m_Panel.gameObject.SetActive(true);
-            PlacePanel(true);
+            m_PanelPlacedAtShared = false;
+            if (!panelMoved)
+                PlacePanel(true);
         }
+    }
+
+    /// <summary>Whether someone has moved the orbital menu by its bar (it then stays where they put it, for everyone).</summary>
+    public bool panelMoved => IsSpawned ? m_PanelMoved.Value : m_LocalPanelMoved;
+
+    /// <summary>Where the orbital menu was put (meaningful once <see cref="panelMoved"/>).</summary>
+    public Pose panelPose => IsSpawned ? new Pose(m_PanelPosition.Value, m_PanelRotation.Value) : m_LocalPanelPose;
+
+    /// <summary>
+    /// Shares where the orbital menu is now, for everyone: while it's carried (often, and it may be skipped) and where
+    /// it's let go (always arrives). It stays there from then on, until the controls are hidden.
+    /// </summary>
+    public void SetPanelPose(Pose pose, bool final)
+    {
+        if (!IsSpawned)
+        {
+            m_LocalPanelMoved = true;
+            m_LocalPanelPose = pose;
+            return;
+        }
+        if (final)
+            PanelPoseRpc(pose.position, pose.rotation);
+        else
+            PanelPoseMovingRpc(pose.position, pose.rotation);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void PanelPoseRpc(Vector3 position, Quaternion rotation) => StorePanelPose(position, rotation);
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone, Delivery = RpcDelivery.Unreliable)]
+    void PanelPoseMovingRpc(Vector3 position, Quaternion rotation) => StorePanelPose(position, rotation);
+
+    void StorePanelPose(Vector3 position, Quaternion rotation)
+    {
+        m_PanelPosition.Value = position;
+        m_PanelRotation.Value = rotation;
+        m_PanelMoved.Value = true;
+    }
+
+    /// <summary>
+    /// Where the orbital menu, let go of here, lies: flat on a tunnel wall if its middle (bar included) is within 25 cm
+    /// of one (see <see cref="TunnelWallSnap"/>), else where it is. True if it went onto a wall.
+    /// </summary>
+    public bool SnapPanel(out Pose pose)
+    {
+        var t = m_Panel.transform;
+        pose = new Pose(t.position, t.rotation);
+        var middle = t.TransformPoint(new Vector3(0f, m_Panel.centreOffset, 0f));
+        if (!TunnelWallSnap.TryFind(middle, new Vector2(m_Panel.width * 0.5f, m_Panel.totalHeight * 0.5f), m_Panel.back, m_PanelSnapDistance, out var onWall, out var wall))
+            return false;
+        pose = new Pose(onWall.position - onWall.rotation * new Vector3(0f, m_Panel.centreOffset, 0f), onWall.rotation);
+        Debug.Log($"[Orbital] {name}: orbital menu set flat on the wall of {wall.name} at {pose.position.y:F2} m");
+        return true;
+    }
+
+    // Moved by someone: the menu goes where they put it (gliding there while it's being carried).
+    void FollowSharedPose()
+    {
+        var pose = panelPose;
+        var t = m_Panel.transform;
+        if (!m_PanelPlacedAtShared || (t.position - pose.position).sqrMagnitude > 1f)
+        {
+            m_PanelPlacedAtShared = true;
+            t.SetPositionAndRotation(pose.position, pose.rotation);
+        }
+        else
+        {
+            float k = 1f - Mathf.Exp(-15f * Time.deltaTime);
+            t.SetPositionAndRotation(Vector3.Lerp(t.position, pose.position, k), Quaternion.Slerp(t.rotation, pose.rotation, k));
+        }
+    }
+
+    // A menu laid flat on a tunnel wall goes with the tunnel when someone moves it (see TunnelWallRide): the host (or
+    // this headset, not connected) moves where it was put by as much.
+    void RidePanelWithWall()
+    {
+        if (m_Panel == null || !panelMoved || m_Panel.ownPose || (IsSpawned && !IsServer))
+        {
+            m_PanelWall = null;
+            return;
+        }
+        if (m_PanelWall != null && TunnelWallRide.Moved(m_PanelWall, out var move))
+        {
+            var pose = panelPose;
+            var position = move.MultiplyPoint3x4(pose.position);
+            var rotation = move.rotation * pose.rotation;
+            if (IsSpawned)
+                StorePanelPose(position, rotation);
+            else
+                m_LocalPanelPose = new Pose(position, rotation);
+            return;
+        }
+        m_PanelWall = PanelWallAt(panelPose);
+    }
+
+    // The wall a menu at this pose lies flat on (as SnapPanel lays it), or null.
+    UnityEngine.XR.Templates.MRTTabletopAssets.TunnelSegmentGeometry PanelWallAt(Pose pose)
+    {
+        var middle = pose.position + pose.rotation * new Vector3(0f, m_Panel.centreOffset, 0f);
+        if (!TunnelWallSnap.TryFind(middle, new Vector2(m_Panel.width * 0.5f, m_Panel.totalHeight * 0.5f), m_Panel.back, 0.05f, out var onWall, out var wall))
+            return null;
+        var snapped = onWall.position - onWall.rotation * new Vector3(0f, m_Panel.centreOffset, 0f);
+        return (snapped - pose.position).sqrMagnitude < 1e-4f && Quaternion.Angle(onWall.rotation, pose.rotation) < 2f ? wall : null;
     }
 
     /// <summary>

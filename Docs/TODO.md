@@ -30,8 +30,7 @@ Open now:
 - Check Atorvastatin orbitals on a headset: frame rate, how long a new orbital takes, the look in passthrough.
 
 Ideas:
-- Atorvastatin orbitals: a bar to carry the orbital menu (shared, onto a wall), the orbital and level kept in saved
-  states, the electron density (Mol*'s other mode), and more molecules (any Mol* alpha-orbitals data).
+- Atorvastatin orbitals: the orbital and level kept in saved states, the electron density (Mol*'s other mode), and more molecules (any Mol* alpha-orbitals data).
 - Load a saved starting state from 3D Movies, not only save one.
 - Record a run and replay it.
 - More actors and binding rules beyond antibodies on capsids.

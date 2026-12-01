@@ -42,8 +42,8 @@ static class MovieBuilder
     static readonly Vector2 k_NewMovieCanvasSize = new(1200f, 1000f); // 48 x 40 cm, two columns
 
     // The bar along the menu's top that hands take it by (meters): its size, and the room it takes above the canvas.
-    static readonly Vector3 k_BarSize = new(0.16f, 0.018f, 0.01f);
-    const float k_BarSpace = 0.035f;
+    internal static readonly Vector3 k_BarSize = new(0.16f, 0.018f, 0.01f);
+    internal const float k_BarSpace = 0.035f;
 
     [MenuItem("Tunnel/Movie/Build 3D Movie")]
     public static string Build() => BuilderScratchScene.Run(BuildAll);
@@ -1191,7 +1191,7 @@ static class MovieBuilder
     /// still (kinematic) body and a grab interactable whose only collider is the bar's, moved by the hand where it took
     /// it, kept upright and never scaled.
     /// </summary>
-    static XRGrabInteractable BuildBar(GameObject panel, TMP_FontAsset font, float canvasHeight)
+    internal static XRGrabInteractable BuildBar(GameObject panel, TMP_FontAsset font, float canvasHeight)
     {
         string path = $"{k_Folder}/MoveBar.mat";
         var material = AssetDatabase.LoadAssetAtPath<Material>(path);
