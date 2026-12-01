@@ -142,8 +142,9 @@ public class PlacedMolecule
 
 /// <summary>
 /// A box, sphere or splat-box: where it is and its size (its scale), the movie it plays (as made, so a movie someone
-/// made comes back even if it was deleted since), whether its movie controls show, and its medium and contents as a
-/// movie's saved starting state.
+/// made comes back even if it was deleted since), whether its movie controls show, its medium and contents as a
+/// movie's saved starting state, and, with Atorvastatin orbitals chosen, the orbital shown, its level and how the
+/// molecule is turned.
 /// </summary>
 [Serializable]
 public class PlacedContainer
@@ -155,6 +156,12 @@ public class PlacedContainer
     [Tooltip("The movie chosen on it (MovieDefinition as JSON); empty for a splat-box.")]
     public string movie;
     public MovieSnapshot state = new();
+    [Tooltip("Whether it showed a molecule's orbitals (saves from before this have none: the orbitals movie's first one).")]
+    public bool orbitals;
+    [Tooltip("The orbital shown (0-based, as in Mol*), its isosurface level (×0.5 to ×3) and the molecule's turn in the container.")]
+    public int orbital;
+    public float orbitalLevel;
+    public Quaternion orbitalTurn = Quaternion.identity;
 }
 
 /// <summary>A Viewer or a browser: where it is, its size, whether it stands free or hangs on a wall, and what it shows.</summary>

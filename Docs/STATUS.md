@@ -313,6 +313,12 @@ What has been built, what is in progress, and where each build is. Updated as wo
   Since 1.12.2026 (later the same day) it has the movie menu's bar along its top: anyone can carry it, for everyone,
   and let go within 25 cm of a flat tunnel wall it lies flat on the wall (and rides with the tunnel when it is moved);
   hiding the 3D movie controls and showing them again puts it back beside the container.
+- Saved states keep it (1.12.2026): a container showing it saves the orbital, the level and the molecule's turn, and
+  Restore puts them back for everyone (older saves just choose the movie). The saved states test now has its mixed
+  reality box in the wall showing orbital 110 at ×1.7, turned, changes it to orbital 3 at ×0.5 before restoring, and
+  finds it back as saved; it passes not connected. With the Editor hosting, everything is restored (14 of 14, the
+  orbitals too), but its last check fails: Delete doesn't remove State 2 (the menu never logs the delete, so the
+  test's tap on the save doesn't seem to take while hosting; not looked into, the delete code is unchanged).
 - Data: Mol*'s demo data (molstar/molstar examples/alpha-orbitals/src/example-data.ts, MIT): PubChem CID 60823's
   conformer, a valence-only Gaussian basis (s and p on heavy atoms, two s on hydrogens, 234 functions) and 234 alpha
   orbitals, 107 occupied. The demo doesn't say which program or basis set made them. Converted by

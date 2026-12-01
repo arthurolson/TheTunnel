@@ -12,7 +12,8 @@ using UnityEngine.XR.Templates.MRTTabletopAssets;
 /// <summary>
 /// Checks the TS Menu's Saved states (see <see cref="TunnelSaveStateMenu"/>) in the open scene, not connected, through
 /// the menu's own buttons: it sets things up in two segments (molecules loose and frozen, a box with a movie, its medium
-/// and two molecules inside, a sphere, a Viewer on a wall and a browser standing free, a sign, a New figure, a palette,
+/// and two molecules inside, a mixed reality box in a wall showing Atorvastatin orbitals (orbital, level and turn), a
+/// sphere, a Viewer on a wall and a browser standing free, a sign, a New figure, a palette,
 /// the spawn nozzle with a molecule on its cup, paint on a wall and a segment's colour), presses Save now, then
 /// changes everything (Clear all, a third segment, another colour, the paint wiped), checks the saved state and
 /// presses Restore twice. Then it compares what's in the tunnel with what was there when it was saved: each thing's
@@ -229,6 +230,14 @@ static class SaveStateEditorTests
         bool snapped = (bool)Call(wallBox, "TrySnapToWall");
         yield return null;
         Check(wallBox != null && snapped && wallBox.isSetInWall, "a mixed reality box set into a wall");
+        // It shows Atorvastatin orbitals: orbital 110 at ×1.7, the molecule turned.
+        var wallOrbitals = wallBox != null ? wallBox.GetComponent<TunnelOrbitals>() : null;
+        wallBox?.movie?.SetMovie(MovieDefinition.AtorvastatinOrbitals);
+        wallOrbitals?.SetOrbital(110);
+        wallOrbitals?.SetLevel(1.7f);
+        wallOrbitals?.SetTurn(Quaternion.Euler(20f, 75f, -10f), true);
+        yield return null;
+        Check(wallOrbitals != null && wallOrbitals.active && wallOrbitals.orbital == 110, "it shows Atorvastatin orbitals, orbital 110 at ×1.7, turned");
 
         // A sphere in the first segment.
         boxes = Now<TunnelContainer>();
@@ -344,7 +353,13 @@ static class SaveStateEditorTests
         string secondId = ids.FirstOrDefault(id => id != firstId);
         Check(ids.Count == 2 && TunnelStateStore.Name(secondId) == "State 2", "saving again keeps State 2 beside it");
 
-        // Change everything.
+        // Change everything (the box in the wall stays through Clear all: its orbital, level and turn are changed).
+        if (wallOrbitals != null)
+        {
+            wallOrbitals.SetOrbital(3);
+            wallOrbitals.SetLevel(0.5f);
+            wallOrbitals.SetTurn(Quaternion.identity, true);
+        }
         TunnelClearAll.Clear();
         appearance.SetColor(new Vector4(0.1f, 0.9f, 0.4f, 1f));
         paint.Clear();
@@ -352,6 +367,7 @@ static class SaveStateEditorTests
         for (int i = 0; i < 5; i++)
             yield return null;
         Check(TunnelSaveState.Segments().Count == 3, "changed: a third segment added, everything cleared, the colour and paint changed");
+        Check(wallOrbitals == null || (wallOrbitals.orbital == 3 && Mathf.Approximately(wallOrbitals.level, 0.5f)), "changed: the box in the wall shows orbital 3 at ×0.5");
 
         // Restore State 1 (pressed twice).
         menu.CheckSaved(firstId);
@@ -461,7 +477,9 @@ static class SaveStateEditorTests
         {
             var movie = c.movie;
             Add($"container {c.shape} mixed reality {c.isMixedReality} set in wall {c.isSetInWall} front {c.frontFace} viscosity {c.viscosity:0.0} heat {c.temperature:0.00} motion {c.motion}" +
-                (movie != null ? $" movie {movie.definition.id} binding {movie.bindingTime:0} radius {movie.captureRadius:0.0}" : ""), c.transform);
+                (movie != null ? $" movie {movie.definition.id} binding {movie.bindingTime:0} radius {movie.captureRadius:0.0}" : "") +
+                (c.TryGetComponent(out TunnelOrbitals orbitals) && orbitals.active
+                    ? $" orbital {orbitals.orbital} level {orbitals.level:0.0} turn {orbitals.turn.eulerAngles.x:0}/{orbitals.turn.eulerAngles.y:0}/{orbitals.turn.eulerAngles.z:0}" : ""), c.transform);
         }
         foreach (var p in Object.FindObjectsByType<BrowserPanel>(FindObjectsSortMode.None))
         {

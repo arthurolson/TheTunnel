@@ -184,6 +184,13 @@ public class TunnelSaveState : MonoBehaviour
                 placed.state.molecules.Clear(); // filled below, so each molecule is kept once
                 placed.movie = JsonUtility.ToJson(movie.definition);
                 placed.controlsShown = movie.controlsShown;
+                if (container.TryGetComponent(out TunnelOrbitals orbitals) && orbitals.active)
+                {
+                    placed.orbitals = true;
+                    placed.orbital = orbitals.orbital;
+                    placed.orbitalLevel = orbitals.level;
+                    placed.orbitalTurn = orbitals.turn;
+                }
             }
             var c = placed.state.container;
             c.shape = container.shape.ToString();
@@ -519,6 +526,13 @@ public class TunnelSaveState : MonoBehaviour
                     container.SetMotion(motion);
                 if (saved.controlsShown)
                     movie.SetControls(true);
+                // Atorvastatin orbitals: the orbital, its level and the molecule's turn, for everyone.
+                if (saved.orbitals && container.TryGetComponent(out TunnelOrbitals orbitals))
+                {
+                    orbitals.SetOrbital(saved.orbital);
+                    orbitals.SetLevel(saved.orbitalLevel > 0f ? saved.orbitalLevel : TunnelOrbitals.k_DefaultLevel);
+                    orbitals.SetTurn(saved.orbitalTurn, true);
+                }
             }
             var t = container.transform;
             foreach (var m in saved.state.molecules)
