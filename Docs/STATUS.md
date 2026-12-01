@@ -435,7 +435,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 
 | Where | Version |
 |---|---|
-| Latest build (Builds/TheTunnelDev.apk) | 30.11.2026.3 (Close palette on the palette; a restored painting comes back whole on the headset since 30.11.2026.2) |
+| Latest build (Builds/TheTunnelDev.apk) | 01.12.2026.1 (the Atorvastatin orbitals movie, its orbital menu with a move bar, saved states keeping its orbital, level and turn) |
 | Meta store, ArtDev channel | 30.11.2026.3 (uploaded with Developer Hub on 30.11.2026) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
