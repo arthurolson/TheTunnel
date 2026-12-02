@@ -17,7 +17,8 @@ using UnityEngine.XR.Templates.MRTTabletopAssets;
 /// browser's page larger to read from a distance, registers the prefab for spawning and adds a New Viewer button to
 /// the TS Menu. The Viewer gets a Content only button and the small show frame button that undoes it (see
 /// <see cref="ViewerContentOnly"/>). The browser gets the same (<see cref="BrowserContentOnly"/>), its videos kept
-/// playing together on every headset (<see cref="BrowserVideoSync"/>) and a Loop button; the Viewer leaves those out.
+/// playing together on every headset (<see cref="BrowserVideoSync"/>), a Loop button and a Read QR code button that
+/// opens the web address in a QR code the player looks at (<see cref="BrowserQrButton"/>); the Viewer leaves those out.
 /// Safe to run again: the prefab keeps its asset (and network) identity. Tunnel > Viewer > Rebuild Viewer Prefab
 /// (both panels), or Tunnel > Browser > Update Browser Prefab (the browser only).
 /// </summary>
@@ -97,7 +98,7 @@ static class ViewerPrefabBuilder
             var controls = BuildControls(root.transform, bar, buttonTemplate);
 
             var viewerMenu = BuildMenu(bar, buttonTemplate, out var refs);
-            foreach (string name in new[] { "Back Button", "Favorite Button", "Sync Button", "Saved Button", "Saved Pages", "Copy Button", "Loop Button", "Content Only Button" })
+            foreach (string name in new[] { "Back Button", "Favorite Button", "Sync Button", "Saved Button", "Saved Pages", "Copy Button", "Loop Button", "Content Only Button", "QR Button", "QR Status" })
             {
                 var child = bar.Find(name);
                 if (child != null)
@@ -730,9 +731,10 @@ static class ViewerPrefabBuilder
             Set(copier, "m_Label", Label(copy));
 
             AddBrowserContentOnlyAndVideo(root, bar);
+            AddQrButton(root, bar);
 
             PrefabUtility.SaveAsPrefabAsset(root, k_BrowserPath);
-            return "browser: keyboard handle, Copy, Unsnap, Content only and Loop buttons, shared video, larger bar and page";
+            return "browser: keyboard handle, Copy, Unsnap, Content only, Loop and Read QR code buttons, shared video, larger bar and page";
         }
         finally
         {
@@ -751,6 +753,74 @@ static class ViewerPrefabBuilder
         AssetDatabase.SaveAssets();
         Debug.Log("[Browser] " + log);
         return log;
+    }
+
+    // On the browser bar's top row, in the gap between Loop and Copy.
+    static readonly Vector2 k_QrButtonPosition = new(215f, 82f);
+    static readonly Vector2 k_QrButtonSize = new(150f, 48.5f);
+    // Above the bar's top row, as wide as the bar (the page is under the bar, the saved pages list drops over it).
+    static readonly Vector2 k_QrStatusPosition = new(0f, 150f);
+    static readonly Vector2 k_QrStatusSize = new(1150f, 50f);
+
+    /// <summary>
+    /// The browser's Read QR code button and the status line above the bar that says what it's doing (see
+    /// <see cref="BrowserQrButton"/>). Replaces any earlier ones.
+    /// </summary>
+    static void AddQrButton(GameObject root, Transform bar)
+    {
+        foreach (string name in new[] { "QR Button", "QR Status" })
+        {
+            var old = bar.Find(name);
+            if (old != null)
+                Object.DestroyImmediate(old.gameObject);
+        }
+
+        var template = bar.Find("Favorite Button").gameObject;
+        var button = CloneButton(template, bar, "QR Button", k_QrButtonPosition, k_QrButtonSize, 1f, "Read QR code", k_ButtonFontSize);
+
+        var panel = new GameObject("QR Status", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        panel.layer = bar.gameObject.layer;
+        panel.transform.SetParent(bar, false);
+        var panelRect = (RectTransform)panel.transform;
+        panelRect.anchoredPosition3D = new Vector3(k_QrStatusPosition.x, k_QrStatusPosition.y, 0f);
+        panelRect.sizeDelta = k_QrStatusSize;
+        var savedPages = bar.Find("Saved Pages").GetComponent<Image>();
+        var image = panel.GetComponent<Image>();
+        image.sprite = savedPages.sprite;
+        image.type = savedPages.type;
+        image.color = new Color(0.106f, 0.106f, 0.106f, 0.92f);
+        image.raycastTarget = false;
+
+        var style = Label(button);
+        var textObject = new GameObject("Text", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+        textObject.layer = bar.gameObject.layer;
+        textObject.transform.SetParent(panel.transform, false);
+        var textRect = (RectTransform)textObject.transform;
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(16f, 2f);
+        textRect.offsetMax = new Vector2(-16f, -2f);
+        var text = textObject.GetComponent<TextMeshProUGUI>();
+        text.font = style.font;
+        text.fontSharedMaterial = style.fontSharedMaterial;
+        text.color = Color.white;
+        text.richText = false; // a code's text is shown as it is
+        text.enableAutoSizing = true;
+        text.fontSizeMin = 14f;
+        text.fontSizeMax = 22f;
+        text.alignment = TextAlignmentOptions.Center;
+        text.overflowMode = TextOverflowModes.Ellipsis;
+        text.raycastTarget = false;
+        text.text = "";
+        panel.SetActive(false);
+
+        var reader = button.gameObject.AddComponent<BrowserQrButton>();
+        Set(reader, "m_Sync", root.GetComponent<BrowserSync>());
+        Set(reader, "m_Container", root.GetComponentInChildren<TLab.WebView.BrowserContainer>(true));
+        Set(reader, "m_Button", button);
+        Set(reader, "m_Label", Label(button));
+        Set(reader, "m_StatusPanel", panel);
+        Set(reader, "m_StatusText", text);
     }
 
     // On the browser bar's top row: Content only where the Viewer has its own (right of Unsnap), then Loop.

@@ -124,11 +124,19 @@ public class BrowserSync : NetworkBehaviour
             PressKeyRpc(keyCode);
     }
 
+    /// <summary>
+    /// The last address opened on this panel through <see cref="LoadUrl"/>, by this player or another (for the logs
+    /// and the Editor tests, where the page itself doesn't load).
+    /// </summary>
+    public string lastLoadedUrl { get; private set; }
+
+    /// <summary>Opens an address on this panel for every player (just here when not connected).</summary>
     public void LoadUrl(string url)
     {
         if (string.IsNullOrEmpty(url))
             return;
         MarkInteraction();
+        lastLoadedUrl = url;
         browser?.LoadUrl(url);
         if (IsSpawned)
             LoadUrlRpc(url);
@@ -177,7 +185,11 @@ public class BrowserSync : NetworkBehaviour
     void PressKeyRpc(int keyCode) => browser?.KeyEvent(keyCode);
 
     [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Everyone)]
-    void LoadUrlRpc(string url) => browser?.LoadUrl(url);
+    void LoadUrlRpc(string url)
+    {
+        lastLoadedUrl = url;
+        browser?.LoadUrl(url);
+    }
 
     [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Everyone)]
     void GoBackRpc() => browser?.GoBack();

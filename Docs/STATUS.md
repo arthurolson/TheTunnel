@@ -406,6 +406,14 @@ What has been built, what is in progress, and where each build is. Updated as wo
   inside another site's embedded player or DRM video; a Loop button repeats them for everyone (11.11.2026.2).
 - Close, Unsnap/Snap, copy, bookmarks, a shared search bar and address bar, and on-panel keyboards.
 - Menus and keyboards can be moved.
+- Read QR code (built 01.12.2026, not yet in a build): a button on the bar's top row, between Loop and Copy. The
+  player presses it and looks at a QR code on paper or a phone; the headset reads it with both passthrough cameras
+  (the floor QR's camera path and ZXing decoder, AR marker tracking paused meanwhile) for up to 20 s, with "Looking
+  for a QR code..." above the bar and the button turned into Cancel QR. An http/https address (or a bare one such as
+  rcsb.org/structure/1HSG, given https://) opens for everyone through the shared navigation; anything else is shown
+  and not opened. Logs: [QR] browser. Editor test (Tunnel > Browser > Test Read QR code, Play mode, with a pretend
+  code) passes not connected and hosting. Needs a headset test: reading a printed code and a phone screen, the
+  camera permission prompt, the page opening for a second player, and the AR marker resuming after.
 
 ## In progress
 
