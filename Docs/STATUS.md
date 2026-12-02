@@ -459,7 +459,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 | Meta store, ArtDev channel | 02.12.2026.1 (uploaded with Developer Hub on 02.12.2026; office-splat's box with room above it, a QR code's page replacing the browser's earlier pages, teleport for the host only; not yet started on a headset) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
-| Quest 3S "magenta" 3497C10HC4041K | 01.12.2026.1 (launch-tested: starts, focused, stands on the Space Setup floor, reads the 6 shared states, no errors; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026) |
+| Quest 3S "magenta" 3497C10HC4041K | 02.12.2026.1 (launch-tested: starts, focused, stands on the Space Setup floor, reads the 7 shared states, no errors; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026) |
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
 | Quest 3 2G0YC1ZF760BMQ | 01.12.2026.2 (the user ran it: starts, and the browser's Read QR code button works) |
 | Quest 3 2G0YC1ZF7X0DTC | 01.12.2026.1 (launch-tested: starts, focused, reads the 6 shared states, no errors; no Space Setup floor arrived, as before) |
