@@ -193,9 +193,11 @@ What has been built, what is in progress, and where each build is. Updated as wo
 - Splat-box (next to Box in the Containers list): a box that only frames a 3D portrait, a Gaussian splat baked to a
   vertex-coloured mesh. It has no walls, medium, heat or movie. The box fits the splat with a small margin and scales
   evenly with it. Its +Z side shows the splat, so it is placed facing the middle of the tunnel, and as a mixed reality
-  box it always sets into a wall with that side facing in. A menu beside it lists the splats (for now "David
-  Goodsell") and shows the one picked for everyone. Splats are listed in Assets/Tunnel/Splats/SplatLibrary.asset and
-  made by Tunnel > Containers > Build Splats (also run by Build Containers). Log tag [Splat].
+  box it always sets into a wall with that side facing in. A menu beside it lists the splats (built in: "David
+  Goodsell" and, since 01.12.2026, "office-splat", an office captured as a room without its ceiling, 208k
+  triangles with a 4096 texture, shown as a dollhouse) and shows the one picked for everyone. Splats are listed in Assets/Tunnel/Splats/SplatLibrary.asset and
+  made by Tunnel > Containers > Build Splats (also run by Build Containers); a textured splat gets its own material,
+  its picture saved beside it as a PNG compressed to ASTC 6x6 for the headset. Log tag [Splat].
 - The container, splat and movie builders work in a scratch scene, so running them leaves the open scene unchanged.
 
 ### Ligand binding (the second 3D movie in a container)

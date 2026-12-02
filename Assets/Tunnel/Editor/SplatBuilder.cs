@@ -6,7 +6,9 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Makes what a splat-box shows (see <see cref="SplatBox"/>): for each splat in <see cref="k_Splats"/>, a prefab of its
-/// baked mesh (imported by glTFast) drawn with the Tunnel/Splat Unlit material (vertex colours, unlit, both sides), the
+/// baked mesh (imported by glTFast) drawn with the Tunnel/Splat Unlit material (vertex colours, unlit, both sides; a
+/// model whose colour is in a texture gets a material of its own with that texture, saved beside it as a PNG and
+/// compressed for the headset, as glTFast's own copy is uncompressed), the
 /// splat library that lists them by name (Assets/Tunnel/Splats/SplatLibrary.asset), and the small menu shown beside
 /// every splat-box. The splat-box itself, its row in the Containers list and its network prefab are made by
 /// Tunnel > Containers > Build Containers, which runs this first. Tunnel > Containers > Build Splats remakes only the
@@ -31,7 +33,11 @@ static class SplatBuilder
     static readonly (string name, string assetId, string model, Vector3 rotation)[] k_Splats =
     {
         ("David Goodsell", "goodsell_portrait_mesh", k_Folder + "/goodsellportrait_mesh.glb", Vector3.zero),
+        ("office-splat", "office_splat_ironed_noceil", k_Folder + "/office_splat_ironed_noceil.glb", Vector3.zero),
     };
+
+    // A textured splat's picture on the headset: ASTC 6x6 (a 4096 square is about 7.5 MB instead of 64).
+    const int k_MaxTextureSize = 4096;
 
     [MenuItem("Tunnel/Containers/Build Splats")]
     public static string BuildSplats() => BuilderScratchScene.Run(BuildSplatsInScratch);
@@ -126,7 +132,16 @@ static class SplatBuilder
             int vertices = 0, triangles = 0;
             foreach (var renderer in go.GetComponentsInChildren<MeshRenderer>(true))
             {
-                renderer.sharedMaterials = Enumerable.Repeat(material, Mathf.Max(1, renderer.sharedMaterials.Length)).ToArray();
+                var filter = renderer.GetComponent<MeshFilter>();
+                bool colours = filter != null && filter.sharedMesh != null && filter.sharedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color);
+                var source = renderer.sharedMaterials;
+                var materials = new Material[Mathf.Max(1, source.Length)];
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    var texture = i < source.Length ? BaseTexture(source[i]) : null;
+                    materials[i] = texture != null ? TexturedMaterial(splatName, go.name, texture, colours) : material;
+                }
+                renderer.sharedMaterials = materials;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
                 renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
@@ -144,8 +159,8 @@ static class SplatBuilder
                     triangles += (int)mesh.GetIndexCount(i) / 3;
                 if (mesh.vertexCount > 65535 && mesh.indexFormat != UnityEngine.Rendering.IndexFormat.UInt32)
                     Debug.LogError($"[Splat] {splatName}: {mesh.name} has {mesh.vertexCount} vertices but 16-bit indices");
-                if (!mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color))
-                    Debug.LogWarning($"[Splat] {splatName}: {mesh.name} has no vertex colours");
+                if (!mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color) && filter.GetComponent<MeshRenderer>().sharedMaterials.All(m => m == material))
+                    Debug.LogWarning($"[Splat] {splatName}: {mesh.name} has no vertex colours and no texture");
             }
             go.layer = 0;
             string path = $"{k_Folder}/{go.name}.prefab";
@@ -157,6 +172,87 @@ static class SplatBuilder
         finally
         {
             UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+        }
+    }
+
+    /// <summary>The colour texture of a material made by glTFast's importer (its base colour), if it has one.</summary>
+    static Texture2D BaseTexture(Material source)
+    {
+        if (source == null)
+            return null;
+        foreach (string property in new[] { "baseColorTexture", "_BaseMap", "_MainTex" })
+            if (source.HasProperty(property) && source.GetTexture(property) is Texture2D texture)
+                return texture;
+        return null;
+    }
+
+    /// <summary>
+    /// The splat material with the model's own picture: the picture saved beside the model as a PNG (once; glTFast keeps
+    /// its copy inside the model, uncompressed), imported compressed for the headset, and a material of this splat's own
+    /// that shows it (with the vertex colours only if the mesh has them).
+    /// </summary>
+    static Material TexturedMaterial(string splatName, string prefabName, Texture2D source, bool vertexColours)
+    {
+        string texturePath = $"{k_Folder}/{prefabName}_{source.name}.png";
+        if (AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath) == null)
+        {
+            System.IO.File.WriteAllBytes(texturePath, ReadBack(source).EncodeToPNG());
+            AssetDatabase.ImportAsset(texturePath, ImportAssetOptions.ForceSynchronousImport);
+            Debug.Log($"[Splat] {splatName}: its picture {source.width}x{source.height} saved as {texturePath}");
+        }
+        var importer = (TextureImporter)AssetImporter.GetAtPath(texturePath);
+        importer.sRGBTexture = true;
+        importer.mipmapEnabled = true;
+        importer.wrapMode = TextureWrapMode.Clamp;
+        importer.maxTextureSize = k_MaxTextureSize;
+        importer.alphaSource = TextureImporterAlphaSource.None;
+        importer.SetPlatformTextureSettings(new TextureImporterPlatformSettings
+        {
+            name = "Android",
+            overridden = true,
+            maxTextureSize = k_MaxTextureSize,
+            format = TextureImporterFormat.ASTC_6x6,
+            textureCompression = TextureImporterCompression.Compressed,
+        });
+        importer.SaveAndReimport();
+        var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+
+        string materialPath = $"{k_Folder}/SplatUnlit_{prefabName.Replace("Splat_", "")}.mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+        if (material == null)
+        {
+            material = new Material(Shader.Find("Tunnel/Splat Unlit"));
+            AssetDatabase.CreateAsset(material, materialPath);
+        }
+        material.shader = Shader.Find("Tunnel/Splat Unlit");
+        material.SetColor("_BaseColor", Color.white);
+        material.SetTexture("_MainTex", texture);
+        material.SetFloat("_VertexColor", vertexColours ? 1f : 0f);
+        material.SetFloat("_Exposure", 1f);
+        material.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+        material.enableInstancing = false;
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    // A copy of a texture that can't be read directly (glTFast's, inside the model), through the GPU.
+    static Texture2D ReadBack(Texture2D source)
+    {
+        var target = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var previous = RenderTexture.active;
+        try
+        {
+            Graphics.Blit(source, target);
+            RenderTexture.active = target;
+            var copy = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false, false);
+            copy.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
+            copy.Apply();
+            return copy;
+        }
+        finally
+        {
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
         }
     }
 
