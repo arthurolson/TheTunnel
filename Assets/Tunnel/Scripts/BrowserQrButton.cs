@@ -10,8 +10,9 @@ using UnityEngine.UI;
 /// <summary>
 /// The browser panel's "Read QR code" button. The player presses it and looks at a QR code, printed on paper or shown
 /// on a phone; the headset reads it through its passthrough cameras and, when the code holds a web address, the
-/// browser goes there for everyone (the same shared path as choosing a saved page, see <see cref="BrowserSync"/>).
-/// A line above the bar says what is happening ("Looking for a QR code..."); pressing the button again cancels, and
+/// browser goes there for everyone (the same shared path as choosing a saved page, see <see cref="BrowserSync"/>), in
+/// place of what it showed: once the code's page has loaded, Back has nothing earlier to go to, so a run of codes shows
+/// one page at a time. A line above the bar says what is happening ("Looking for a QR code..."); pressing the button again cancels, and
 /// it gives up after a short while. A code that isn't a web address is shown and not opened. Only http and https
 /// addresses are opened; a bare address such as "www.rcsb.org" or "rcsb.org/structure/1HSG" gets https:// in front.
 /// The scan runs only on the headset of the player who pressed the button. It borrows the cameras and the QR decoder
@@ -140,7 +141,7 @@ public class BrowserQrButton : MonoBehaviour
             Log($"code read: opening {url} ({(m_Sync != null && m_Sync.IsSpawned ? "for everyone" : "not connected")})");
             ShowResult("Opening " + Shorten(url, 90));
             if (m_Sync != null)
-                m_Sync.LoadUrl(url);
+                m_Sync.LoadUrl(url, replace: true);
             else if (m_Container != null && m_Container.browser != null)
                 m_Container.browser.LoadUrl(url);
         }

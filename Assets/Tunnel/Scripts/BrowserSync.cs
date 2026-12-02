@@ -130,16 +130,82 @@ public class BrowserSync : NetworkBehaviour
     /// </summary>
     public string lastLoadedUrl { get; private set; }
 
-    /// <summary>Opens an address on this panel for every player (just here when not connected).</summary>
-    public void LoadUrl(string url)
+    /// <summary>
+    /// Opens an address on this panel for every player (just here when not connected). With
+    /// <paramref name="replace"/>, the new page takes the place of the ones before it: once it has loaded, Back has
+    /// nothing earlier to go to, on every headset (a QR code opens its page like this, so a run of codes doesn't pile up
+    /// behind each other).
+    /// </summary>
+    public void LoadUrl(string url, bool replace = false)
     {
         if (string.IsNullOrEmpty(url))
             return;
         MarkInteraction();
-        lastLoadedUrl = url;
-        browser?.LoadUrl(url);
+        Open(url, replace);
         if (IsSpawned)
-            LoadUrlRpc(url);
+            LoadUrlRpc(url, replace);
+    }
+
+    /// <summary>
+    /// Waiting to forget the pages before this one, once it has loaded (see <see cref="LoadUrl"/>); null when not.
+    /// </summary>
+    public string replacing => m_Replacing;
+
+    /// <summary>How many times the panel's earlier pages have been forgotten this way, on this headset (for the tests).</summary>
+    public int historyCleared { get; private set; }
+
+    string m_Replacing;
+    string m_ReplacingFrom;
+    float m_ReplacingUntil;
+    Browser m_ListeningTo;
+
+    void Open(string url, bool replace)
+    {
+        lastLoadedUrl = url;
+        if (replace)
+        {
+            Listen();
+            m_Replacing = url;
+            m_ReplacingFrom = browser != null ? browser.GetUrl() : null;
+            m_ReplacingUntil = Time.unscaledTime + 30f;
+        }
+        else
+            m_Replacing = null;
+        browser?.LoadUrl(url);
+    }
+
+    void Listen()
+    {
+        var b = browser;
+        if (b == null || b == m_ListeningTo || b.eventCallback == null || b.eventCallback.onPageFinish == null)
+            return;
+        b.eventCallback.onPageFinish.AddListener(OnPageFinished);
+        m_ListeningTo = b;
+    }
+
+    /// <summary>
+    /// A page finished loading: if it's the one that replaces the pages before it, they are forgotten now (Android's
+    /// WebView keeps the page that is showing and drops the rest; doing it before the new page arrives would keep the
+    /// old one). A late finish of the page that was showing before doesn't count.
+    /// </summary>
+    internal void OnPageFinished(string url)
+    {
+        if (m_Replacing == null || string.IsNullOrEmpty(url) || url.StartsWith("about:") || url.StartsWith("data:"))
+            return;
+        if (Time.unscaledTime > m_ReplacingUntil)
+        {
+            Debug.Log($"[BrowserSync] {name}: {m_Replacing} didn't finish loading in time; the earlier pages are kept");
+            m_Replacing = null;
+            return;
+        }
+        if (!SameUrl(url, m_Replacing) && !string.IsNullOrEmpty(m_ReplacingFrom) && SameUrl(url, m_ReplacingFrom))
+            return; // the old page finishing late
+        Debug.Log($"[BrowserSync] {name}: {url} loaded; forgetting the pages before it (Back has nothing earlier)");
+        m_Replacing = null;
+        historyCleared++;
+        // The panel's browser is Android's WebView (only it can forget pages), and only on the headset is it real.
+        if (Application.platform == RuntimePlatform.Android && browser is WebView webView)
+            webView.ClearHistory();
     }
 
     public void GoBack()
@@ -185,11 +251,7 @@ public class BrowserSync : NetworkBehaviour
     void PressKeyRpc(int keyCode) => browser?.KeyEvent(keyCode);
 
     [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Everyone)]
-    void LoadUrlRpc(string url)
-    {
-        lastLoadedUrl = url;
-        browser?.LoadUrl(url);
-    }
+    void LoadUrlRpc(string url, bool replace) => Open(url, replace);
 
     [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Everyone)]
     void GoBackRpc() => browser?.GoBack();
@@ -310,6 +372,13 @@ public class BrowserSync : NetworkBehaviour
     }
 
     static bool SameUrl(string a, string b) => a.TrimEnd('/') == b.TrimEnd('/');
+
+    public override void OnDestroy()
+    {
+        if (m_ListeningTo != null && m_ListeningTo.eventCallback != null && m_ListeningTo.eventCallback.onPageFinish != null)
+            m_ListeningTo.eventCallback.onPageFinish.RemoveListener(OnPageFinished);
+        base.OnDestroy();
+    }
 
     #endregion
 }

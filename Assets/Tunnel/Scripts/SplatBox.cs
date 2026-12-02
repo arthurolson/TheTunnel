@@ -19,7 +19,10 @@ using UnityEngine;
 /// new one is placed facing the middle of the tunnel.
 /// The portrait always fills the box, a small margin all round, and keeps its own proportions: scaling the box scales
 /// it with it, never stretched. Choosing another gives the box its proportions, keeping its largest side (set into a
-/// wall, its front stays on the wall), or making it a set height for assets captured at no particular scale.
+/// wall, its front stays on the wall), or making it a set height for assets captured at no particular scale. A place
+/// seen from above (a room without its ceiling, see <see cref="SplatLibrary.Splat.viewFromAbove"/>) sits on the box's
+/// floor with room above it, so looking down through the box's front shows all of it; its box keeps its widest side
+/// across the floor.
 /// In a session the asset's id and height are shared, and so is its menu (shown or hidden, and where it is: facing
 /// whoever last used it), and the box's size and pose come from its network transform; each headset loads the model
 /// itself, from the app, its own copy or a download, and shows the asset's picture and how the download is going
@@ -75,6 +78,7 @@ public class SplatBox : NetworkBehaviour
     TMP_Text m_PlaceholderText;
     Material m_PlaceholderMaterial;
     Bounds m_Bounds = new(Vector3.zero, Vector3.one);
+    bool m_FromAbove;
     Vector3 m_FittedFor;
     SplatBoxPanel m_Panel;
     Vector3 m_Facing;
@@ -393,6 +397,7 @@ public class SplatBox : NetworkBehaviour
         m_Content = null;
         m_HasModel = false;
         m_Surround = false;
+        m_FromAbove = false;
         m_Video = null;
         status = "";
         attribution = TunnelAssetCatalog.Resolve(id)?.attribution ?? "";
@@ -444,12 +449,20 @@ public class SplatBox : NetworkBehaviour
             var size = m_Bounds.size;
             size.z = Mathf.Max(size.z, 0.05f * Mathf.Max(size.x, size.y));
             m_Bounds.size = size;
+            // A place seen from above: room over it, the model on the box's floor.
+            float fromAbove = TunnelAssets.BuiltIn(id)?.viewFromAbove ?? 0f;
+            m_FromAbove = fromAbove > 0f;
+            if (m_FromAbove)
+            {
+                float height = Mathf.Max(size.y, size.z * fromAbove);
+                m_Bounds = new Bounds(new Vector3(m_Bounds.center.x, m_Bounds.min.y + height * 0.5f, m_Bounds.center.z), new Vector3(size.x, height, size.z));
+            }
             m_FittedFor = Vector3.zero;
             FitContent();
             // Whoever moves the box gives it the portrait's proportions; the network transform shares them.
             if ((!IsSpawned || IsOwner) && !m_Surround)
                 FitBoxToSplat();
-            Debug.Log($"[Splat] {name}: showing {title}, {m_Bounds.size.x:F2} x {m_Bounds.size.y:F2} x {m_Bounds.size.z:F2} in its own units");
+            Debug.Log($"[Splat] {name}: showing {title}, {m_Bounds.size.x:F2} x {m_Bounds.size.y:F2} x {m_Bounds.size.z:F2} in its own units{(m_FromAbove ? ", seen from above: room over it" : "")}");
         }
         catch (Exception e)
         {
@@ -561,17 +574,18 @@ public class SplatBox : NetworkBehaviour
 
     /// <summary>
     /// The box's size that fits the portrait shown, a margin all round: the asset's set height if it has one, otherwise
-    /// its largest side kept as it is.
+    /// its largest side kept as it is (for a place seen from above, its largest side across the floor, so the room
+    /// above it makes the box taller rather than the place smaller).
     /// </summary>
     Vector3 FittingSize()
     {
         var need = m_Bounds.size * (1f + m_Margin);
         float height = targetHeight;
-        if (height > 0f && m_Bounds.size.y > 1e-4f)
+        if (height > 0f && m_Bounds.size.y > 1e-4f && !m_FromAbove)
             return need * (height / m_Bounds.size.y);
         var s = transform.lossyScale;
-        float largest = Mathf.Max(Mathf.Abs(s.x), Mathf.Max(Mathf.Abs(s.y), Mathf.Abs(s.z)));
-        float longest = Mathf.Max(need.x, Mathf.Max(need.y, need.z));
+        float largest = m_FromAbove ? Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z)) : Mathf.Max(Mathf.Abs(s.x), Mathf.Max(Mathf.Abs(s.y), Mathf.Abs(s.z)));
+        float longest = m_FromAbove ? Mathf.Max(need.x, need.z) : Mathf.Max(need.x, Mathf.Max(need.y, need.z));
         return need * (largest / longest);
     }
 

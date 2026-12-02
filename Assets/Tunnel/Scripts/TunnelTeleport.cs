@@ -14,8 +14,9 @@ using UnityEngine.XR.Templates.MRTTabletopAssets;
 /// anything else (a molecule, a panel, a wall) does what it always does. Players who share a real room (aligned to
 /// the same QR code, see <see cref="CoLocation"/>) teleport together: when one of them teleports, all of them move by
 /// the same step, so their real bodies stay where their places in the tunnel are. A player on their own, or one who
-/// isn't aligned with the others, moves alone, and everyone else sees their avatar arrive. Works the same when not
-/// connected.
+/// isn't aligned with the others, moves alone, and everyone else sees their avatar arrive. In a session only the host
+/// can turn it on: on a guest's palm the button is greyed out and says "host only" (and a teleport that was on goes
+/// off when they join). Works the same when not connected.
 /// </summary>
 public class TunnelTeleport : MonoBehaviour
 {
@@ -45,6 +46,7 @@ public class TunnelTeleport : MonoBehaviour
     float m_RingSize = 0.35f;
 
     bool m_On;
+    bool m_Allowed = true;
     XROrigin m_Origin;
     LineRenderer m_Line;
     Transform m_Ring;
@@ -82,19 +84,54 @@ public class TunnelTeleport : MonoBehaviour
             m_Button.onClick.RemoveListener(Toggle);
     }
 
+    /// <summary>
+    /// This player may teleport: not connected, or hosting the session. A guest can't (the host's teleport takes the
+    /// players lined up with the room along with it).
+    /// </summary>
+    public static bool allowedHere
+    {
+        get
+        {
+            var network = Unity.Netcode.NetworkManager.Singleton;
+            return network == null || !network.IsListening || network.IsServer;
+        }
+    }
+
     public void Toggle() => Set(!m_On);
 
     public void Set(bool on)
     {
+        if (on && !allowedHere)
+        {
+            Debug.Log("[Teleport] only the host can teleport in a session");
+            on = false;
+        }
         m_On = on;
-        if (m_Label != null)
-            m_Label.text = on ? "<b>[X]</b> Teleport" : "[  ] Teleport";
+        UpdateButton();
         ShowMarker(false);
         Debug.Log($"[Teleport] {(on ? "on: point at the tunnel floor and pinch (or pull the trigger) to go there" : "off")}");
     }
 
+    void UpdateButton()
+    {
+        if (m_Button != null)
+            m_Button.interactable = m_Allowed;
+        if (m_Label != null)
+            m_Label.text = !m_Allowed ? "[  ] Teleport: host only" : m_On ? "<b>[X]</b> Teleport" : "[  ] Teleport";
+    }
+
     void Update()
     {
+        bool allowed = allowedHere;
+        if (allowed != m_Allowed)
+        {
+            m_Allowed = allowed;
+            Debug.Log($"[Teleport] {(allowed ? "available again (hosting, or not connected)" : "a guest in a session: only the host can teleport")}");
+            if (!allowed && m_On)
+                Set(false);
+            else
+                UpdateButton();
+        }
         if (!m_On)
             return;
         bool shown = false;

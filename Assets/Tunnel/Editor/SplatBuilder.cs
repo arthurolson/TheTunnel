@@ -27,13 +27,15 @@ static class SplatBuilder
 
     /// <summary>
     /// The splats built into the app: the name on the menu, the id of the same file in the asset repository
-    /// (TunnelAssetCatalog), the model (a glb with the splat baked to a vertex-coloured mesh) and how it is turned in its
-    /// box (degrees). The first is what a new splat-box shows.
+    /// (TunnelAssetCatalog), the model (a glb with the splat baked to a vertex-coloured mesh), how it is turned in its
+    /// box (degrees), and, for a place seen from above, how tall its box is made for its depth (see
+    /// <see cref="SplatLibrary.Splat.viewFromAbove"/>; 0 for a close fit). The first is what a new splat-box shows.
     /// </summary>
-    static readonly (string name, string assetId, string model, Vector3 rotation)[] k_Splats =
+    static readonly (string name, string assetId, string model, Vector3 rotation, float viewFromAbove)[] k_Splats =
     {
-        ("David Goodsell", "goodsell_portrait_mesh", k_Folder + "/goodsellportrait_mesh.glb", Vector3.zero),
-        ("office-splat", "office_splat_ironed_noceil", k_Folder + "/office_splat_ironed_noceil.glb", Vector3.zero),
+        ("David Goodsell", "goodsell_portrait_mesh", k_Folder + "/goodsellportrait_mesh.glb", Vector3.zero, 0f),
+        // A room without its ceiling: room above it to look down into the whole office (about 50 degrees down).
+        ("office-splat", "office_splat_ironed_noceil", k_Folder + "/office_splat_ironed_noceil.glb", Vector3.zero, 1.2f),
     };
 
     // A textured splat's picture on the headset: ASTC 6x6 (a 4096 square is about 7.5 MB instead of 64).
@@ -64,7 +66,7 @@ static class SplatBuilder
             AssetDatabase.CreateAsset(library, k_LibraryPath);
         }
         library.material = material;
-        foreach (var (splatName, assetId, model, rotation) in k_Splats)
+        foreach (var (splatName, assetId, model, rotation, viewFromAbove) in k_Splats)
         {
             var prefab = BuildSplatPrefab(splatName, model, material);
             if (prefab == null)
@@ -77,6 +79,7 @@ static class SplatBuilder
             }
             entry.prefab = prefab;
             entry.assetId = assetId;
+            entry.viewFromAbove = viewFromAbove;
         }
         EditorUtility.SetDirty(library);
         return library;

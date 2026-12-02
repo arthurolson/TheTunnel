@@ -27,6 +27,12 @@ public class SplatLibrary : ScriptableObject
 
         [Tooltip("How it is turned in its box (degrees), so the side it reads from faces the box's +Z (its front).")]
         public Vector3 rotation;
+
+        [Tooltip("For a place seen from above, like a dollhouse: the box is made at least this many times as tall as the " +
+            "model is deep, the model on its floor and room above it, so looking down through the box's front (set into " +
+            "a wall, its window) shows all of it. 1 is enough for a look down at 45 degrees, more for a steeper one. " +
+            "0 fits the box closely round the model.")]
+        public float viewFromAbove;
     }
 
     public List<Splat> splats = new();

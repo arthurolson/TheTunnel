@@ -12,7 +12,8 @@ using UnityEngine.XR.Templates.MRTTabletopAssets;
 /// which codes count as web addresses; then, on a new browser panel, pressing the button with a pretend code
 /// (<see cref="BrowserQrButton.editorCode"/>) shows "Looking for a QR code", and when the code is "seen" the panel opens
 /// its address through the shared navigation (<see cref="BrowserSync.LoadUrl"/>; when hosting, this player becomes
-/// the panel's driver); a code that isn't an address is shown and not opened; pressing again cancels; with no code
+/// the panel's driver) in place of the pages before it (forgotten once it has loaded, unlike a page opened another
+/// way); a code that isn't an address is shown and not opened; pressing again cancels; with no code
 /// the Editor says the headset's cameras are needed. Runs from Tunnel > Browser > Test Read QR code (in Play mode,
 /// SampleScene; not connected, or with this Editor hosting a session) and logs PASS or FAIL with the tag [QR].
 /// </summary>
@@ -157,6 +158,18 @@ static class BrowserQrEditorTests
             yield return null;
         Check(!reader.isScanning && sync.lastLoadedUrl == address, $"found the code and opened {sync.lastLoadedUrl}");
         Check(reader.status.StartsWith("Opening") && label.text == "Read QR code", $"status \"{reader.status}\", button back to \"{label.text}\"");
+
+        // The code's page replaces the ones before it: once it has loaded, the earlier pages are forgotten.
+        Check(sync.replacing == address, $"waiting for {sync.replacing} to load, to forget the pages before it");
+        int cleared = sync.historyCleared;
+        var finished = typeof(BrowserSync).GetMethod("OnPageFinished", k_Flags);
+        finished.Invoke(sync, new object[] { address });
+        Check(sync.replacing == null && sync.historyCleared == cleared + 1, "the code's page loaded: the pages before it are forgotten");
+        finished.Invoke(sync, new object[] { "https://www.rcsb.org/" });
+        Check(sync.historyCleared == cleared + 1, "a later page (a link followed) doesn't forget anything");
+        sync.LoadUrl("https://www.rcsb.org/");
+        Check(sync.replacing == null, "a page opened another way (address bar, saved pages) keeps the pages before it");
+        sync.LoadUrl(address);
         if (shared)
         {
             yield return null;
