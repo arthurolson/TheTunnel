@@ -194,7 +194,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
   vertex-coloured mesh. It has no walls, medium, heat or movie. The box fits the splat with a small margin and scales
   evenly with it. Its +Z side shows the splat, so it is placed facing the middle of the tunnel, and as a mixed reality
   box it always sets into a wall with that side facing in. A menu beside it lists the splats (built in: "David
-  Goodsell" and, since 01.12.2026, "office-splat", an office captured as a room without its ceiling, 208k
+  Goodsell" and, since 01.12.2026, "office-splat" (in 01.12.2026.3), an office captured as a room without its ceiling, 208k
   triangles with a 4096 texture, shown as a dollhouse) and shows the one picked for everyone. Splats are listed in Assets/Tunnel/Splats/SplatLibrary.asset and
   made by Tunnel > Containers > Build Splats (also run by Build Containers); a textured splat gets its own material,
   its picture saved beside it as a PNG compressed to ASTC 6x6 for the headset. Log tag [Splat].
@@ -445,7 +445,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 
 | Where | Version |
 |---|---|
-| Latest build (Builds/TheTunnelDev.apk) | 01.12.2026.2 (the browser's Read QR code button; clean build) |
+| Latest build (Builds/TheTunnelDev.apk) | 01.12.2026.3 (office-splat on the splat-box's menu, and the browser's Read QR code button; clean build, 558 MB) |
 | Meta store, ArtDev channel | 30.11.2026.3 (uploaded with Developer Hub on 30.11.2026) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
