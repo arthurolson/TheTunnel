@@ -406,14 +406,14 @@ What has been built, what is in progress, and where each build is. Updated as wo
   inside another site's embedded player or DRM video; a Loop button repeats them for everyone (11.11.2026.2).
 - Close, Unsnap/Snap, copy, bookmarks, a shared search bar and address bar, and on-panel keyboards.
 - Menus and keyboards can be moved.
-- Read QR code (built 01.12.2026, not yet in a build): a button on the bar's top row, between Loop and Copy. The
+- Read QR code (01.12.2026.2): a button on the bar's top row, between Loop and Copy. The
   player presses it and looks at a QR code on paper or a phone; the headset reads it with both passthrough cameras
   (the floor QR's camera path and ZXing decoder, AR marker tracking paused meanwhile) for up to 20 s, with "Looking
   for a QR code..." above the bar and the button turned into Cancel QR. An http/https address (or a bare one such as
   rcsb.org/structure/1HSG, given https://) opens for everyone through the shared navigation; anything else is shown
   and not opened. Logs: [QR] browser. Editor test (Tunnel > Browser > Test Read QR code, Play mode, with a pretend
-  code) passes not connected and hosting. Needs a headset test: reading a printed code and a phone screen, the
-  camera permission prompt, the page opening for a second player, and the AR marker resuming after.
+  code) passes not connected and hosting. On the Quest 3 …BMQ in 01.12.2026.2 the user ran it and the button works.
+  Not yet tried: the page opening for a second player, and the AR marker resuming after a scan.
 
 ## In progress
 
@@ -443,12 +443,12 @@ What has been built, what is in progress, and where each build is. Updated as wo
 
 | Where | Version |
 |---|---|
-| Latest build (Builds/TheTunnelDev.apk) | 01.12.2026.1 (the Atorvastatin orbitals movie, its orbital menu with a move bar, saved states keeping its orbital, level and turn) |
+| Latest build (Builds/TheTunnelDev.apk) | 01.12.2026.2 (the browser's Read QR code button; clean build) |
 | Meta store, ArtDev channel | 30.11.2026.3 (uploaded with Developer Hub on 30.11.2026) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
 | Quest 3S "magenta" 3497C10HC4041K | 01.12.2026.1 (launch-tested: starts, focused, stands on the Space Setup floor, reads the 6 shared states, no errors; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026) |
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
-| Quest 3 2G0YC1ZF760BMQ | 27.11.2026.1 (launch-tested: starts, focused, occlusion on, no errors) |
+| Quest 3 2G0YC1ZF760BMQ | 01.12.2026.2 (the user ran it: starts, and the browser's Read QR code button works) |
 | Quest 3 2G0YC1ZF7X0DTC | 01.12.2026.1 (launch-tested: starts, focused, reads the 6 shared states, no errors; no Space Setup floor arrived, as before) |
 | Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 01.12.2026.1 (launch-tested: starts, focused, stands on the Space Setup floor, reads the 6 shared states, no errors) |
