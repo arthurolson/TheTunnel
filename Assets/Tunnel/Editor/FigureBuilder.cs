@@ -17,6 +17,9 @@ using UnityEngine.XR.Interaction.Toolkit.Transformers;
 /// blend by speed; jump and fall while off the ground), and the prefab: a copy of the 2PLV molecule's toy without its
 /// molecule, so it is grabbed and shared the same way, with the body inside, 30 cm tall to start. Lists it on the
 /// network and adds the TS Menu's New figure button under Clear all. Runs from Tunnel > Figure > Build Figure.
+/// It also gives the figure its moves (<see cref="FigureMotionPlayer"/>: the high jump from Muybridge's photographs,
+/// Assets/Tunnel/Figure/Motions), the bar it jumps over, and the TS Menu's Figure high jump button under New figure;
+/// Tunnel > Figure > Add Moves does only that, to the figure already built.
 /// </summary>
 static class FigureBuilder
 {
@@ -27,6 +30,8 @@ static class FigureBuilder
     public const string k_ControllerPath = k_Folder + "/Figure.controller";
     public const string k_PrefabPath = k_Folder + "/Figure_Networked.prefab";
     const string k_SegmentPath = "Assets/Tunnel/TG_TunnelSegment.prefab";
+    const string k_MotionsFolder = k_Folder + "/Motions";
+    const string k_BarMaterialPath = k_Folder + "/HighJumpBar.mat";
     const string k_NetworkListPath = "Assets/MRTabletopAssets/Prefabs/GameModes/Sandbox/NetworkedPrefabs/_SandboxPrefabList.asset";
 
     /// <summary>How tall it is when it first appears (meters).</summary>
@@ -34,6 +39,83 @@ static class FigureBuilder
 
     [MenuItem("Tunnel/Figure/Build Figure")]
     public static string Build() => BuilderScratchScene.Run(BuildAll);
+
+    /// <summary>Gives the figure already built its moves, the bar and the TS Menu's Figure high jump button.</summary>
+    [MenuItem("Tunnel/Figure/Add Moves")]
+    public static string AddMovesToPrefab()
+    {
+        var root = PrefabUtility.LoadPrefabContents(k_PrefabPath);
+        string moves;
+        try
+        {
+            moves = AddMoves(root);
+            PrefabUtility.SaveAsPrefabAsset(root, k_PrefabPath);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+        string menu = LinkMenu(AssetDatabase.LoadAssetAtPath<GameObject>(k_PrefabPath).GetComponent<TunnelFigure>());
+        AssetDatabase.SaveAssets();
+        return Report($"{k_PrefabPath}: {moves}; {menu}");
+    }
+
+    // The moves it knows (every FigureMotion in the Motions folder, the high jump first) and the bar it jumps over.
+    static string AddMoves(GameObject root)
+    {
+        var motions = AssetDatabase.FindAssets("t:FigureMotion", new[] { k_MotionsFolder })
+            .Select(g => AssetDatabase.LoadAssetAtPath<FigureMotion>(AssetDatabase.GUIDToAssetPath(g)))
+            .Where(m => m != null)
+            .OrderBy(m => m.motionName == "highjump" ? 0 : 1).ThenBy(m => m.name)
+            .ToArray();
+        if (motions.Length == 0)
+            Debug.LogWarning($"[Figure] no moves in {k_MotionsFolder}: the figure won't jump");
+
+        var old = root.transform.Find("High Jump Bar");
+        if (old != null)
+            Object.DestroyImmediate(old.gameObject);
+        var bar = new GameObject("High Jump Bar").transform;
+        bar.SetParent(root.transform, false);
+        var material = BarMaterial();
+        void Part(string name, PrimitiveType type)
+        {
+            var part = GameObject.CreatePrimitive(type);
+            part.name = name;
+            Object.DestroyImmediate(part.GetComponent<Collider>()); // only to look at: nothing stands on it or bumps it
+            part.transform.SetParent(bar, false);
+            var renderer = part.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        }
+        Part("Left Standard", PrimitiveType.Cylinder);
+        Part("Right Standard", PrimitiveType.Cylinder);
+        Part("Crossbar", PrimitiveType.Cylinder);
+        Part("Left Foot", PrimitiveType.Cylinder);
+        Part("Right Foot", PrimitiveType.Cylinder);
+        bar.gameObject.SetActive(false);
+
+        var player = root.GetComponent<FigureMotionPlayer>();
+        if (player == null)
+            player = root.AddComponent<FigureMotionPlayer>();
+        player.Configure(motions, bar);
+        EditorUtility.SetDirty(player);
+        return $"moves: {string.Join(", ", motions.Select(m => $"{m.motionName} ({m.keys.Count} key poses, {m.duration:F2} s)"))}; bar added";
+    }
+
+    // The bar's colour: pale, like the painted wooden standards in Muybridge's photographs.
+    static Material BarMaterial()
+    {
+        var material = AssetDatabase.LoadAssetAtPath<Material>(k_BarMaterialPath);
+        if (material != null)
+            return material;
+        material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "HighJumpBar" };
+        material.SetColor("_BaseColor", new Color(0.86f, 0.82f, 0.72f));
+        material.SetFloat("_Smoothness", 0.2f);
+        AssetDatabase.CreateAsset(material, k_BarMaterialPath);
+        return material;
+    }
 
     static string BuildAll()
     {
@@ -352,6 +434,7 @@ static class FigureBuilder
 
             var figure = root.AddComponent<TunnelFigure>();
             figure.Configure(height);
+            Debug.Log($"[Figure] {AddMoves(root)}");
             root.transform.localScale = Vector3.one * (k_StartHeight / height);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, k_PrefabPath);
@@ -384,6 +467,16 @@ static class FigureBuilder
             var ui = button.GetComponent<Button>();
             ui.onClick = new Button.ButtonClickedEvent();
             button.Find("Button Front/Text (TMP)").GetComponent<TMP_Text>().text = "New figure";
+
+            // Figure high jump, under it: the figure does the jump for everyone (as when someone says the words).
+            var oldJump = menuPanel.Find("Figure Jump Button");
+            if (oldJump != null)
+                Object.DestroyImmediate(oldJump.gameObject);
+            var jump = Object.Instantiate(clearAll.gameObject, menuPanel, false).transform;
+            jump.name = "Figure Jump Button";
+            jump.GetComponent<Button>().onClick = new Button.ButtonClickedEvent();
+            jump.Find("Button Front/Text (TMP)").GetComponent<TMP_Text>().text = "Figure high jump";
+            jump.gameObject.AddComponent<FigureMotionButton>().Configure("highjump");
             TunnelMenuLayout.Arrange(menuPanel);
 
             var so = new SerializedObject(menu);
@@ -391,7 +484,7 @@ static class FigureBuilder
             so.FindProperty("m_FigurePrefab").objectReferenceValue = figure;
             so.ApplyModifiedPropertiesWithoutUndo();
             bool saved = PrefabUtility.SaveAsPrefabAsset(root, k_SegmentPath) != null;
-            return saved ? "TS Menu: New figure button under Clear all" : "TS Menu: FAILED to save";
+            return saved ? "TS Menu: New figure button under Clear all, Figure high jump under it" : "TS Menu: FAILED to save";
         }
         finally
         {

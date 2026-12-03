@@ -20,6 +20,8 @@ using UnityEngine.XR.Templates.MRTTabletopAssets;
 /// in proportion. Whoever called it up drives it; whoever picks it up after that drives it from then on.
 /// Everyone sees it walk: the driver's headset moves it and the network carries the motion; every headset plays the
 /// walk, run and jump from how it is moving, so no animation needs sending. Works the same when not connected.
+/// Say "figure high jump" (or press TS Menu > Figure high jump) and it does Muybridge's high jump for everyone
+/// (<see cref="FigureMotionPlayer"/>); the stick waits until it has landed.
 /// </summary>
 public class TunnelFigure : NetworkBehaviour
 {
@@ -61,6 +63,7 @@ public class TunnelFigure : NetworkBehaviour
 
     Animator m_Animator;
     XRGrabInteractable m_Grab;
+    FigureMotionPlayer m_Moves;
     Collider[] m_OwnColliders;
 
     float m_VerticalSpeed;
@@ -109,6 +112,7 @@ public class TunnelFigure : NetworkBehaviour
         if (m_Animator != null)
             m_Animator.applyRootMotion = false;
         m_Grab = GetComponent<XRGrabInteractable>();
+        m_Moves = GetComponent<FigureMotionPlayer>();
         m_OwnColliders = GetComponentsInChildren<Collider>(true);
 
         m_Move = new InputAction("Figure Move", InputActionType.Value, expectedControlType: "Vector2");
@@ -187,11 +191,25 @@ public class TunnelFigure : NetworkBehaviour
         Debug.Log($"[Figure] {name} put down at {transform.position:F2}, {height:F2} m tall");
     }
 
-    bool held => m_Grab != null && m_Grab.isSelected;
+    /// <summary>Whether a hand holds it here.</summary>
+    public bool held => m_Grab != null && m_Grab.isSelected;
+
+    /// <summary>Whether it is doing a move (such as the high jump), during which the stick doesn't move it.</summary>
+    public bool performing => m_Moves != null && m_Moves.playing;
+
+    /// <summary>
+    /// Where its feet get to going from <paramref name="feet"/> along <paramref name="move"/> before the walls stop it
+    /// (sliding along them as it does when walking).
+    /// </summary>
+    public Vector3 Reach(Vector3 feet, Vector3 move)
+    {
+        float h = Mathf.Max(0.01f, height);
+        return Slide(feet, move, h, InMixedRealityBox(feet, h));
+    }
 
     void Update()
     {
-        if (drivenHere && !held)
+        if (drivenHere && !held && !performing)
             Drive(Time.deltaTime);
         Animate(Time.deltaTime);
     }
