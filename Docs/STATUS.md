@@ -456,7 +456,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 
 | Where | Version |
 |---|---|
-| Latest build (Builds/TheTunnelDev.apk) | 02.12.2026.1 (office-splat's box with room above it, a QR code's page replacing the earlier pages, teleport for the host only; clean build, 558 MB) |
+| Latest build (Builds/TheTunnelDev.apk) | 03.12.2026.1 (the figure's Muybridge high jump, by voice "figure high jump" or TS Menu > Figure high jump; clean build, 558 MB) |
 | Meta store, ArtDev channel | 02.12.2026.1 (uploaded with Developer Hub on 02.12.2026; office-splat's box with room above it, a QR code's page replacing the browser's earlier pages, teleport for the host only; not yet started on a headset) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
