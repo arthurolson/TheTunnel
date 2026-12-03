@@ -6,12 +6,12 @@ using UnityEngine.Android;
 using XRMultiplayer;
 
 /// <summary>
-/// Listens for spoken commands to the tunnel's figure, such as "figure high jump", and has the figure do the move
+/// Listens for spoken commands to the tunnel's figure, such as "figure high jump" or "figure broad jump", and has the figure do the move
 /// for everyone (see <see cref="FigureMotionPlayer"/>). It listens only while there is a figure in the tunnel and the
 /// app is in front, and only with the headset's own on-device speech recognizer (Android's SpeechRecognizer made with
 /// createOnDeviceSpeechRecognizer), so what is said never leaves the headset and no network or account is needed. If
-/// the headset has no on-device recognizer, it says so once in the log and the TS Menu's Figure high jump button is
-/// the way to start the jump. Asks for the microphone permission when it first needs it (voice chat asks for the same
+/// the headset has no on-device recognizer, or its microphone is switched off, the TS Menu's Figure moves list (it opens
+/// with New figure) says so and its buttons start the moves. Asks for the microphone permission when it first needs it (voice chat asks for the same
 /// one). In the Editor nothing listens; tests pass words to <see cref="Heard"/> instead.
 /// </summary>
 public class FigureVoice : MonoBehaviour
@@ -34,6 +34,14 @@ public class FigureVoice : MonoBehaviour
 
     /// <summary>Why it isn't listening, when it can't (no recognizer, no permission), or empty.</summary>
     public static string unavailable => s_Instance != null ? s_Instance.m_Unavailable : "";
+
+    const string k_NoMicrophone = "no microphone permission";
+
+    /// <summary>
+    /// Whether the figure can't hear because the microphone isn't allowed or is switched off in the headset's privacy
+    /// settings (the recognizer then answers "no permission").
+    /// </summary>
+    public static bool microphoneOff => unavailable == k_NoMicrophone;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Create()
@@ -141,8 +149,8 @@ public class FigureVoice : MonoBehaviour
             if (!m_AskedPermission)
             {
                 m_AskedPermission = true;
-                m_Unavailable = "no microphone permission";
-                Debug.Log("[Voice] asking for the microphone, to hear \"figure high jump\"");
+                m_Unavailable = k_NoMicrophone;
+                Debug.Log("[Voice] asking for the microphone, to hear the figure's moves (\"figure high jump\")");
                 Permission.RequestUserPermission(Permission.Microphone);
             }
             m_NextTry = Time.unscaledTime + 2f;
@@ -177,10 +185,10 @@ public class FigureVoice : MonoBehaviour
         {
             case "created":
                 m_Unavailable = "";
-                Debug.Log($"[Voice] listening for \"figure high jump\" with the headset's {text} speech recognizer");
+                Debug.Log($"[Voice] listening for the figure's moves (\"figure high jump\") with the headset's {text} speech recognizer");
                 break;
             case "unavailable":
-                Debug.Log($"[Voice] can't listen: {text}. The TS Menu's Figure high jump button starts the jump instead.");
+                Debug.Log($"[Voice] can't listen: {text}. The TS Menu's Figure moves list (under New figure) starts the moves instead.");
                 m_Listening = false;
                 break;
             case "failed":
@@ -196,6 +204,9 @@ public class FigureVoice : MonoBehaviour
                 break;
             case "ready":
                 m_Failures = 0;
+                if (m_Unavailable == k_NoMicrophone)
+                    Debug.Log("[Voice] the microphone is on again");
+                m_Unavailable = ""; // hearing again (the microphone was switched back on)
                 break;
             case "error":
                 // 6 speech timeout and 7 no match are just silence or other talk: listen again.
@@ -208,7 +219,9 @@ public class FigureVoice : MonoBehaviour
                 Debug.Log($"[Voice] recognizer error {code} ({ErrorName(code)}), {m_Failures} in a row");
                 if (code == 9)
                 {
-                    m_Unavailable = "no microphone permission";
+                    if (m_Unavailable != k_NoMicrophone)
+                        Debug.Log("[Voice] the headset's microphone is off or not allowed: the Figure moves list says so");
+                    m_Unavailable = k_NoMicrophone;
                     Restart(10f);
                 }
                 else

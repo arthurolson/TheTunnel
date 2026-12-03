@@ -18,8 +18,9 @@ using UnityEngine.XR.Interaction.Toolkit.Transformers;
 /// molecule, so it is grabbed and shared the same way, with the body inside, 30 cm tall to start. Lists it on the
 /// network and adds the TS Menu's New figure button under Clear all. Runs from Tunnel > Figure > Build Figure.
 /// It also gives the figure its moves (<see cref="FigureMotionPlayer"/>: the high jump from Muybridge's photographs,
-/// Assets/Tunnel/Figure/Motions), the bar it jumps over, and the TS Menu's Figure high jump button under New figure;
-/// Tunnel > Figure > Add Moves does only that, to the figure already built.
+/// Assets/Tunnel/Figure/Motions, and the standing broad jump), the bar it jumps over, and the TS Menu's Figure moves
+/// list that New figure opens, one button per move; Tunnel > Figure > Add Moves does only that, to the figure already
+/// built.
 /// </summary>
 static class FigureBuilder
 {
@@ -40,7 +41,7 @@ static class FigureBuilder
     [MenuItem("Tunnel/Figure/Build Figure")]
     public static string Build() => BuilderScratchScene.Run(BuildAll);
 
-    /// <summary>Gives the figure already built its moves, the bar and the TS Menu's Figure high jump button.</summary>
+    /// <summary>Gives the figure already built its moves, the bar and the TS Menu's Figure moves list.</summary>
     [MenuItem("Tunnel/Figure/Add Moves")]
     public static string AddMovesToPrefab()
     {
@@ -468,27 +469,111 @@ static class FigureBuilder
             ui.onClick = new Button.ButtonClickedEvent();
             button.Find("Button Front/Text (TMP)").GetComponent<TMP_Text>().text = "New figure";
 
-            // Figure high jump, under it: the figure does the jump for everyone (as when someone says the words).
+            // The Figure high jump button of earlier builds: its move is in the Figure moves list now.
             var oldJump = menuPanel.Find("Figure Jump Button");
             if (oldJump != null)
                 Object.DestroyImmediate(oldJump.gameObject);
-            var jump = Object.Instantiate(clearAll.gameObject, menuPanel, false).transform;
-            jump.name = "Figure Jump Button";
-            jump.GetComponent<Button>().onClick = new Button.ButtonClickedEvent();
-            jump.Find("Button Front/Text (TMP)").GetComponent<TMP_Text>().text = "Figure high jump";
-            jump.gameObject.AddComponent<FigureMotionButton>().Configure("highjump");
             TunnelMenuLayout.Arrange(menuPanel);
 
             var so = new SerializedObject(menu);
             so.FindProperty("m_NewFigureButton").objectReferenceValue = ui;
             so.FindProperty("m_FigurePrefab").objectReferenceValue = figure;
+            string moves = MovesList(root.transform.Find("Control Panel"), figure, out var movesMenu);
+            so.FindProperty("m_FigureMoves").objectReferenceValue = movesMenu;
             so.ApplyModifiedPropertiesWithoutUndo();
             bool saved = PrefabUtility.SaveAsPrefabAsset(root, k_SegmentPath) != null;
-            return saved ? "TS Menu: New figure button under Clear all, Figure high jump under it" : "TS Menu: FAILED to save";
+            return saved ? $"TS Menu: New figure button under Clear all; {moves}" : "TS Menu: FAILED to save";
         }
         finally
         {
             PrefabUtility.UnloadPrefabContents(root);
         }
+    }
+
+    // The Figure moves list, where the Molecules list is: a title, the line saying what to say (or that the microphone is
+    // off), one button per move the figure knows, and Close.
+    static string MovesList(Transform control, TunnelFigure figure, out FigureMoveMenu menu)
+    {
+        menu = null;
+        var moleculeList = control.Find("Molecule List");
+        var rowSource = control.Find("Container List/Box Row");
+        if (moleculeList == null || rowSource == null)
+            return "Figure moves list: FAILED (no Molecules or Containers list to copy)";
+        var motions = figure != null && figure.TryGetComponent(out FigureMotionPlayer player) ? player.motions.Where(m => m != null).ToArray() : new FigureMotion[0];
+
+        var old = control.Find("Figure Moves List");
+        if (old != null)
+            Object.DestroyImmediate(old.gameObject);
+        var list = Object.Instantiate(moleculeList.gameObject, control, false);
+        list.name = "Figure Moves List";
+        foreach (var unused in new[] { "Magnification", NozzleBuilder.k_RowName, "Scroll View", "Row Template" })
+        {
+            var child = list.transform.Find(unused);
+            if (child != null)
+                Object.DestroyImmediate(child.gameObject);
+        }
+        const float rowStep = 66f;
+        float height = 200f + rowStep * (motions.Length + 1);
+        var listRect = (RectTransform)list.transform;
+        var moleculeRect = (RectTransform)moleculeList;
+        listRect.sizeDelta = new Vector2(540f, height);
+        float top = moleculeRect.anchoredPosition.y + moleculeRect.sizeDelta.y * 0.5f;
+        listRect.anchoredPosition = new Vector2(moleculeRect.anchoredPosition.x, top - height * 0.5f);
+        float y = height * 0.5f;
+
+        var title = (RectTransform)list.transform.Find("Title");
+        title.anchoredPosition = new Vector2(-40f, y - 45f);
+        title.GetComponent<TMP_Text>().text = "Figure moves";
+        var status = (RectTransform)list.transform.Find("Status");
+        status.anchoredPosition = new Vector2(0f, y - 108f);
+        status.sizeDelta = new Vector2(500f, 70f);
+        var statusText = status.GetComponent<TMP_Text>();
+        statusText.richText = true;
+        statusText.fontSize = 18f;
+        statusText.enableAutoSizing = true;
+        statusText.fontSizeMin = 12f;
+        statusText.fontSizeMax = 18f;
+        statusText.textWrappingMode = TextWrappingModes.Normal;
+        statusText.overflowMode = TextOverflowModes.Truncate;
+        statusText.text = "Press a move.";
+
+        float rowY = y - 180f;
+        var phrases = new string[motions.Length];
+        for (int i = 0; i < motions.Length; i++, rowY -= rowStep)
+        {
+            var m = motions[i];
+            phrases[i] = m.phrases[0];
+            string label = char.ToUpperInvariant(m.phrases[0][0]) + m.phrases[0].Substring(1);
+            var row = MovesRow(rowSource.gameObject, listRect, $"{label} Button",
+                $"{label}  <color=#AAA>say \"figure {m.phrases[0]}\"</color>", rowY);
+            row.gameObject.AddComponent<FigureMotionButton>().Configure(m.motionName);
+        }
+        var close = MovesRow(rowSource.gameObject, listRect, "Close Button", "Close", rowY);
+        list.SetActive(false);
+
+        menu = list.GetComponent<FigureMoveMenu>();
+        if (menu == null)
+            menu = list.AddComponent<FigureMoveMenu>();
+        menu.Configure(list, statusText, close, phrases);
+        return $"Figure moves list: {string.Join(", ", phrases)}";
+    }
+
+    static Button MovesRow(GameObject template, RectTransform parent, string name, string text, float y)
+    {
+        var row = Object.Instantiate(template, parent, false);
+        row.name = name;
+        row.SetActive(true);
+        var rect = (RectTransform)row.transform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = new Vector2(0f, y);
+        rect.sizeDelta = new Vector2(460f, 56f);
+        var button = row.GetComponent<Button>();
+        button.onClick = new Button.ButtonClickedEvent();
+        button.interactable = true;
+        var label = row.GetComponentInChildren<TMP_Text>(true);
+        label.text = text;
+        label.richText = true;
+        label.alignment = TextAlignmentOptions.Center;
+        return button;
     }
 }

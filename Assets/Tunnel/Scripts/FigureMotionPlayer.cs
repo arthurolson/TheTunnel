@@ -4,10 +4,11 @@ using UnityEngine;
 using XRMultiplayer;
 
 /// <summary>
-/// Lets the tunnel's figure perform a move once, such as the high jump from Eadweard Muybridge's photographs
-/// (see <see cref="FigureMotion"/>): say "figure high jump" or press the TS Menu's Figure high jump button, and it runs
-/// up, jumps over a bar that appears in front of it, lands, turns and stands up again, then goes back to its own
-/// standing and walking. Everyone sees the same jump at the same time, whoever asked for it; it also works when not
+/// Lets the tunnel's figure perform a move once, such as the high jump or the standing broad jump from Eadweard
+/// Muybridge's photographs (see <see cref="FigureMotion"/>): say "figure high jump" or press High jump in the TS Menu's
+/// Figure moves list, and it runs up, jumps over a bar that appears in front of it, lands, turns and stands up again,
+/// then goes back to its own standing and walking ("figure broad jump": it swings its arms, leaps forward, lands in a
+/// crouch and stands up as it began). Everyone sees the same jump at the same time, whoever asked for it; it also works when not
 /// connected. While it jumps the stick doesn't move it; picking it up stops the jump.
 /// The move is laid over the figure's own animation: each frame, after the animator has posed it, the move swings
 /// the thighs, shins, feet, arms, spine and head to the key pose's angles and places the body.

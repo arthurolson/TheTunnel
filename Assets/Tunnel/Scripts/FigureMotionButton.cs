@@ -3,8 +3,8 @@ using UnityEngine.UI;
 using XRMultiplayer;
 
 /// <summary>
-/// The TS Menu's Figure high jump button: the figure you drive (or the one nearest you) does the move, for everyone,
-/// as if you had said "figure high jump". Put on the button by FigureBuilder.
+/// A move's button in the TS Menu's Figure moves list (High jump, Broad jump): the figure you drive (or the one nearest
+/// you) does the move, for everyone, as if you had said "figure high jump". Put on the button by FigureBuilder.
 /// </summary>
 [RequireComponent(typeof(Button))]
 public class FigureMotionButton : MonoBehaviour

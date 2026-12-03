@@ -20,7 +20,8 @@ using XRMultiplayer;
 /// deletes for everyone whatever deletable thing it touches (see <see cref="Delete"/>). Turning it off removes the
 /// eraser. Grabbing things no longer deletes them, so people can go on holding things while Delete is on.
 /// New figure calls up a little person in front of whoever pressed it, which they drive with the left thumbstick (see
-/// <see cref="TunnelFigure"/>).
+/// <see cref="TunnelFigure"/>), and opens the Figure moves list beside the menu, whose buttons have the figure do its
+/// moves (high jump, broad jump), as saying "figure high jump" does (see <see cref="FigureMoveMenu"/>).
 /// Clear all, pressed twice within a few seconds (the first press asks "press again"), takes away for everyone
 /// everything placed in the tunnel that isn't on a tunnel wall (see <see cref="TunnelClearAll"/>).
 /// Saved states opens the list that saves everything set up in every segment and brings a saved setup back for
@@ -36,6 +37,7 @@ public class TunnelMenu : NetworkBehaviour
         Containers,
         Signage,
         SavedStates,
+        FigureMoves,
     }
 
     [SerializeField]
@@ -114,6 +116,10 @@ public class TunnelMenu : NetworkBehaviour
     float m_FigureDistance = 0.6f;
 
     [SerializeField]
+    [Tooltip("The Figure moves list New figure opens (made by Tunnel > Figure > Add Moves).")]
+    FigureMoveMenu m_FigureMoves;
+
+    [SerializeField]
     Button m_SavedStatesButton;
 
     [SerializeField]
@@ -186,6 +192,8 @@ public class TunnelMenu : NetworkBehaviour
             m_NewFigureButton.onClick.AddListener(OnNewFigurePressed);
         if (m_SavedStatesButton != null)
             m_SavedStatesButton.onClick.AddListener(() => ToggleSidePanel(SidePanel.SavedStates));
+        if (m_FigureMoves != null && m_FigureMoves.closeButton != null)
+            m_FigureMoves.closeButton.onClick.AddListener(() => SetState(isOpen, SidePanel.None));
         // The appearance component toggles the chooser itself; just keep the lists out of its way.
         if (m_ColorsButton != null)
             m_ColorsButton.onClick.AddListener(() => SetState(isOpen, SidePanel.None));
@@ -308,6 +316,12 @@ public class TunnelMenu : NetworkBehaviour
         else
             PlaceFigure(pose, null);
         PlayerHudNotification.Instance?.ShowText("New figure: walk it with the left stick (push all the way to run), X jumps; pick it up to move it", 4f);
+        // Its moves, beside the menu (for everyone, like the other lists).
+        if (m_FigureMoves != null && panel != SidePanel.FigureMoves)
+        {
+            CloseChooser();
+            SetState(true, SidePanel.FigureMoves);
+        }
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -558,6 +572,8 @@ public class TunnelMenu : NetworkBehaviour
         ShowContainers(side == SidePanel.Containers);
         ShowSignage(side == SidePanel.Signage);
         ShowSavedStates(side == SidePanel.SavedStates);
+        if (m_FigureMoves != null)
+            m_FigureMoves.ShowList(side == SidePanel.FigureMoves);
     }
 
     void ShowSavedStates(bool show)
