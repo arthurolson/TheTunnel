@@ -465,4 +465,4 @@ What has been built, what is in progress, and where each build is. Updated as wo
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
 | Quest 3 2G0YC1ZF760BMQ | 03.12.2026.3 (the user ran it: the figure's voice commands work through the silent listener, no beeping; no Space Setup floor in 03.12.2026.2, so the tunnel stays at -0.75) |
 | Quest 3 2G0YC1ZF7X0DTC | 03.12.2026.1 (launch-tested: starts, focused, reads the 7 shared states, no errors; no Space Setup floor arrived, as before; has Meta's speech recognizers, com.oculus.systemintelligence, including an on-device one) |
-| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 04.12.2026.1 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.38, reads the 7 shared states; running and listening at 12:55 with no crash logged since 12:21, and the user says removing the figure no longer crashes the app) |
+| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 04.12.2026.3 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.89, reads the 7 shared states, [FPS] 72.0 of 72 once loaded; in 04.12.2026.1 the user found removing the figure no longer crashes the app) |
