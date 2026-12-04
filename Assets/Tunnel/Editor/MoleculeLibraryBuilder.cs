@@ -337,6 +337,10 @@ static class MoleculeLibraryBuilder
         var geometry = MoleculeToyGeometry.Build(model.transform, filters, name, category, templateMaterials, k_FullDetail.Contains(name), MtlColours(modelPath));
         var meshes = geometry.meshes;
 
+        // Simpler versions of each mesh for when the molecule looks small (see MoleculeDetailLevels).
+        foreach (var mesh in meshes)
+            MoleculeDetailLevels.Add(mesh);
+
         string meshPath = $"{folder}/{name}_Meshes.asset";
         AssetDatabase.DeleteAsset(meshPath);
         AssetDatabase.CreateAsset(meshes[0], meshPath);
