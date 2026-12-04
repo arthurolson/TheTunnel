@@ -457,7 +457,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 | Where | Version |
 |---|---|
 | Latest build (Builds/TheTunnelDev.apk) | 03.12.2026.2 (the figure's Muybridge broad jump, by voice "figure broad jump"; New figure opens a Figure moves list with High jump and Broad jump; the high jump button is off the TS Menu; clean build, 558 MB) |
-| Meta store, ArtDev channel | 03.12.2026.1 (uploaded with Developer Hub on 03.12.2026; the figure's Muybridge high jump, by voice "figure high jump" or TS Menu > Figure high jump; not yet started from the store) |
+| Meta store, ArtDev channel | 03.12.2026.2 (uploaded with Developer Hub on 03.12.2026; the figure's broad jump by voice "figure broad jump", a Figure moves list under New figure with Broad jump and High jump, and the high jump button off the TS Menu; not yet started from the store) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
 | Quest 3S "magenta" 3497C10HC4041K | 02.12.2026.1 (launch-tested: starts, focused, stands on the Space Setup floor, reads the 7 shared states, no errors; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026) |
