@@ -5,9 +5,10 @@ using UnityEngine.UI;
 using UnityEngine.XR.Hands;
 
 /// <summary>
-/// The shared gravity switch: a "Gravity" button that floats over the host's right palm while the palm faces them
-/// (poke it with the left index finger). Only the host sees it; it switches <see cref="Physics.gravity"/> on or off
-/// for everyone, so all toys and molecules fall or float together. It doesn't depend on the game table, and works
+/// The right palm panel, shown while the right palm faces you. On it, for the host only, the shared gravity switch: a
+/// "Gravity" button (poke it with the left index finger) that switches <see cref="Physics.gravity"/> on or off for
+/// everyone, so all toys and molecules fall or float together. Under it, for everyone, the headset's frame rate
+/// (<see cref="FrameRateReadout"/>). It doesn't depend on the game table, and works
 /// locally when not connected. Gravity starts off, so everything floats until the host turns it on.
 /// </summary>
 public class HostGravityButton : NetworkBehaviour
@@ -58,6 +59,7 @@ public class HostGravityButton : NetworkBehaviour
             m_Button.onClick.AddListener(Toggle);
         if (m_PalmButtonRoot != null)
             m_PalmButtonRoot.gameObject.SetActive(false);
+        FrameRateReadout.AddTo(gameObject, m_PalmButtonRoot as RectTransform, m_Button != null ? m_Button.transform as RectTransform : null, m_Label);
         Apply();
     }
 
@@ -105,14 +107,9 @@ public class HostGravityButton : NetworkBehaviour
 
     void Update()
     {
-        if (canSwitch)
-        {
-            HandPalm.UpdateButton(Handedness.Right, m_PalmButtonRoot, m_PalmOffset, m_ShowFacing, m_HideFacing, ref m_ButtonShown);
-        }
-        else if (m_ButtonShown || (m_PalmButtonRoot != null && m_PalmButtonRoot.gameObject.activeSelf))
-        {
-            m_ButtonShown = false;
-            m_PalmButtonRoot.gameObject.SetActive(false);
-        }
+        // Everyone gets the palm panel (for the frame rate); only the host gets the Gravity button on it.
+        HandPalm.UpdateButton(Handedness.Right, m_PalmButtonRoot, m_PalmOffset, m_ShowFacing, m_HideFacing, ref m_ButtonShown);
+        if (m_Button != null && m_Button.gameObject.activeSelf != canSwitch)
+            m_Button.gameObject.SetActive(canSwitch);
     }
 }
