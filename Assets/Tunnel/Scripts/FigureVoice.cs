@@ -232,6 +232,9 @@ public class FigureVoice : MonoBehaviour
 
     void OnEvent(string kind, string text)
     {
+        // What the speech engine sends after it has been stopped (its last words, or an error from closing) is ignored.
+        if (!m_Listening && (kind == "partial" || kind == "result" || kind == "error"))
+            return;
         switch (kind)
         {
             case "model":
@@ -349,6 +352,17 @@ public class FigureVoice : MonoBehaviour
     {
         bool was = m_Service != null;
         m_Listening = false;
+        // Stop Vosk's listening thread and wait for it to finish before releasing the microphone and the recognizer:
+        // shutdown() alone only releases the microphone, and the thread still reading from it threw and closed the
+        // app (removing the figure crashed it on the Quest 3 "yellow-dots" in 03.12.2026.3).
+        try
+        {
+            m_Service?.Call<bool>("stop");
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning($"[Voice] couldn't stop the listening thread: {e.Message}");
+        }
         try
         {
             m_Service?.Call("shutdown");
