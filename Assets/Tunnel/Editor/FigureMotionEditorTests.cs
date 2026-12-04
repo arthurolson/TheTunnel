@@ -161,6 +161,14 @@ static class FigureMotionEditorTests
         Check(!FigureVoice.Heard("figure walk around", "test"), "\"figure walk around\" isn't a command");
         Check(!FigureVoice.Heard("high jump", "test"), "\"high jump\" without \"figure\" isn't a command");
 
+        // The silent listener's grammar and results (Vosk on the headset).
+        string grammar = FigureVoice.Grammar(player.motions);
+        Check(grammar.Contains("\"figure high jump\"") && grammar.Contains("\"figure broad jump\"") && grammar.Contains("\"[unk]\"")
+            && !grammar.Contains("highjump"), $"the speech engine listens for the moves' phrases: {grammar}");
+        Check(FigureVoice.ResultWords("{\n  \"text\" : \"figure broad jump\"\n}") == "figure broad jump"
+            && FigureVoice.ResultWords("{\n  \"partial\" : \"figure [unk]\"\n}") == "figure"
+            && FigureVoice.ResultWords("{\n  \"text\" : \"\"\n}") == "", "Vosk's results are read");
+
         // The high jump: the words, then its button.
         Check(FigureVoice.Heard("Figure, high jump!", "test"), "\"Figure, high jump!\" is heard as the command");
         yield return Jump(Check, figure, player, "highjump", "said", snapshots != null ? Path.Combine(snapshots, "highjump") : null);

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 using UnityEngine;
@@ -6,40 +7,40 @@ using UnityEngine.Android;
 using XRMultiplayer;
 
 /// <summary>
-/// Listens for spoken commands to the tunnel's figure, such as "figure high jump" or "figure broad jump", and has the figure do the move
-/// for everyone (see <see cref="FigureMotionPlayer"/>). It listens only while there is a figure in the tunnel and the
-/// app is in front, and only with the headset's own on-device speech recognizer (Android's SpeechRecognizer made with
-/// createOnDeviceSpeechRecognizer), so what is said never leaves the headset and no network or account is needed. If
-/// the headset has no on-device recognizer, or its microphone is switched off, the TS Menu's Figure moves list (it opens
-/// with New figure) says so and its buttons start the moves. Asks for the microphone permission when it first needs it (voice chat asks for the same
-/// one). In the Editor nothing listens; tests pass words to <see cref="Heard"/> instead.
+/// Listens for spoken commands to the tunnel's figure, such as "figure high jump" or "figure broad jump", and has the
+/// figure do the move for everyone (see <see cref="FigureMotionPlayer"/>). It listens silently and all the time while
+/// there is a figure in the tunnel and the app is in front, with a small offline speech engine (Vosk, its English
+/// model in StreamingAssets/Vosk/en-us) that only listens for the figure's commands. What is said never leaves the
+/// headset, no network or account is needed, and nothing beeps. If the microphone isn't allowed or is switched off in
+/// the headset's privacy settings, the TS Menu's Figure moves list (it opens with New figure) says so and its buttons
+/// start the moves. Asks for the microphone permission when it first needs it (voice chat asks for the same one). In
+/// the Editor nothing listens; tests pass words to <see cref="Heard"/> instead.
 /// </summary>
 public class FigureVoice : MonoBehaviour
 {
 #pragma warning disable 414 // (used only on the headset)
-    [Tooltip("Use the headset's network speech recognizer when there is no on-device one (what is said then leaves the headset). Off by default.")]
-    [SerializeField] bool m_AllowNetworkRecognizer;
-
-    [Tooltip("Language of the recognizer.")]
-    [SerializeField] string m_Language = "en-US";
+    [Tooltip("Folder of the speech model in StreamingAssets (it holds a uuid file; change the uuid when the model changes).")]
+    [SerializeField] string m_ModelFolder = "Vosk/en-us";
 #pragma warning restore 414
+
+    const float k_SampleRate = 16000f;
 
     static FigureVoice s_Instance;
 
     /// <summary>The last thing heard (for tests and the log).</summary>
     public static string lastHeard { get; private set; } = "";
 
-    /// <summary>Whether the recognizer is listening now.</summary>
+    /// <summary>Whether the speech engine is listening now.</summary>
     public static bool listening => s_Instance != null && s_Instance.m_Listening;
 
-    /// <summary>Why it isn't listening, when it can't (no recognizer, no permission), or empty.</summary>
+    /// <summary>Why it isn't listening, when it can't (no speech model, no microphone), or empty.</summary>
     public static string unavailable => s_Instance != null ? s_Instance.m_Unavailable : "";
 
     const string k_NoMicrophone = "no microphone permission";
 
     /// <summary>
     /// Whether the figure can't hear because the microphone isn't allowed or is switched off in the headset's privacy
-    /// settings (the recognizer then answers "no permission").
+    /// settings (Android then silences the recording).
     /// </summary>
     public static bool microphoneOff => unavailable == k_NoMicrophone;
 
@@ -54,8 +55,8 @@ public class FigureVoice : MonoBehaviour
     }
 
     /// <summary>
-    /// Words heard (from the recognizer, or a test): if they say "figure" and then one of a figure's moves, that move
-    /// starts. Returns whether it was a command.
+    /// Words heard (from the speech engine, or a test): if they say "figure" and then one of a figure's moves, that
+    /// move starts. Returns whether it was a command.
     /// </summary>
     public static bool Heard(string words, string source = "voice")
     {
@@ -84,7 +85,7 @@ public class FigureVoice : MonoBehaviour
                 if (s_Instance != null && Time.unscaledTime < s_Instance.m_QuietUntil)
                     return true; // the same words again (a partial result, then the final one)
                 if (s_Instance != null)
-                    s_Instance.m_QuietUntil = Time.unscaledTime + 3f;
+                    s_Instance.m_QuietUntil = Time.unscaledTime + 4f;
                 Debug.Log($"[Voice] heard \"{said}\" ({source}): {motion.motionName}");
                 string result = figure.Request(motion.motionName, $"said \"{said}\"");
                 PlayerHudNotification.Instance?.ShowText(result, 2f);
@@ -104,45 +105,87 @@ public class FigureVoice : MonoBehaviour
         return Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
     }
 
+    /// <summary>
+    /// The phrases the speech engine listens for, as a Vosk grammar: "figure" and each move's phrases that are made of
+    /// ordinary words ("figure high jump", "figure broad jump"), plus "[unk]" for anything else, so other talk isn't
+    /// forced into a command.
+    /// </summary>
+    public static string Grammar(IReadOnlyList<FigureMotion> motions)
+    {
+        var phrases = new List<string> { "figure" };
+        if (motions != null)
+            foreach (var motion in motions)
+            {
+                if (motion == null || motion.phrases == null)
+                    continue;
+                foreach (var phrase in motion.phrases)
+                {
+                    string p = Normalize(phrase);
+                    if (p.Contains(" ") && !phrases.Contains("figure " + p))
+                        phrases.Add("figure " + p);
+                }
+            }
+        var sb = new StringBuilder("[");
+        foreach (var p in phrases)
+            sb.Append('"').Append(p).Append("\", ");
+        sb.Append("\"[unk]\"]");
+        return sb.ToString();
+    }
+
+    /// <summary>The words in one of Vosk's results, {"text" : "figure high jump"} or {"partial" : "figure high"}.</summary>
+    public static string ResultWords(string json)
+    {
+        if (string.IsNullOrEmpty(json))
+            return "";
+        var m = Regex.Match(json, "\"(?:text|partial)\"\\s*:\\s*\"([^\"]*)\"");
+        return m.Success ? m.Groups[1].Value.Replace("[unk]", "").Trim() : "";
+    }
+
     float m_QuietUntil;
-    float m_LastEvent;
     bool m_Listening;
     bool m_Paused;
     string m_Unavailable = "";
     float m_NextTry;
-    int m_Failures;
     bool m_AskedPermission;
 
-    // What the recognizer reports on Android's thread, handled here on Unity's.
-    readonly ConcurrentQueue<(string kind, string text, int code)> m_Events = new();
+    // What the speech engine reports on Android's threads, handled here on Unity's.
+    readonly ConcurrentQueue<(string kind, string text)> m_Events = new();
 
 #if UNITY_ANDROID && !UNITY_EDITOR
     AndroidJavaObject m_Activity;
+    volatile AndroidJavaObject m_LoadedModel; // set by the model's loader, on Android's main thread
+    AndroidJavaObject m_Model;
     AndroidJavaObject m_Recognizer;
-    AndroidJavaObject m_Intent;
+    AndroidJavaObject m_Service;
     Listener m_Listener;
-    bool m_NoRecognizer;
+    bool m_Loading;
+    bool m_NoModel;
+    float m_LoadStarted;
+    float m_NextSilenceCheck;
 #endif
 
     void Update()
     {
         while (m_Events.TryDequeue(out var e))
-            OnEvent(e.kind, e.text, e.code);
+            OnEvent(e.kind, e.text);
 #if UNITY_ANDROID && !UNITY_EDITOR
-        bool wanted = !m_Paused && TunnelFigure.all.Count > 0 && !m_NoRecognizer;
+        bool wanted = !m_Paused && TunnelFigure.all.Count > 0 && !m_NoModel;
         if (!wanted)
         {
-            if (m_Listening || m_Recognizer != null)
+            if (m_Service != null)
                 StopListening("no figure in the tunnel, or the app is in the background");
             return;
         }
-        // A session that went quiet without a result or an error: start another.
-        if (m_Listening && Time.unscaledTime - m_LastEvent > 20f)
+        if (m_Service != null)
         {
-            Debug.Log("[Voice] the recognizer went quiet; listening again");
-            m_Listening = false;
+            if (Time.unscaledTime >= m_NextSilenceCheck)
+            {
+                m_NextSilenceCheck = Time.unscaledTime + 2f;
+                CheckSilenced();
+            }
+            return;
         }
-        if (m_Listening || Time.unscaledTime < m_NextTry)
+        if (Time.unscaledTime < m_NextTry)
             return;
         if (!Permission.HasUserAuthorizedPermission(Permission.Microphone))
         {
@@ -154,6 +197,13 @@ public class FigureVoice : MonoBehaviour
                 Permission.RequestUserPermission(Permission.Microphone);
             }
             m_NextTry = Time.unscaledTime + 2f;
+            return;
+        }
+        if (m_Unavailable == k_NoMicrophone && m_AskedPermission)
+            m_Unavailable = ""; // the permission was just given
+        if (m_Model == null)
+        {
+            LoadModel();
             return;
         }
         StartListening();
@@ -173,83 +223,59 @@ public class FigureVoice : MonoBehaviour
     {
 #if UNITY_ANDROID && !UNITY_EDITOR
         StopListening("closing");
+        m_Model?.Call("close");
+        m_Model = null;
 #endif
         if (s_Instance == this)
             s_Instance = null;
     }
 
-    void OnEvent(string kind, string text, int code)
+    void OnEvent(string kind, string text)
     {
-        m_LastEvent = Time.unscaledTime;
         switch (kind)
         {
-            case "created":
-                m_Unavailable = "";
-                Debug.Log($"[Voice] listening for the figure's moves (\"figure high jump\") with the headset's {text} speech recognizer");
+            case "model":
+#if UNITY_ANDROID && !UNITY_EDITOR
+                m_Loading = false;
+                m_Model = m_LoadedModel;
+                Debug.Log($"[Voice] speech model ready in {Time.unscaledTime - m_LoadStarted:0.0} s");
+#endif
                 break;
-            case "unavailable":
-                Debug.Log($"[Voice] can't listen: {text}. The TS Menu's Figure moves list (under New figure) starts the moves instead.");
-                m_Listening = false;
-                break;
-            case "failed":
-                Debug.LogWarning($"[Voice] the speech recognizer failed: {text}");
-                Restart(10f);
+            case "model failed":
+#if UNITY_ANDROID && !UNITY_EDITOR
+                m_Loading = false;
+                m_NoModel = true;
+#endif
+                m_Unavailable = $"the speech model couldn't be loaded ({text})";
+                Debug.LogWarning($"[Voice] can't listen: {m_Unavailable}. The TS Menu's Figure moves list (under New figure) starts the moves instead.");
                 break;
             case "partial":
+                Heard(ResultWords(text), "voice, partial");
+                break;
             case "result":
-                if (!string.IsNullOrEmpty(text) && Heard(text, kind == "partial" ? "voice, partial" : "voice"))
-                    m_Failures = 0;
-                if (kind == "result")
-                    Restart(0.2f);
+            {
+                string words = ResultWords(text);
+                if (words.Length > 0 && !Heard(words, "voice"))
+                    Debug.Log($"[Voice] heard \"{Normalize(words)}\" (not a command)");
                 break;
-            case "ready":
-                m_Failures = 0;
-                if (m_Unavailable == k_NoMicrophone)
-                    Debug.Log("[Voice] the microphone is on again");
-                m_Unavailable = ""; // hearing again (the microphone was switched back on)
-                break;
+            }
             case "error":
-                // 6 speech timeout and 7 no match are just silence or other talk: listen again.
-                if (code == 6 || code == 7)
-                {
-                    Restart(0.2f);
-                    break;
-                }
-                m_Failures++;
-                Debug.Log($"[Voice] recognizer error {code} ({ErrorName(code)}), {m_Failures} in a row");
-                if (code == 9)
-                {
-                    if (m_Unavailable != k_NoMicrophone)
-                        Debug.Log("[Voice] the headset's microphone is off or not allowed: the Figure moves list says so");
-                    m_Unavailable = k_NoMicrophone;
-                    Restart(10f);
-                }
-                else
-                    Restart(m_Failures > 5 ? 15f : 1f + m_Failures);
+                Debug.LogWarning($"[Voice] the speech engine stopped: {text}; listening again in 5 s");
+#if UNITY_ANDROID && !UNITY_EDITOR
+                StopListening("an error");
+                m_NextTry = Time.unscaledTime + 5f;
+#endif
                 break;
         }
     }
 
-    static string ErrorName(int code) => code switch
-    {
-        1 => "network timeout", 2 => "network", 3 => "audio (the microphone may be busy)", 4 => "server", 5 => "client",
-        6 => "speech timeout", 7 => "no match", 8 => "recognizer busy", 9 => "no permission", 10 => "too many requests",
-        11 => "server disconnected", 12 => "language not supported", 13 => "language unavailable", 14 => "cannot check support",
-        _ => "unknown",
-    };
-
-    void Restart(float after)
-    {
-        m_Listening = false;
-        m_NextTry = Time.unscaledTime + after;
-    }
-
 #if UNITY_ANDROID && !UNITY_EDITOR
-    void StartListening()
+    void LoadModel()
     {
-        m_Listening = true;
-        m_LastEvent = Time.unscaledTime;
-        m_NextTry = Time.unscaledTime + 5f;
+        if (m_Loading)
+            return;
+        m_Loading = true;
+        m_LoadStarted = Time.unscaledTime;
         try
         {
             if (m_Activity == null)
@@ -257,126 +283,141 @@ public class FigureVoice : MonoBehaviour
                 using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
                 m_Activity = player.GetStatic<AndroidJavaObject>("currentActivity");
             }
-            // The recognizer lives on Android's main thread.
-            m_Activity.Call("runOnUiThread", new AndroidJavaRunnable(StartOnUiThread));
+            Debug.Log($"[Voice] loading the speech model ({m_ModelFolder}; copied out of the app the first time)");
+            using var storage = new AndroidJavaClass("org.vosk.android.StorageService");
+            storage.CallStatic("unpack", m_Activity, m_ModelFolder, "vosk-model",
+                new ModelCallback(this, false), new ModelCallback(this, true));
         }
         catch (System.Exception e)
         {
-            Debug.LogWarning($"[Voice] couldn't start listening: {e.Message}");
-            m_Listening = false;
+            m_Events.Enqueue(("model failed", e.Message));
+        }
+    }
+
+    void StartListening()
+    {
+        try
+        {
+            string grammar = Grammar(FigureMotionPlayer.Chosen()?.motions);
+            m_Recognizer = new AndroidJavaObject("org.vosk.Recognizer", m_Model, k_SampleRate, grammar);
+            m_Service = new AndroidJavaObject("org.vosk.android.SpeechService", m_Recognizer, k_SampleRate);
+            m_Listener ??= new Listener(m_Events);
+            if (!m_Service.Call<bool>("startListening", m_Listener))
+                throw new System.Exception("startListening said no");
+            m_Listening = true;
+            m_NextSilenceCheck = Time.unscaledTime + 1f;
+            Debug.Log($"[Voice] listening silently for {grammar}");
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning($"[Voice] couldn't start listening: {e.Message}; trying again in 10 s");
+            StopListening("couldn't start");
             m_NextTry = Time.unscaledTime + 10f;
         }
     }
 
-    void StartOnUiThread()
+    /// <summary>
+    /// Whether Android is silencing the recording (the microphone is switched off in the headset's privacy settings):
+    /// then the Figure moves list says the microphone is off.
+    /// </summary>
+    void CheckSilenced()
     {
         try
         {
-            if (m_Recognizer == null)
+            using var recorder = m_Service.Get<AndroidJavaObject>("recorder");
+            using var config = recorder?.Call<AndroidJavaObject>("getActiveRecordingConfiguration");
+            bool silenced = config != null && config.Call<bool>("isClientSilenced");
+            if (silenced && m_Unavailable != k_NoMicrophone)
             {
-                using var recognizerClass = new AndroidJavaClass("android.speech.SpeechRecognizer");
-                using var version = new AndroidJavaClass("android.os.Build$VERSION");
-                int sdk = version.GetStatic<int>("SDK_INT");
-                bool onDevice = sdk >= 31 && recognizerClass.CallStatic<bool>("isOnDeviceRecognitionAvailable", m_Activity);
-                bool network = recognizerClass.CallStatic<bool>("isRecognitionAvailable", m_Activity);
-                if (onDevice)
-                    m_Recognizer = recognizerClass.CallStatic<AndroidJavaObject>("createOnDeviceSpeechRecognizer", m_Activity);
-                else if (m_AllowNetworkRecognizer && network)
-                    m_Recognizer = recognizerClass.CallStatic<AndroidJavaObject>("createSpeechRecognizer", m_Activity);
-                if (m_Recognizer == null)
-                {
-                    m_NoRecognizer = true;
-                    m_Unavailable = $"no on-device speech recognizer on this headset (Android {sdk}; a network one {(network ? "is there but not used" : "isn't there either")})";
-                    m_Events.Enqueue(("unavailable", m_Unavailable, 0));
-                    return;
-                }
-                m_Listener = new Listener(m_Events);
-                m_Recognizer.Call("setRecognitionListener", m_Listener);
-                m_Intent = new AndroidJavaObject("android.content.Intent", "android.speech.action.RECOGNIZE_SPEECH");
-                m_Intent.Call<AndroidJavaObject>("putExtra", "android.speech.extra.LANGUAGE_MODEL", "free_form").Dispose();
-                m_Intent.Call<AndroidJavaObject>("putExtra", "android.speech.extra.LANGUAGE", m_Language).Dispose();
-                m_Intent.Call<AndroidJavaObject>("putExtra", "android.speech.extra.PARTIAL_RESULTS", true).Dispose();
-                m_Intent.Call<AndroidJavaObject>("putExtra", "android.speech.extra.PREFER_OFFLINE", true).Dispose();
-                m_Intent.Call<AndroidJavaObject>("putExtra", "android.speech.extra.MAX_RESULTS", 5).Dispose();
-                m_Events.Enqueue(("created", onDevice ? "on-device" : "network", 0));
+                m_Unavailable = k_NoMicrophone;
+                Debug.Log("[Voice] the headset's microphone is off (the recording is silenced): the Figure moves list says so");
             }
-            m_Recognizer.Call("startListening", m_Intent);
+            else if (!silenced && m_Unavailable == k_NoMicrophone)
+            {
+                m_Unavailable = "";
+                Debug.Log("[Voice] the microphone is on again");
+            }
         }
         catch (System.Exception e)
         {
-            m_Events.Enqueue(("failed", e.Message, 0));
+            Debug.Log($"[Voice] couldn't check whether the microphone is silenced: {e.Message}");
+            m_NextSilenceCheck = float.MaxValue;
         }
     }
 
     void StopListening(string why)
     {
-        bool was = m_Listening || m_Recognizer != null;
+        bool was = m_Service != null;
         m_Listening = false;
-        var recognizer = m_Recognizer;
-        m_Recognizer = null;
-        m_Intent?.Dispose();
-        m_Intent = null;
-        if (recognizer != null && m_Activity != null)
+        try
         {
-            try
-            {
-                m_Activity.Call("runOnUiThread", new AndroidJavaRunnable(() =>
-                {
-                    try
-                    {
-                        recognizer.Call("cancel");
-                        recognizer.Call("destroy");
-                    }
-                    catch (System.Exception) { }
-                    recognizer.Dispose();
-                }));
-            }
-            catch (System.Exception) { }
+            m_Service?.Call("shutdown");
         }
+        catch (System.Exception) { }
+        try
+        {
+            m_Recognizer?.Call("close");
+        }
+        catch (System.Exception) { }
+        m_Service?.Dispose();
+        m_Recognizer?.Dispose();
+        m_Service = null;
+        m_Recognizer = null;
         if (was)
             Debug.Log($"[Voice] stopped listening: {why}");
     }
 
-    // Android's RecognitionListener, called on Android's main thread: it only queues what it hears.
+    // Vosk's StorageService.Callback, called on Android's main thread when the model is loaded or couldn't be.
+    class ModelCallback : AndroidJavaProxy
+    {
+        readonly FigureVoice m_Owner;
+        readonly bool m_Failure;
+
+        public ModelCallback(FigureVoice owner, bool failure) : base("org.vosk.android.StorageService$Callback")
+        {
+            m_Owner = owner;
+            m_Failure = failure;
+        }
+
+        void onComplete(AndroidJavaObject result)
+        {
+            if (m_Failure)
+            {
+                string message = "";
+                try
+                {
+                    message = result?.Call<string>("toString") ?? "";
+                }
+                catch (System.Exception) { }
+                m_Owner.m_Events.Enqueue(("model failed", message));
+                return;
+            }
+            m_Owner.m_LoadedModel = result;
+            m_Owner.m_Events.Enqueue(("model", ""));
+        }
+    }
+
+    // Vosk's RecognitionListener, called on Android's main thread: it only queues what it hears.
     class Listener : AndroidJavaProxy
     {
-        readonly ConcurrentQueue<(string kind, string text, int code)> m_Queue;
+        readonly ConcurrentQueue<(string kind, string text)> m_Queue;
 
-        public Listener(ConcurrentQueue<(string, string, int)> queue) : base("android.speech.RecognitionListener") => m_Queue = queue;
+        public Listener(ConcurrentQueue<(string, string)> queue) : base("org.vosk.android.RecognitionListener") => m_Queue = queue;
 
-        void onReadyForSpeech(AndroidJavaObject bundle) => m_Queue.Enqueue(("ready", "", 0));
-        void onBeginningOfSpeech() { }
-        void onRmsChanged(float db) { }
-        void onBufferReceived(byte[] buffer) { }
-        void onEndOfSpeech() { }
-        void onError(int error) => m_Queue.Enqueue(("error", "", error));
-        void onResults(AndroidJavaObject bundle) => m_Queue.Enqueue(("result", Words(bundle), 0));
-        void onPartialResults(AndroidJavaObject bundle) => m_Queue.Enqueue(("partial", Words(bundle), 0));
-        void onEvent(int type, AndroidJavaObject bundle) { }
-        void onSegmentResults(AndroidJavaObject bundle) => m_Queue.Enqueue(("partial", Words(bundle), 0));
-        void onEndOfSegmentedSession() { }
-        void onLanguageDetection(AndroidJavaObject bundle) { }
+        void onPartialResult(string hypothesis) => m_Queue.Enqueue(("partial", hypothesis));
+        void onResult(string hypothesis) => m_Queue.Enqueue(("result", hypothesis));
+        void onFinalResult(string hypothesis) => m_Queue.Enqueue(("result", hypothesis));
+        void onTimeout() { }
 
-        // Every guess the recognizer has, one after another, so the command is found in any of them.
-        static string Words(AndroidJavaObject bundle)
+        void onError(AndroidJavaObject exception)
         {
-            if (bundle == null)
-                return "";
+            string message = "";
             try
             {
-                using var list = bundle.Call<AndroidJavaObject>("getStringArrayList", "results_recognition");
-                if (list == null)
-                    return "";
-                int n = list.Call<int>("size");
-                var sb = new StringBuilder();
-                for (int i = 0; i < n; i++)
-                    sb.Append(list.Call<string>("get", i)).Append(" . ");
-                return sb.ToString();
+                message = exception?.Call<string>("toString") ?? "";
             }
-            catch (System.Exception)
-            {
-                return "";
-            }
+            catch (System.Exception) { }
+            m_Queue.Enqueue(("error", message));
         }
     }
 #endif
