@@ -2,12 +2,16 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.XR;
+using UnityEngine.XR.OpenXR.Features.Extensions.PerformanceSettings;
 
 /// <summary>
 /// The headset's frame rate, shown under the Gravity button over the right palm: frames per second over the last half
 /// second, against the display's own rate (green when it keeps up, yellow below 95%, red below 80%), and the slowest
-/// frame in that time. Every 10 seconds the same is written to the log as [FPS], so how each activity runs can be read
-/// back afterwards with adb logcat. Each headset measures its own frames; nothing is shared.
+/// frame in that time. Every 10 seconds the same is written to the log as [FPS], with what was in view most of that
+/// time (<see cref="ViewInventory"/>), so how each activity and each thing runs can be read back afterwards with adb
+/// logcat. Each headset measures its own frames; nothing is shared. It also asks the headset to keep its processor and
+/// graphics chip at a sustained high speed (OpenXR performance settings) rather than the low speed it otherwise picks,
+/// and logs the headset's warnings when it gets too hot or can't keep up.
 /// </summary>
 public class FrameRateReadout : MonoBehaviour
 {
@@ -23,6 +27,11 @@ public class FrameRateReadout : MonoBehaviour
     float m_LogInterval = 10f;
 
     static readonly List<XRDisplaySubsystem> s_Displays = new();
+
+    readonly ViewInventory m_View = new();
+    bool m_LevelsAsked;
+    int m_LevelTries;
+    float m_NextLevelTry;
 
     int m_Frames;
     float m_Time;
@@ -127,8 +136,11 @@ public class FrameRateReadout : MonoBehaviour
         m_LogTime += dt;
         m_LogSlowest = Mathf.Max(m_LogSlowest, dt);
 
+        AskForLevels();
+
         if (m_Time >= m_LabelInterval)
         {
+            m_View.Sample();
             float fps = m_Frames / m_Time;
             m_LogLowest = Mathf.Min(m_LogLowest, fps);
             if (m_Label != null)
@@ -144,7 +156,7 @@ public class FrameRateReadout : MonoBehaviour
             float display = displayRate;
             string of = display > 0f ? $" (display {display:0} Hz)" : "";
             Debug.Log($"[FPS] {m_LogFrames / m_LogTime:0.0} fps over {m_LogTime:0} s{of}, " +
-                $"lowest half second {lowest:0} fps, slowest frame {m_LogSlowest * 1000f:0} ms");
+                $"lowest half second {lowest:0} fps, slowest frame {m_LogSlowest * 1000f:0} ms; {m_View.Summary()}");
             ResetLog();
         }
     }
@@ -158,10 +170,41 @@ public class FrameRateReadout : MonoBehaviour
         m_Time = 0f;
         m_Slowest = 0f;
         ResetLog();
+        // Back from the background: ask for the speeds again.
+        m_LevelsAsked = false;
+        m_LevelTries = 0;
+    }
+
+    void OnEnable() => XrPerformanceSettingsFeature.OnXrPerformanceChangeNotification += OnPerformanceNotice;
+
+    void OnDisable() => XrPerformanceSettingsFeature.OnXrPerformanceChangeNotification -= OnPerformanceNotice;
+
+    static void OnPerformanceNotice(PerformanceChangeNotification notice) =>
+        Debug.Log($"[FPS] the headset says {notice.domain} {notice.subDomain} went from {notice.fromLevel} to {notice.toLevel}");
+
+    // Asks once the XR session is up (it can take a few seconds), and tries for about half a minute.
+    void AskForLevels()
+    {
+        if (m_LevelsAsked || m_LevelTries >= 15 || Time.unscaledTime < m_NextLevelTry)
+            return;
+        m_NextLevelTry = Time.unscaledTime + 2f;
+        m_LevelTries++;
+        bool cpu = XrPerformanceSettingsFeature.SetPerformanceLevelHint(PerformanceDomain.Cpu, PerformanceLevelHint.SustainedHigh);
+        bool gpu = XrPerformanceSettingsFeature.SetPerformanceLevelHint(PerformanceDomain.Gpu, PerformanceLevelHint.SustainedHigh);
+        if (cpu && gpu)
+        {
+            m_LevelsAsked = true;
+            Debug.Log("[FPS] asked the headset to keep the processor and graphics chip at sustained high speed");
+        }
+        else if (m_LevelTries >= 15)
+        {
+            Debug.Log($"[FPS] couldn't ask the headset for higher speeds (processor {cpu}, graphics {gpu}); it picks its own");
+        }
     }
 
     void ResetLog()
     {
+        m_View.Reset();
         m_LogFrames = 0;
         m_LogTime = 0f;
         m_LogSlowest = 0f;
