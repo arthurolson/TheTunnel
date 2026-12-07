@@ -1,0 +1,575 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using TMPro;
+using Unity.Netcode;
+using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+
+/// <summary>
+/// Which pentamer sits in each of the capsid's 12 places, and turned which of its 5 ways: kinds 0 (plain) to 12
+/// (capped), four bits a place, and turns 0 to 4, four bits a place. Shared with everyone in a session, so every
+/// headset builds the same capsid.
+/// </summary>
+public struct CapsidLayout : INetworkSerializeByMemcpy, IEquatable<CapsidLayout>
+{
+    public ulong kinds;
+    public ulong turns;
+    public byte count;
+
+    public int Kind(int place) => (int)((kinds >> (4 * place)) & 0xF);
+
+    public int Turn(int place) => (int)((turns >> (4 * place)) & 0xF);
+
+    public void Set(int place, int kind, int turn)
+    {
+        kinds = (kinds & ~(0xFUL << (4 * place))) | ((ulong)(kind & 0xF) << (4 * place));
+        turns = (turns & ~(0xFUL << (4 * place))) | ((ulong)(turn & 0xF) << (4 * place));
+        count = (byte)Mathf.Max(count, place + 1);
+    }
+
+    public bool Equals(CapsidLayout other) => kinds == other.kinds && turns == other.turns && count == other.count;
+
+    public override bool Equals(object obj) => obj is CapsidLayout other && Equals(other);
+
+    public override int GetHashCode() => HashCode.Combine(kinds, turns, count);
+}
+
+/// <summary>
+/// When and how a capsid was assembled, set by the host as it freezes and shared with everyone: how long the movie had
+/// played (seconds of movie time), when (UTC, seconds since 1970), and how many frozen capsids were in the container
+/// then, counting this one.
+/// </summary>
+public struct CapsidRecord : INetworkSerializeByMemcpy, IEquatable<CapsidRecord>
+{
+    public float assemblySeconds;
+    public long assembledAtUtc;
+    public byte inContainer;
+
+    public DateTime assembledAt => DateTimeOffset.FromUnixTimeSeconds(assembledAtUtc).LocalDateTime;
+
+    public bool Equals(CapsidRecord other) => assemblySeconds == other.assemblySeconds && assembledAtUtc == other.assembledAtUtc && inContainer == other.inContainer;
+
+    public override bool Equals(object obj) => obj is CapsidRecord other && Equals(other);
+
+    public override int GetHashCode() => HashCode.Combine(assemblySeconds, assembledAtUtc, inContainer);
+}
+
+/// <summary>
+/// A closed poliovirus capsid frozen into one molecule: when the Poliovirus assembly movie's 12 pentamers close into the
+/// capsid (see <see cref="PentamerAssembly"/>), the host takes them away and makes this in their place, each pentamer
+/// put exactly where it sits in the intact capsid, so they touch along every edge and their tubes meet. It is taken,
+/// carried and scaled with two hands like the Tunnel's other molecules (it has their components), and it collides as a
+/// sphere the capsid's size. Taken out of the container it stays in the tunnel; left in, Play again or Original /
+/// Capped takes it away.
+/// Capped pentamers' tubes join into closed loops across the capsid, each going one way (+ to −): it counts them, gives
+/// each its own colour, and runs a pulse along each the way it goes (see <see cref="PentamerTubes"/>).
+/// Which pentamer is in each place (and turned which way) is shared with everyone; each headset draws the capsid from
+/// the pentamers' own meshes. Works when not connected too. Made by Tunnel > Movie > Build Pentamer Assembly.
+/// Double-clicking the trigger while holding it opens a small panel beside it, for everyone (another double click
+/// closes it): how long it took to assemble, when, and how many capsids were in the container then; for a capsid of
+/// capped pentamers also how many loops its tubes make and the longest.
+/// Log tag [Movie].
+/// </summary>
+public class PolioCapsid : NetworkBehaviour
+{
+    [SerializeField]
+    [Tooltip("The pentamers it is drawn from: 0 the plain one, 1 to 12 the capped ones.")]
+    GameObject[] m_Kinds = new GameObject[0];
+
+    [SerializeField]
+    [Tooltip("How far each of those pentamers reaches from the capsid's centre (in the capsid's own units), for its sphere collider.")]
+    float[] m_Reach = new float[0];
+
+    [SerializeField]
+    [Tooltip("Two trigger clicks within this many seconds, while holding it, show or hide its card.")]
+    float m_DoubleClickTime = 0.6f;
+
+    readonly NetworkVariable<CapsidLayout> m_SharedLayout = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    CapsidLayout m_LocalLayout;
+    readonly NetworkVariable<CapsidRecord> m_SharedRecord = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    CapsidRecord m_LocalRecord;
+    readonly NetworkVariable<bool> m_SharedInfoShown = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    bool m_LocalInfoShown;
+    XRGrabInteractable m_Grab;
+    float m_LastClick = -10f;
+    GameObject m_Card;
+    TextMeshProUGUI m_CardText;
+    bool m_Built;
+    readonly List<Transform> m_Pieces = new();
+    List<int> m_Loops = new();
+
+    /// <summary>Every capsid in the scene.</summary>
+    public static readonly List<PolioCapsid> all = new();
+
+    /// <summary>Which pentamer is in each place, and turned which way.</summary>
+    public CapsidLayout layout => IsSpawned ? m_SharedLayout.Value : m_LocalLayout;
+
+    /// <summary>When and how it was assembled.</summary>
+    public CapsidRecord record => IsSpawned ? m_SharedRecord.Value : m_LocalRecord;
+
+    /// <summary>Whether its card shows (for everyone).</summary>
+    public bool infoShown => IsSpawned ? m_SharedInfoShown.Value : m_LocalInfoShown;
+
+    /// <summary>Its card's text, as shown when it shows.</summary>
+    public string infoText => InfoText();
+
+    /// <summary>Its pentamers as drawn (12 once it is made).</summary>
+    public IReadOnlyList<Transform> pieces => m_Pieces;
+
+    /// <summary>Its loops' lengths (how many tubes each crosses), longest first; none if its pentamers have no tubes.</summary>
+    public IReadOnlyList<int> loops => m_Loops;
+
+    /// <summary>"8 loops, of 3, 3, 3, 5, 6, 8, 12 and 20 tubes", or "" with no tubes.</summary>
+    public string loopsNote => LoopsNote(m_Loops);
+
+    void OnEnable()
+    {
+        all.Add(this);
+        if (m_Grab != null || TryGetComponent(out m_Grab))
+            m_Grab.activated.AddListener(OnActivated);
+    }
+
+    void OnDisable()
+    {
+        all.Remove(this);
+        if (m_Grab != null)
+            m_Grab.activated.RemoveListener(OnActivated);
+    }
+
+    void Start() => Build();
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+        m_SharedLayout.OnValueChanged += (_, _) => Build();
+        Build();
+    }
+
+    #region Freezing (on the host, or here not connected)
+
+    /// <summary>
+    /// The capsid's 12 places, with the first at the origin unturned, for a pentamer at this scale (its lossy scale):
+    /// found by walking from the first to its neighbours across every rim wall.
+    /// </summary>
+    public static List<Pose> Places(PentamerCharges p, float scale)
+    {
+        var centre = p.centre * scale;
+        Vector3 Middle(Pose pose) => pose.position + pose.rotation * centre;
+        float apart = 0.05f * p.widthAngstroms * MoleculeToyGeometry.k_UnitsPerAngstrom * scale;
+        var places = new List<Pose> { Pose.identity };
+        for (int i = 0; i < places.Count && places.Count < 40; i++)
+            for (int w = 0; w < 5; w++)
+            {
+                var g = p.NeighbourPose(w, 0);
+                var next = new Pose(places[i].position + places[i].rotation * (g.position * scale), places[i].rotation * g.rotation);
+                if (places.All(q => (Middle(q) - Middle(next)).magnitude > apart))
+                    places.Add(next);
+            }
+        return places;
+    }
+
+    /// <summary>A place turned a fifth of a circle <paramref name="turn"/> times about the pentamer's axis (through its middle).</summary>
+    public static Pose Turned(PentamerCharges p, float scale, Pose place, int turn)
+    {
+        var centre = p.centre * scale;
+        var q = Quaternion.AngleAxis(72f * turn, p.axis);
+        return new Pose(place.position + place.rotation * (centre - q * centre), place.rotation * q);
+    }
+
+    /// <summary>
+    /// On the host (or here, not connected): these 12 pentamers, closed into a capsid but held loosely by their magnets
+    /// (a little apart, a little turned), become one capsid made from <paramref name="prefab"/>: each pentamer's place
+    /// and turn in the intact capsid are worked out (the nearest of the 12 places and of its 5 turns), the capsid is put
+    /// where they were on average, they are taken away, and it is made in their place for everyone. Returns it, or
+    /// null (and leaves them) if two would take the same place or there is no prefab.
+    /// </summary>
+    public static PolioCapsid Freeze(IList<PentamerCharges> pieces, GameObject prefab, CapsidRecord record = default)
+    {
+        if (prefab == null || pieces.Count == 0)
+        {
+            Debug.LogWarning("[Movie] Polio capsid: no capsid prefab (run Tunnel > Movie > Build Pentamer Assembly); not frozen");
+            return null;
+        }
+        var p0 = pieces[0];
+        float s = Mathf.Abs(p0.transform.lossyScale.x);
+        var centre = p0.centre * s;
+        Vector3 Middle(Pose pose) => pose.position + pose.rotation * centre;
+        var places = Places(p0, s);
+        if (places.Count != PentamerAssembly.k_Count)
+        {
+            Debug.LogWarning($"[Movie] Polio capsid: found {places.Count} places, not {PentamerAssembly.k_Count}; not frozen");
+            return null;
+        }
+
+        // Each pentamer's place and turn, judged from where it is relative to the first.
+        var first = new Pose(p0.transform.position, p0.transform.rotation);
+        var inverse = Quaternion.Inverse(first.rotation);
+        var ideal = new Pose[pieces.Count];
+        var layout = new CapsidLayout();
+        var taken = new HashSet<int>();
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            var t = pieces[i].transform;
+            var relative = new Pose(inverse * (t.position - first.position), inverse * t.rotation);
+            int place = Enumerable.Range(0, places.Count).OrderBy(k => (Middle(places[k]) - Middle(relative)).sqrMagnitude).First();
+            if (!taken.Add(place))
+            {
+                Debug.LogWarning($"[Movie] Polio capsid: two pentamers nearest place {place}; not frozen");
+                return null;
+            }
+            int turn = Enumerable.Range(0, 5).OrderByDescending(k => Mathf.Abs(Quaternion.Dot(Turned(p0, s, places[place], k).rotation, relative.rotation))).First();
+            ideal[i] = Turned(p0, s, places[place], turn);
+            layout.Set(place, pieces[i].kind, turn);
+        }
+
+        // The capsid's frame: where each pentamer says the first place is, averaged.
+        var position = Vector3.zero;
+        var sum = Vector4.zero;
+        var reference = Quaternion.identity;
+        float moved = 0f;
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            var t = pieces[i].transform;
+            var rotation = t.rotation * Quaternion.Inverse(ideal[i].rotation);
+            position += t.position - rotation * ideal[i].position;
+            if (i == 0)
+                reference = rotation;
+            var q = new Vector4(rotation.x, rotation.y, rotation.z, rotation.w);
+            sum += Quaternion.Dot(rotation, reference) < 0f ? -q : q;
+        }
+        position /= pieces.Count;
+        sum.Normalize();
+        var frame = new Quaternion(sum.x, sum.y, sum.z, sum.w);
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            var to = new Pose(position + frame * ideal[i].position, frame * ideal[i].rotation);
+            moved = Mathf.Max(moved, (Middle(to) - pieces[i].worldCentre).magnitude / pieces[i].metersPerAngstrom);
+        }
+
+        // Where it goes: its middle at the capsid's centre, turned as the first place's frame, at their size.
+        var capsidCentre = position + frame * (p0.capsidCentre * s);
+        var prefabCapsid = prefab.GetComponent<PolioCapsid>();
+        float s0 = prefabCapsid != null && prefabCapsid.m_Kinds.Length > 0 && prefabCapsid.m_Kinds[0] != null
+            ? Mathf.Abs(prefabCapsid.m_Kinds[0].transform.localScale.x) : s;
+        float scale = Mathf.Abs(prefab.transform.localScale.x) * s / s0;
+        bool spawned = p0.TryGetComponent(out NetworkObject pieceObject) && pieceObject.IsSpawned;
+
+        foreach (var p in pieces)
+            TunnelContainer.RemoveForEveryone(p.gameObject);
+
+        var holder = new GameObject("Polio Capsid Holder");
+        holder.SetActive(false);
+        var made = Instantiate(prefab, holder.transform);
+        made.transform.localScale = Vector3.one * scale;
+        made.transform.SetPositionAndRotation(capsidCentre, frame);
+        var capsid = made.GetComponent<PolioCapsid>();
+        capsid.m_LocalLayout = layout;
+        capsid.m_LocalRecord = record;
+        if (spawned)
+        {
+            capsid.m_SharedLayout.Value = layout;
+            capsid.m_SharedRecord.Value = record;
+        }
+        made.transform.SetParent(null, true);
+        Destroy(holder);
+        if (spawned && made.TryGetComponent(out NetworkObject networkObject))
+            networkObject.Spawn(true);
+        if (made.TryGetComponent(out Rigidbody body) && !body.isKinematic)
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+        }
+        capsid.Build();
+        Debug.Log($"[Movie] Polio capsid: {pieces.Count} pentamers frozen into one capsid at ×{scale / Mathf.Abs(prefab.transform.localScale.x):0.#} " +
+            $"(each moved up to {moved:0.0} Å into its place); {(capsid.loops.Count > 0 ? capsid.loopsNote : "no tubes")}");
+        return capsid;
+    }
+
+    #endregion
+
+    #region Drawing and loops (every headset)
+
+    // Draws its 12 pentamers from their own meshes, each in its place, once it knows its layout.
+    void Build()
+    {
+        var layout = this.layout;
+        if (m_Built || layout.count < PentamerAssembly.k_Count || m_Kinds.Length == 0 || m_Kinds[0] == null)
+            return;
+        m_Built = true;
+        var plain = m_Kinds[0].GetComponent<PentamerCharges>();
+        float s0 = Mathf.Abs(m_Kinds[0].transform.localScale.x);
+        var places = Places(plain, s0);
+        var centre = plain.capsidCentre * s0;
+        for (int k = 0; k < places.Count && k < layout.count; k++)
+        {
+            int kind = layout.Kind(k);
+            var prefab = kind < m_Kinds.Length && m_Kinds[kind] != null ? m_Kinds[kind] : m_Kinds[0];
+            var pose = Turned(plain, s0, places[k], layout.Turn(k));
+            var piece = new GameObject($"Pentamer {k + 1} ({CapsidSites.MoleculeName(prefab)})").transform;
+            piece.SetParent(transform, false);
+            piece.localPosition = pose.position - centre;
+            piece.localRotation = pose.rotation;
+            piece.localScale = prefab.transform.localScale;
+            Copy(prefab, piece);
+            m_Pieces.Add(piece);
+        }
+        m_Loops = ShowLoops();
+        // Its sphere collider just round the pentamers it is made of (capped ones reach less far than plain ones).
+        float reach = 0f;
+        for (int k = 0; k < layout.count; k++)
+            reach = Mathf.Max(reach, layout.Kind(k) < m_Reach.Length ? m_Reach[layout.Kind(k)] : 0f);
+        var sphere = GetComponentInChildren<SphereCollider>(true);
+        if (sphere != null && reach > 0f)
+            sphere.radius = reach / Mathf.Max(1e-6f, Mathf.Abs(sphere.transform.localScale.x));
+        Debug.Log($"[Movie] Polio capsid {name}: drawn from {m_Pieces.Count} pentamers{(m_Loops.Count > 0 ? $"; {loopsNote}" : "")}" +
+            $"{(sphere != null ? $"; a sphere collider {sphere.radius / Mathf.Abs(m_Kinds[0].transform.localScale.x) / MoleculeToyGeometry.k_UnitsPerAngstrom:0} Å in radius" : "")}");
+    }
+
+    // The prefab's drawn meshes (and tubes) copied onto a piece, where they sit in the prefab.
+    static void Copy(GameObject prefab, Transform piece)
+    {
+        var root = prefab.transform;
+        var copies = new Dictionary<MeshRenderer, MeshRenderer>();
+        foreach (var renderer in prefab.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if (!renderer.enabled || !renderer.gameObject.activeSelf || !renderer.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null)
+                continue;
+            var m = root.worldToLocalMatrix * renderer.transform.localToWorldMatrix;
+            var part = new GameObject(renderer.name, typeof(MeshFilter), typeof(MeshRenderer));
+            part.transform.SetParent(piece, false);
+            part.transform.localPosition = m.GetColumn(3);
+            part.transform.localRotation = m.rotation;
+            part.transform.localScale = m.lossyScale;
+            part.GetComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+            var copy = part.GetComponent<MeshRenderer>();
+            copy.sharedMaterials = renderer.sharedMaterials;
+            copy.shadowCastingMode = renderer.shadowCastingMode;
+            copy.receiveShadows = renderer.receiveShadows;
+            copies[renderer] = copy;
+        }
+        if (!prefab.TryGetComponent(out PentamerTubes tubes) || tubes.count == 0)
+            return;
+        var renderers = new MeshRenderer[tubes.count];
+        for (int t = 0; t < tubes.count; t++)
+            renderers[t] = tubes.Tube(t) != null && copies.TryGetValue(tubes.Tube(t), out var copy) ? copy : null;
+        piece.gameObject.AddComponent<PentamerTubes>().Configure(renderers,
+            Enumerable.Range(0, tubes.count).Select(tubes.PlusWall).ToArray(), Enumerable.Range(0, tubes.count).Select(tubes.MinusWall).ToArray(),
+            Enumerable.Range(0, tubes.count).Select(tubes.Length).ToArray(), Enumerable.Range(0, tubes.count).Select(tubes.PlusEnd).ToArray(),
+            Enumerable.Range(0, tubes.count).Select(tubes.MinusEnd).ToArray());
+    }
+
+    /// <summary>
+    /// The loops its pentamers' tubes make: a tube's − end meets the + end of the next tube (on the neighbour across that
+    /// wall), and so on round until back where it started. Each loop is its tubes in order: (piece, tube). Empty if its
+    /// pentamers have no tubes.
+    /// </summary>
+    public List<List<(int piece, int tube)>> Loops()
+    {
+        var loops = new List<List<(int, int)>>();
+        var tubes = m_Pieces.Select(p => p.GetComponent<PentamerTubes>()).ToArray();
+        if (tubes.Length == 0 || tubes.Any(t => t == null || t.count == 0))
+            return loops;
+        // Each tube's ends in the capsid's own space.
+        Vector3 At(int piece, Vector3 local)
+        {
+            var p = m_Pieces[piece];
+            return p.localPosition + p.localRotation * Vector3.Scale(p.localScale, local);
+        }
+        var starts = new List<(int piece, int tube, Vector3 at)>();
+        for (int i = 0; i < tubes.Length; i++)
+            for (int t = 0; t < tubes[i].count; t++)
+                starts.Add((i, t, At(i, tubes[i].PlusEnd(t))));
+        var next = new Dictionary<(int, int), (int, int)>();
+        for (int i = 0; i < tubes.Length; i++)
+            for (int t = 0; t < tubes[i].count; t++)
+            {
+                var end = At(i, tubes[i].MinusEnd(t));
+                var nearest = starts.OrderBy(x => (x.at - end).sqrMagnitude).First();
+                next[(i, t)] = (nearest.piece, nearest.tube);
+            }
+        var seen = new HashSet<(int, int)>();
+        foreach (var start in next.Keys)
+        {
+            if (seen.Contains(start))
+                continue;
+            var loop = new List<(int, int)>();
+            var at = start;
+            while (seen.Add(at))
+            {
+                loop.Add(at);
+                at = next[at];
+            }
+            loops.Add(loop);
+        }
+        return loops;
+    }
+
+    // Gives each loop its own colour, with a pulse running along it the way it goes. Returns the loops' lengths (in
+    // tubes), longest first.
+    List<int> ShowLoops()
+    {
+        var loops = Loops().OrderByDescending(l => l.Count).ToList();
+        var tubes = m_Pieces.Select(p => p.GetComponent<PentamerTubes>()).ToArray();
+        for (int l = 0; l < loops.Count; l++)
+        {
+            var colour = LoopColour(l);
+            float length = loops[l].Sum(x => tubes[x.piece].Length(x.tube));
+            float period = length / Mathf.Max(1, Mathf.Round(length / PentamerTubes.k_PulseLength));
+            float along = 0f;
+            foreach (var (p, t) in loops[l])
+            {
+                tubes[p].ShowLoop(t, colour, along, period);
+                along += tubes[p].Length(t);
+            }
+        }
+        return loops.Select(l => l.Count).ToList();
+    }
+
+    /// <summary>Loop <paramref name="i"/>'s colour: hues spread round the colour wheel, none twice.</summary>
+    public static Color LoopColour(int i)
+    {
+        float hue = Mathf.Repeat(0.02f + i * 0.61803f, 1f);
+        return Color.HSVToRGB(hue, 0.8f, 1f);
+    }
+
+    /// <summary>"8 loops, of 3, 3, 3, 5, 6, 8, 12 and 20 tubes", or "".</summary>
+    public static string LoopsNote(IList<int> loops)
+    {
+        if (loops == null || loops.Count == 0)
+            return "";
+        var lengths = loops.OrderBy(n => n).Select(n => n.ToString()).ToList();
+        string list = lengths.Count == 1 ? lengths[0] : string.Join(", ", lengths.Take(lengths.Count - 1)) + " and " + lengths[^1];
+        return $"{loops.Count} loop{(loops.Count == 1 ? "" : "s")}, of {list} tube{(loops.Count == 1 && loops[0] == 1 ? "" : "s")}";
+    }
+
+    #endregion
+
+    #region Its card
+
+    // A trigger click while it is held: the second within the double-click time shows or hides its card.
+    void OnActivated(ActivateEventArgs args)
+    {
+        if (m_Grab == null || !m_Grab.isSelected)
+            return;
+        if (Time.unscaledTime - m_LastClick > m_DoubleClickTime)
+        {
+            m_LastClick = Time.unscaledTime;
+            return;
+        }
+        m_LastClick = -10f;
+        ToggleInfo();
+    }
+
+    /// <summary>Shows its card if hidden, or hides it, for everyone (a double click while holding it does this).</summary>
+    public void ToggleInfo()
+    {
+        bool show = !infoShown;
+        if (!IsSpawned)
+            m_LocalInfoShown = show;
+        else if (IsServer)
+            m_SharedInfoShown.Value = show;
+        else
+            SetInfoShownRpc(show);
+        Debug.Log($"[Movie] Polio capsid {name}: card {(show ? "shown" : "hidden")} ({(IsSpawned ? "for everyone" : "not connected, here only")})");
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void SetInfoShownRpc(bool show) => m_SharedInfoShown.Value = show;
+
+    string InfoText()
+    {
+        var r = record;
+        bool capped = Enumerable.Range(0, layout.count).Any(k => layout.Kind(k) > 0);
+        var lines = new List<string>
+        {
+            $"<b>{(capped ? "Patterned poliovirus capsid" : "Poliovirus capsid")}</b>",
+            $"Assembled in {Duration(r.assemblySeconds)}",
+            r.assembledAtUtc > 0 ? $"on {r.assembledAt:d MMM yyyy} at {r.assembledAt:HH:mm:ss}" : "",
+            r.inContainer > 0 ? $"{r.inContainer} capsid{(r.inContainer == 1 ? "" : "s")} in the container then" : "",
+        };
+        if (capped)
+            lines.Add(m_Loops.Count > 0 ? $"{m_Loops.Count} loop{(m_Loops.Count == 1 ? "" : "s")}; the longest {m_Loops.Max()} tubes" : "no loops");
+        return string.Join("\n", lines.Where(l => l.Length > 0));
+    }
+
+    static string Duration(float seconds) => seconds < 60f ? $"{seconds:0} s" : $"{Mathf.FloorToInt(seconds / 60f)} min {Mathf.FloorToInt(seconds % 60f):00} s";
+
+    void LateUpdate()
+    {
+        bool shown = infoShown && m_Built;
+        if (!shown)
+        {
+            if (m_Card != null)
+                m_Card.SetActive(false);
+            return;
+        }
+        if (m_Card == null)
+            m_Card = MakeCard(out m_CardText);
+        m_Card.SetActive(true);
+        string text = InfoText();
+        if (m_CardText.text != text)
+            m_CardText.text = text;
+        // Beside it (to the right as seen by whoever looks), facing them, at a readable size whatever its scale.
+        var head = Camera.main != null ? Camera.main.transform : null;
+        var sphere = GetComponentInChildren<SphereCollider>();
+        float reach = sphere != null ? sphere.radius * Mathf.Abs(sphere.transform.lossyScale.x) : 0.15f;
+        var toCapsid = head != null ? transform.position - head.position : Vector3.forward;
+        float distance = Mathf.Max(0.1f, toCapsid.magnitude);
+        float width = Mathf.Clamp(distance * 0.35f, 0.2f, 1f); // meters across
+        var right = Vector3.Cross(Vector3.up, toCapsid.normalized);
+        if (right.sqrMagnitude < 1e-4f)
+            right = Vector3.right;
+        right.Normalize();
+        var t = m_Card.transform;
+        t.position = transform.position + right * (reach + width * 0.55f);
+        t.rotation = Quaternion.LookRotation(t.position - (head != null ? head.position : transform.position - Vector3.forward), Vector3.up);
+        t.localScale = Vector3.one / Mathf.Max(Mathf.Abs(transform.lossyScale.x), 1e-4f) * (width / k_CardWidth);
+    }
+
+    const float k_CardWidth = 500f, k_CardHeight = 270f;
+
+    // Its card: a small dark panel with its text, as the Tunnel's menus are (a world-space canvas).
+    GameObject MakeCard(out TextMeshProUGUI text)
+    {
+        var card = new GameObject("Capsid Card", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler));
+        card.transform.SetParent(transform, false);
+        card.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+        var rect = (RectTransform)card.transform;
+        rect.sizeDelta = new Vector2(k_CardWidth, k_CardHeight);
+        var background = new GameObject("Background", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+        background.transform.SetParent(card.transform, false);
+        var fill = (RectTransform)background.transform;
+        fill.anchorMin = Vector2.zero;
+        fill.anchorMax = Vector2.one;
+        fill.offsetMin = fill.offsetMax = Vector2.zero;
+        background.GetComponent<UnityEngine.UI.Image>().color = new Color(0.08f, 0.09f, 0.12f, 0.88f);
+        var words = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+        words.transform.SetParent(card.transform, false);
+        var area = (RectTransform)words.transform;
+        area.anchorMin = Vector2.zero;
+        area.anchorMax = Vector2.one;
+        area.offsetMin = new Vector2(22f, 16f);
+        area.offsetMax = new Vector2(-22f, -16f);
+        text = words.GetComponent<TextMeshProUGUI>();
+        text.enableAutoSizing = true;
+        text.fontSizeMin = 14f;
+        text.fontSizeMax = 40f;
+        text.alignment = TextAlignmentOptions.Left;
+        text.color = Color.white;
+        text.raycastTarget = false;
+        return card;
+    }
+
+    #endregion
+
+#if UNITY_EDITOR
+    /// <summary>Set by Tunnel > Movie > Build Pentamer Assembly.</summary>
+    public void Configure(GameObject[] kinds, float[] reach)
+    {
+        m_Kinds = kinds;
+        m_Reach = reach;
+    }
+#endif
+}

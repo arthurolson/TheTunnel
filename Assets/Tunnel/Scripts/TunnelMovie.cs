@@ -28,6 +28,9 @@ using UnityEngine;
 /// Atorvastatin orbitals, the third, binds nothing: the drug atorvastatin and one of its molecular orbitals are shown
 /// in the container, chosen on an orbital menu of their own beside it (see <see cref="TunnelOrbitals"/>); Start and the
 /// binding controls don't apply to it.
+/// Poliovirus assembly, the fourth, is capsid pentamers assembling by the magnets in their rim walls (see
+/// <see cref="PentamerAssembly"/>): Start puts 12 in an empty container; the first slider sets the charges' size and
+/// the second how long a new edge holds fast.
 /// A movie someone made fills the container with its receptors and binders when it is created, scattered and moving,
 /// and sets the container's medium and heat whenever it is chosen.
 /// Its controls are a small menu beside the container (shown by the TS Menu's Containers list, see
@@ -328,6 +331,8 @@ public class TunnelMovie : NetworkBehaviour
             m_PlayedFor = 0f;
             m_LastBindingAt = -1f;
             m_NextReport = 15f;
+            if (TryGetComponent(out PentamerAssembly assembly))
+                assembly.Began();
         }
         if (current == State.Ready)
             m_StartingState = null;
@@ -455,6 +460,14 @@ public class TunnelMovie : NetworkBehaviour
         if (movie.showsOrbitals)
         {
             Announce($"{movie.name} chosen: the molecule and one of its orbitals are in the container. Choose the orbital and its level on the orbital menu beside it.");
+            return;
+        }
+        if (movie.selfAssembly)
+        {
+            SetShowSites(true); // the charges are what it is about
+            int here = CountAssembling(movie);
+            Announce($"{movie.name}{size} chosen: {(here > 0 ? $"{here} {Pieces(movie, here)} in the container" : $"Start puts {movie.receptors} {Pieces(movie, movie.receptors)} in the container")}. " +
+                "Their magnets pull + to − and push like charges apart. Press Start.");
             return;
         }
         Announce(movie.builtIn ? $"{movie.name}{size} chosen: the Molecules list now makes molecules{size}. Press Start."
@@ -641,7 +654,7 @@ public class TunnelMovie : NetworkBehaviour
     /// <summary>Deletes a movie someone made, for everyone (never a built-in one). Containers that have it chosen and aren't playing it go back to Antibody action.</summary>
     public void DeleteMovie(string id)
     {
-        if (string.IsNullOrEmpty(id) || id == MovieDefinition.k_AntibodyActionId || id == MovieDefinition.k_LigandBindingId)
+        if (string.IsNullOrEmpty(id) || MovieDefinition.IsBuiltInId(id))
             return;
         Debug.Log($"[Movie] {name}: delete the movie {id} ({(IsSpawned ? (IsServer ? "for everyone" : "asking the host") : "not connected, here only")})");
         if (IsSpawned)
@@ -739,7 +752,7 @@ public class TunnelMovie : NetworkBehaviour
         int made = 0;
         for (int i = 0; i < count; i++)
         {
-            for (int attempt = 0; attempt < 40; attempt++)
+            for (int attempt = 0; attempt < 200; attempt++)
             {
                 Vector3 local;
                 if (m_Container.isBox)
@@ -875,6 +888,11 @@ public class TunnelMovie : NetworkBehaviour
             Announce($"{movie.name} has nothing to start: choose the orbital and its level on the orbital menu beside the container.");
             return;
         }
+        if (movie.selfAssembly)
+        {
+            StartAssembly(movie);
+            return;
+        }
         int capsids = CountCapsids();
         if (capsids == 0)
         {
@@ -905,6 +923,195 @@ public class TunnelMovie : NetworkBehaviour
         Announce(movie.pocket
             ? $"Playing: {capsids} {movie.ReceptorWord(capsids)}, {free} free {movie.BinderWord(free)}; capture radius {captureRadius:0} Å, each stays bound {bindingTime:0} s.{warmed}"
             : $"Playing: {capsids} {movie.ReceptorWord(capsids)}, {free} {movie.BinderWord(free)}; each stays bound {bindingTime:0} s.{warmed}");
+    }
+
+    // Poliovirus assembly: an empty container gets its pentamers first (on the host, or here not connected).
+    void StartAssembly(MovieDefinition movie)
+    {
+        if (IsSpawned && !IsServer)
+        {
+            StartAssemblyRpc();
+            return;
+        }
+        string filled = "";
+        if (CountAssembling(movie) == 0)
+        {
+            filled = FillAssembly(movie) + " ";
+            // Shaken, as the 3D-printed pentamers are shaken in a jar: they fly straight and meet more often than
+            // when jostled at random (the Containers list switches it back).
+            if (m_Container != null && m_Container.motion != TunnelContainer.Motion.Ballistic)
+            {
+                m_Container.SetMotion(TunnelContainer.Motion.Ballistic);
+                filled += "The box is shaken (ballistic motion; Random in the Containers list jostles them instead). ";
+            }
+        }
+        int here = CountAssembling(movie);
+        if (here < 2)
+        {
+            Announce($"{movie.name} needs at least two {Pieces(movie, 2)} in the container (none in the Molecules list?).");
+            return;
+        }
+        string warmed = "";
+        if (m_Container != null && m_Container.temperature <= 0f)
+        {
+            m_Container.SetTemperature(TunnelContainer.k_RoomTemperature);
+            warmed = " The container had no heat, so it is now 20 °C (nothing moves without heat).";
+        }
+        SetState(State.Playing);
+        Announce($"{filled}Playing: {here} {Pieces(movie, here)}; each edge that comes together holds fast {bindingTime:0} s, then only its magnets hold it.{warmed}");
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void StartAssemblyRpc() => StartMovie();
+
+    static string Pieces(MovieDefinition movie, int count) => count == 1 ? "pentamer" : "pentamers";
+
+    /// <summary>A self-assembly movie's pieces in this container (pentamers, plain or capped).</summary>
+    public int CountAssembling(MovieDefinition movie)
+    {
+        int count = 0;
+        foreach (var p in PentamerCharges.all)
+            if (p != null && p.isActiveAndEnabled && Inside(p.body))
+                count++;
+        return count;
+    }
+
+    /// <summary>
+    /// Add pentamer (on the assembly menu): one more pentamer in the container, where there is room, at the movie's
+    /// magnification, moving off in a random direction: a plain one, or, with Capped, the capped one there are fewest
+    /// of. While it plays it joins in at once.
+    /// </summary>
+    public void AddAssemblyPiece()
+    {
+        if (IsSpawned && !IsServer)
+        {
+            AddAssemblyPieceRpc();
+            return;
+        }
+        var movie = definition;
+        if (!movie.selfAssembly || !TryGetComponent(out PentamerAssembly assembly))
+            return;
+        var prefab = assembly.PieceToAdd();
+        if (prefab == null || m_Container == null)
+        {
+            Announce("No pentamer to put in (run Tunnel > Movie > Build Pentamer Assembly).");
+            return;
+        }
+        int magnification = movie.sizeToUse;
+        int before = CountAssembling(movie);
+        int made = Scatter(prefab, 1, magnification, PieceRadius(prefab, magnification), 0.1f);
+        Announce(made > 0 ? $"Added {(assembly.capped ? CapsidSites.MoleculeName(prefab) : "a pentamer")}: {before + made} in the container."
+            : $"There was no room for another pentamer: {before} in the container (make it bigger).");
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void AddAssemblyPieceRpc() => AddAssemblyPiece();
+
+    /// <summary>
+    /// On the host (or here, not connected): every edge lets go, the pentamers in the container and any frozen capsid
+    /// still in it are taken away, and the movie is ready to Start again (Original / Capped on the assembly menu).
+    /// Returns how many were taken away.
+    /// </summary>
+    public int EmptyAssembly(string why)
+    {
+        if (m_Restarting != null)
+        {
+            StopCoroutine(m_Restarting);
+            m_Restarting = null;
+        }
+        ReleaseAll(why);
+        int taken = 0;
+        foreach (var p in PentamerCharges.all.ToArray())
+            if (p != null && p.isActiveAndEnabled && Inside(p.body))
+            {
+                TunnelContainer.RemoveForEveryone(p.gameObject);
+                taken++;
+            }
+        foreach (var capsid in PolioCapsid.all.ToArray())
+            if (capsid != null && capsid.TryGetComponent(out Rigidbody body) && Inside(body))
+            {
+                TunnelContainer.RemoveForEveryone(capsid.gameObject);
+                taken++;
+            }
+        SetState(State.Ready);
+        return taken;
+    }
+
+    /// <summary>The largest a box grows to (each way) to find room for a self-assembly movie's pieces (meters).</summary>
+    const float k_MaxAssemblySide = 1.5f;
+
+    /// <summary>
+    /// On the host (or here, not connected): puts a self-assembly movie's pieces in the container at its
+    /// magnification, scattered where they don't overlap and moving off in random directions. A box is made at least
+    /// 12 cm per magnification across each way (60 cm at ×5; a sphere that wide) so they have room to move and meet,
+    /// and grows further while they don't all find room.
+    /// </summary>
+    public string FillAssembly(MovieDefinition movie)
+    {
+        // Plain pentamers, or (Capped on the assembly menu) the 12 capped ones.
+        var pieces = TryGetComponent(out PentamerAssembly assembly) ? assembly.PiecesToStart() : new List<GameObject>();
+        if (pieces.Count == 0 && PrefabFor(movie.assembles) is GameObject listed)
+            pieces = Enumerable.Repeat(listed, Mathf.Clamp(movie.receptors, 1, 60)).ToList();
+        if (m_Container == null || pieces.Count == 0)
+            return $"No {movie.assembles} to put in (run Tunnel > Movie > Build Pentamer Assembly).";
+        int magnification = movie.sizeToUse;
+        var t = m_Container.transform;
+        float side = 0.12f * magnification;
+        var size = t.lossyScale;
+        var wanted = m_Container.isBox
+            ? new Vector3(Mathf.Max(size.x, side), Mathf.Max(size.y, side), Mathf.Max(size.z, side))
+            : Vector3.one * Mathf.Max(size.x, side);
+        string grew = "";
+        if (wanted != size && t.parent == null)
+        {
+            m_Container.Resize(wanted);
+            Physics.SyncTransforms();
+            grew = $" The container grew to {wanted.x * 100f:0} × {wanted.y * 100f:0} × {wanted.z * 100f:0} cm to give them room.";
+        }
+        // Each where nothing else is; while some find no room, a box grows by a sixth each way (up to 1.5 m) and they try again.
+        var left = new List<GameObject>(pieces);
+        for (int round = 0; left.Count > 0 && round < 8; round++)
+        {
+            if (round > 0)
+            {
+                size = t.lossyScale;
+                if (!m_Container.isBox || t.parent != null || Mathf.Min(size.x, Mathf.Min(size.y, size.z)) >= k_MaxAssemblySide)
+                    break;
+                wanted = Vector3.Min(size * (7f / 6f), Vector3.one * k_MaxAssemblySide);
+                m_Container.Resize(Vector3.Max(wanted, size));
+                Physics.SyncTransforms();
+                wanted = t.lossyScale;
+                grew = $" The container grew to {wanted.x * 100f:0} × {wanted.y * 100f:0} × {wanted.z * 100f:0} cm to give them room.";
+            }
+            left.RemoveAll(prefab => Scatter(prefab, 1, magnification, PieceRadius(prefab, magnification), 0.1f) > 0);
+        }
+        int made = pieces.Count - left.Count;
+        string kind = assembly != null && assembly.capped ? "capped " : "";
+        Debug.Log($"[Movie] {name}: {movie.name}: put {made} {kind}pentamers in at ×{magnification}{grew}");
+        return $"{made} {kind}{Pieces(movie, made)} put in at ×{magnification}.{grew}";
+    }
+
+    // How far a self-assembly piece made from this prefab at this magnification reaches from its middle (meters): its
+    // farthest point, as a flat pentamer reaches much less far than its bounding box's corners (those if its meshes
+    // can't be read).
+    static float PieceRadius(GameObject prefab, float magnification)
+    {
+        if (prefab == null)
+            return 0f;
+        var root = prefab.transform;
+        var toRoot = root.worldToLocalMatrix;
+        float reach = 0f;
+        foreach (var filter in prefab.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (filter.sharedMesh == null || !filter.gameObject.activeSelf || filter.name.StartsWith("Charge") || filter.transform.parent?.name == "Charges")
+                continue;
+            if (!filter.sharedMesh.isReadable)
+                return RadiusOf(prefab, magnification);
+            var m = toRoot * filter.transform.localToWorldMatrix;
+            foreach (var v in filter.sharedMesh.vertices)
+                reach = Mathf.Max(reach, m.MultiplyPoint3x4(v).magnitude);
+        }
+        return reach > 0f ? reach * Mathf.Abs(root.localScale.x) * magnification : RadiusOf(prefab, magnification);
     }
 
     // What binds in this movie, for its messages.
@@ -966,8 +1173,8 @@ public class TunnelMovie : NetworkBehaviour
     // log shows whether binders reach their sites at all, and why not if they don't.
     void Report()
     {
-        if (!isPlaying || (IsSpawned && !IsServer))
-            return;
+        if (!isPlaying || (IsSpawned && !IsServer) || definition.selfAssembly)
+            return; // Poliovirus assembly reports for itself (see PentamerAssembly)
         m_PlayedFor += Time.deltaTime;
         if (m_PlayedFor < m_NextReport)
             return;
@@ -1035,6 +1242,8 @@ public class TunnelMovie : NetworkBehaviour
     public int ReleaseAll(string why)
     {
         int released = 0;
+        if (TryGetComponent(out PentamerAssembly assembly))
+            released += assembly.ReleaseAll(why);
         foreach (var capsid in CapsidSites.all.ToArray())
             if (capsid != null && Inside(capsid.body))
                 released += capsid.ReleaseAll(why);
@@ -1053,7 +1262,8 @@ public class TunnelMovie : NetworkBehaviour
         m_Restarting = null;
         SetState(State.Playing);
         Announce(restored >= 0
-            ? $"Playing again from the start: {restored} molecule{(restored == 1 ? "" : "s")} as they were; each {definition.BinderWord(1)} stays bound {bindingTime:0} s."
+            ? $"Playing again from the start: {restored} molecule{(restored == 1 ? "" : "s")} as they were; " +
+                (definition.selfAssembly ? $"each edge holds fast {bindingTime:0} s." : $"each {definition.BinderWord(1)} stays bound {bindingTime:0} s.")
             : "Playing again (no starting state was kept, so the container is as it was).");
     }
 
@@ -1092,6 +1302,8 @@ public class TunnelMovie : NetworkBehaviour
         foreach (var m in snapshot.molecules)
         {
             var prefab = PrefabFor(m.molecule);
+            if (prefab == null && TryGetComponent(out PentamerAssembly assembly))
+                prefab = assembly.PrefabNamed(m.molecule); // a capped pentamer (not in the Molecules list)
             if (prefab == null)
             {
                 Debug.LogWarning($"[Movie] {name}: no {m.molecule} in the Molecules list to put back");
@@ -1736,6 +1948,8 @@ public class TunnelMovie : NetworkBehaviour
                 continue;
             if (molecule.TryGetComponent(out AntibodyBinder binder) && !binder.enabled)
                 continue; // binding: about to go
+            if (molecule.TryGetComponent(out PolioCapsid _))
+                continue; // a frozen capsid: made only by closing (see PentamerAssembly)
             var body = molecule.body;
             var m = molecule.transform;
             snapshot.molecules.Add(new MoleculeState

@@ -105,6 +105,43 @@ public class MoleculeGravity : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Its density as a multiple of water's (1 at first). The Poliovirus assembly movie sets it for its pentamers by
+    /// Oleg's law (see <see cref="PentamerAssembly"/>), so they behave at any size as the 3D-printed toy does.
+    /// </summary>
+    public float densityFactor
+    {
+        get => m_DensityFactor;
+        set
+        {
+            value = Mathf.Max(1e-3f, value);
+            if (Mathf.Approximately(value, m_DensityFactor))
+                return;
+            m_DensityFactor = value;
+            UpdateMass();
+        }
+    }
+
+    /// <summary>
+    /// Its thermal speed at room temperature (m/s), in place of the one its mass gives (0: its mass's, as for every
+    /// molecule). Set by the Poliovirus assembly movie for its pentamers: shaken like the toy, their speed goes as the
+    /// square root of their size times the shaking's acceleration (Oleg's law), not by their mass.
+    /// </summary>
+    public float roomSpeedOverride { get; set; }
+
+    /// <summary>
+    /// How much slower its motion's own rhythms run (1 at first): the medium turns it, and a collision's speed comes
+    /// back, this many times less often. Set with <see cref="roomSpeedOverride"/> (Oleg's law's time scale).
+    /// </summary>
+    public float motionTimeScale
+    {
+        get => m_MotionTimeScale;
+        set => m_MotionTimeScale = Mathf.Max(0.01f, value);
+    }
+
+    float m_DensityFactor = 1f;
+    float m_MotionTimeScale = 1f;
+
     /// <summary>Every molecule in the scene.</summary>
     public static readonly System.Collections.Generic.List<MoleculeGravity> all = new();
 
@@ -381,7 +418,7 @@ public class MoleculeGravity : MonoBehaviour
         if (m_Volume <= 0f)
             return;
         float scale = Mathf.Abs(m_MassForScale.x * m_MassForScale.y * m_MassForScale.z);
-        m_Rigidbody.mass = Mathf.Max(m_Density * (m_Volume + m_ExtraVolume) * scale, 1e-5f);
+        m_Rigidbody.mass = Mathf.Max(m_Density * m_DensityFactor * (m_Volume + m_ExtraVolume) * scale, 1e-5f);
     }
 
     /// <summary>
@@ -390,6 +427,8 @@ public class MoleculeGravity : MonoBehaviour
     /// </summary>
     float ThermalSpeed(float temperature)
     {
+        if (roomSpeedOverride > 0f)
+            return Mathf.Min(roomSpeedOverride * Mathf.Sqrt(temperature / TunnelContainer.k_RoomTemperature), m_MaxThermalSpeed);
         float mass = Mathf.Max(m_Rigidbody.mass, 1e-6f);
         float speed = m_RoomSpeed * Mathf.Sqrt(temperature / TunnelContainer.k_RoomTemperature * m_ReferenceMass / mass);
         return Mathf.Min(speed, m_MaxThermalSpeed);
@@ -413,17 +452,17 @@ public class MoleculeGravity : MonoBehaviour
         var velocity = m_Rigidbody.linearVelocity;
         if (container.motion == TunnelContainer.Motion.Random)
         {
-            float rate = Mathf.Max(drag, m_MinJostleRate);
+            float rate = Mathf.Max(drag, m_MinJostleRate) / m_MotionTimeScale;
             float keep = Mathf.Exp(-rate * dt);
             float kick = speed / Mathf.Sqrt(3f) * Mathf.Sqrt(1f - keep * keep); // per axis
             velocity = velocity * keep + new Vector3(Gaussian(), Gaussian(), Gaussian()) * kick;
-            ApplySpin(speed / Mathf.Sqrt(3f), Mathf.Max(angularDrag, m_MinJostleRate), dt);
+            ApplySpin(speed / Mathf.Sqrt(3f), Mathf.Max(angularDrag, m_MinJostleRate) / m_MotionTimeScale, dt);
         }
         else
         {
             float current = velocity.magnitude;
             var direction = current > 1e-4f ? velocity / current : Random.onUnitSphere;
-            current += (speed - current) * (1f - Mathf.Exp(-m_SpeedRecovery * dt));
+            current += (speed - current) * (1f - Mathf.Exp(-m_SpeedRecovery / m_MotionTimeScale * dt));
             velocity = direction * current;
         }
 

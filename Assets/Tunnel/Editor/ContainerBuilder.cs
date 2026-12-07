@@ -203,6 +203,8 @@ static class ContainerBuilder
                 movieSo.ApplyModifiedPropertiesWithoutUndo();
                 // Its Atorvastatin orbitals movie's model, menu and materials (Tunnel > Movie > Build Orbitals).
                 OrbitalBuilder.AddTo(container);
+                // Its Poliovirus assembly movie (Tunnel > Movie > Build Pentamer Assembly).
+                PentamerBuilder.AddTo(container);
             }
 
             string path = $"{k_Folder}/{container.name}.prefab";

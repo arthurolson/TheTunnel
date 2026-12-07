@@ -983,6 +983,91 @@ static class MovieBuilder
             component.Configure(start, pause, play, sites, save, diameter, diameterText, title, status, keyboard,
                 k_CanvasSize.x * k_CanvasScale, k_CanvasSize.y * k_CanvasScale, playAgain, bindingTime, bindingTimeText, grab, k_BarSpace, scenario,
                 previousMovie, nextMovie, newMovie, deleteMovie, AssetDatabase.LoadAssetAtPath<TunnelNewMoviePanel>(k_NewMoviePath), matchSize);
+
+            // Poliovirus assembly's own menu, beside this one at its top (out only for that movie): Original or Capped,
+            // Add pentamer, and the pegs' length and the magnets' strength (see PentamerAssembly).
+            var assemblyMenu = new GameObject("Assembly Menu", typeof(RectTransform));
+            assemblyMenu.layer = canvasObject.layer;
+            var assemblyCanvas = (RectTransform)assemblyMenu.transform;
+            assemblyCanvas.SetParent(panel.transform, false);
+            foreach (var type in new[] { typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster) })
+            {
+                var source = control.GetComponent(type);
+                if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
+                    UnityEditorInternal.ComponentUtility.PasteComponentAsNew(assemblyMenu);
+            }
+            var assemblySize = new Vector2(k_CanvasSize.x, 600f);
+            assemblyCanvas.sizeDelta = assemblySize;
+            assemblyCanvas.localScale = Vector3.one * k_CanvasScale;
+            assemblyCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - assemblySize.y) * 0.5f * k_CanvasScale, 0f);
+            assemblyCanvas.localRotation = Quaternion.identity;
+            var assemblyBackground = UiObject("Background", assemblyCanvas, Vector2.zero, assemblySize).gameObject.AddComponent<Image>();
+            assemblyBackground.sprite = menuPanel.sprite;
+            assemblyBackground.type = menuPanel.type;
+            assemblyBackground.color = menuPanel.color;
+            var assemblyTitle = Text(titleTemplate, assemblyCanvas, "Title", "Poliovirus assembly", new Vector2(0f, 248f), new Vector2(560f, 64f));
+            assemblyTitle.alignment = TextAlignmentOptions.Left;
+            Button AssemblyRow(string name, Vector2 position, float width, string text)
+            {
+                var row = Object.Instantiate(rowTemplate, assemblyCanvas, false);
+                row.name = name;
+                var rect = (RectTransform)row.transform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.anchoredPosition = position;
+                rect.sizeDelta = new Vector2(width, 56f);
+                var button = row.GetComponent<Button>();
+                button.onClick = new Button.ButtonClickedEvent();
+                var label = row.GetComponentInChildren<TMP_Text>(true);
+                label.text = text;
+                label.richText = true;
+                return button;
+            }
+            var original = AssemblyRow("Original Row", new Vector2(-142f, 180f), 276f, "■  Original");
+            var cappedRow = AssemblyRow("Capped Row", new Vector2(142f, 180f), 276f, "□  Capped");
+            var addPiece = AssemblyRow("Add Pentamer Row", new Vector2(0f, 115f), 560f, "Add pentamer");
+            (Slider slider, TMP_Text text) AssemblySlider(string name, float y, float min, float max, float value, int[] tickValues, string unit, float perTick)
+            {
+                var group = Object.Instantiate(control.Find("Container List/Viscosity").gameObject, assemblyCanvas, false);
+                group.name = name;
+                var rect = (RectTransform)group.transform;
+                rect.anchoredPosition = new Vector2(0f, y);
+                rect.sizeDelta = new Vector2(540f, 60f);
+                var slider = group.GetComponentInChildren<Slider>(true);
+                slider.name = $"{name} Slider";
+                slider.onValueChanged = new Slider.SliderEvent();
+                slider.minValue = min;
+                slider.maxValue = max;
+                slider.wholeNumbers = true;
+                slider.SetValueWithoutNotify(value);
+                foreach (var labelName in new[] { "Value Text", "Type Text" })
+                {
+                    var label = slider.transform.Find(labelName);
+                    if (label != null)
+                        label.GetComponent<TMP_Text>().text = "";
+                }
+                var text = group.transform.Find("Viscosity Text").GetComponent<TMP_Text>();
+                text.name = $"{name} Text";
+                text.text = name;
+                var sliderTicks = group.transform.Find("Ticks");
+                while (sliderTicks.childCount > tickValues.Length)
+                    Object.DestroyImmediate(sliderTicks.GetChild(sliderTicks.childCount - 1).gameObject);
+                for (int i = 0; i < tickValues.Length && i < sliderTicks.childCount; i++)
+                {
+                    var tick = (RectTransform)sliderTicks.GetChild(i);
+                    float at = (tickValues[i] * perTick - min) / (max - min);
+                    tick.name = $"Tick {tickValues[i]}";
+                    tick.anchorMin = tick.anchorMax = new Vector2(at, 0.5f);
+                    tick.GetComponent<TMP_Text>().text = $"{tickValues[i]}{unit}";
+                }
+                return (slider, text);
+            }
+            // The pegs' length, 2% to 40% of a pentamer's width; the magnets' strength, 10% to 150% in steps of 5%.
+            var (chargeLength, chargeLengthText) = AssemblySlider("Charge Length", -10f, PentamerAssembly.k_MinChargeLength * 100f, PentamerAssembly.k_MaxChargeLength * 100f,
+                PentamerCharges.k_DefaultChargeLength * 100f, new[] { 2, 10, 20, 30, 40 }, "%", 1f);
+            var (magnetStrength, magnetStrengthText) = AssemblySlider("Magnet Strength", -150f, PentamerAssembly.k_MinMagnetStrength * 20f, PentamerAssembly.k_MaxMagnetStrength * 20f,
+                20f, new[] { 10, 50, 100, 150 }, "%", 0.2f);
+            assemblyMenu.SetActive(false);
+            component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText);
             PrefabUtility.SaveAsPrefabAsset(panel, k_PanelPath);
             Object.DestroyImmediate(panel);
             return $"panel {k_PanelPath}";

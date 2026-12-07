@@ -21,11 +21,14 @@ public enum MovieColourEffect : byte
 /// binding time), how a receptor shows what is bound to it (its colour), the magnification its molecules are made at
 /// (choosing it sets the Molecules list's Magnification to it), and, for a movie someone made with the New movie menu,
 /// how many of each fill the container and the container's medium and heat to start with.
-/// The three built in (Antibody action, Ligand binding and Atorvastatin orbitals) are always there; the ones people make
+/// The four built in (Antibody action, Ligand binding, Atorvastatin orbitals and Poliovirus assembly) are always there; the ones people make
 /// are stored on the host (see <see cref="MovieLibrary"/>) and shared with everyone.
 /// A movie can instead show a molecule's orbitals (<see cref="orbitals"/>, Atorvastatin orbitals): nothing binds; the
 /// molecule and one of its molecular orbitals are shown in the container, with their own menu (see
 /// <see cref="TunnelOrbitals"/>).
+/// A movie can also show pieces assembling (its "assembles" field): Poliovirus assembly, capsid pentamers in the
+/// container coming together by the magnets in their rim walls into the 12-pentamer capsid (see
+/// <see cref="PentamerAssembly"/>).
 /// </summary>
 [Serializable]
 public class MovieDefinition
@@ -33,6 +36,7 @@ public class MovieDefinition
     public const string k_AntibodyActionId = "antibody-action";
     public const string k_LigandBindingId = "ligand-binding";
     public const string k_AtorvastatinOrbitalsId = "atorvastatin-orbitals";
+    public const string k_PoliovirusAssemblyId = "poliovirus-assembly";
 
     [Tooltip("Stays the same for the movie's life: 'antibody-action', 'ligand-binding' or 'user-...'.")]
     public string id;
@@ -76,6 +80,12 @@ public class MovieDefinition
 
     /// <summary>Whether it shows a molecule's orbitals (nothing binds; see <see cref="TunnelOrbitals"/>).</summary>
     public bool showsOrbitals => !string.IsNullOrEmpty(orbitals);
+
+    [Tooltip("The molecule whose copies assemble in it (its name in the Molecules list, such as Polio pentamer); empty for any other movie. 'receptors' is how many Start puts in an empty container.")]
+    public string assembles;
+
+    /// <summary>Whether pieces assemble in it (see <see cref="PentamerAssembly"/>); nothing binds to sites.</summary>
+    public bool selfAssembly => !string.IsNullOrEmpty(assembles);
 
     /// <summary>Antibodies (IGG) binding the viruses' sites; each virus shifts toward green as its sites are taken.</summary>
     public static MovieDefinition AntibodyAction => new()
@@ -123,19 +133,44 @@ public class MovieDefinition
         colour = new Color(0.35f, 0.6f, 1f, 1f),
     };
 
-    /// <summary>The three built-in movies, in the order the menu lists them.</summary>
-    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals };
+    /// <summary>
+    /// Poliovirus capsid pentamers in the container, moved by its heat (or shaken), coming together into the intact
+    /// 12-pentamer capsid by the magnets in their rim walls: "+" and "−" attract, like charges repel, and two pentamers
+    /// that meet the right way round stay together for the hold time (the second slider), then only their magnets hold
+    /// them. The first slider is the charges' size. Start puts 12 in an empty container. At ×5 a pentamer is 16 cm
+    /// across and the capsid 30 cm.
+    /// </summary>
+    public static MovieDefinition PoliovirusAssembly => new()
+    {
+        id = k_PoliovirusAssemblyId,
+        name = "Poliovirus assembly",
+        builtIn = true,
+        receptor = "",
+        binder = "",
+        assembles = PentamerAssembly.k_Molecule,
+        receptors = PentamerAssembly.k_Count,
+        magnification = 5,
+        siteDiameter = PentamerCharges.k_DefaultChargeSize,
+        bindingTime = PentamerAssembly.k_DefaultHoldTime,
+        colour = new Color(1f, 0.82f, 0.3f, 1f),
+    };
+
+    /// <summary>The four built-in movies, in the order the menu lists them.</summary>
+    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly };
+
+    /// <summary>Whether this id is a built-in movie's (they can't be deleted).</summary>
+    public static bool IsBuiltInId(string id) => id == k_AntibodyActionId || id == k_LigandBindingId || id == k_AtorvastatinOrbitalsId || id == k_PoliovirusAssemblyId;
 
     /// <summary>Whether a molecule with binding sites takes part in this movie as its receptor.</summary>
     public bool Includes(CapsidSites capsid)
     {
-        if (capsid == null || showsOrbitals || capsid.pocket != pocket || !Same(capsid.binds, binder))
+        if (capsid == null || showsOrbitals || selfAssembly || capsid.pocket != pocket || !Same(capsid.binds, binder))
             return false;
         return string.IsNullOrEmpty(receptor) || Same(CapsidSites.MoleculeName(capsid.gameObject), receptor);
     }
 
     /// <summary>Whether a molecule is this movie's binder (by its name in the Molecules list).</summary>
-    public bool IsBinder(GameObject molecule) => molecule != null && !showsOrbitals && Same(CapsidSites.MoleculeName(molecule), binder);
+    public bool IsBinder(GameObject molecule) => molecule != null && !showsOrbitals && !selfAssembly && Same(CapsidSites.MoleculeName(molecule), binder);
 
     static bool Same(string a, string b) => string.Equals(a ?? "", b ?? "", StringComparison.OrdinalIgnoreCase);
 
@@ -188,6 +223,7 @@ public class MovieDefinition
         temperature = temperature,
         motion = (byte)(Enum.TryParse(motion, out TunnelContainer.Motion m) ? m : TunnelContainer.Motion.Random),
         orbitals = Fixed32(orbitals),
+        assembles = Fixed32(assembles),
     };
 
     static FixedString64Bytes Fixed64(string text)
@@ -230,6 +266,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
     public float temperature;
     public byte motion;
     public FixedString32Bytes orbitals;
+    public FixedString32Bytes assembles;
 
     public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
     {
@@ -252,6 +289,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
         serializer.SerializeValue(ref temperature);
         serializer.SerializeValue(ref motion);
         serializer.SerializeValue(ref orbitals);
+        serializer.SerializeValue(ref assembles);
     }
 
     public bool Equals(MovieEntry other) =>
@@ -259,7 +297,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
         && builtIn == other.builtIn && pocket == other.pocket && receptors == other.receptors && binders == other.binders && magnification == other.magnification
         && captureRadius == other.captureRadius && siteDiameter == other.siteDiameter && bindingTime == other.bindingTime
         && colourEffect == other.colourEffect && colour == other.colour && hasStart == other.hasStart
-        && viscosity == other.viscosity && temperature == other.temperature && motion == other.motion && orbitals.Equals(other.orbitals);
+        && viscosity == other.viscosity && temperature == other.temperature && motion == other.motion && orbitals.Equals(other.orbitals) && assembles.Equals(other.assembles);
 
     public override bool Equals(object obj) => obj is MovieEntry other && Equals(other);
 
@@ -286,6 +324,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
         temperature = temperature,
         motion = ((TunnelContainer.Motion)motion).ToString(),
         orbitals = orbitals.ToString(),
+        assembles = assembles.ToString(),
     };
 }
 
@@ -407,7 +446,7 @@ public static class MovieLibrary
     /// <summary>Removes a movie made here (never a built-in one). True if there was one.</summary>
     public static bool Delete(string id)
     {
-        if (string.IsNullOrEmpty(id) || id == MovieDefinition.k_AntibodyActionId || id == MovieDefinition.k_LigandBindingId || id == MovieDefinition.k_AtorvastatinOrbitalsId)
+        if (string.IsNullOrEmpty(id) || MovieDefinition.IsBuiltInId(id))
             return false;
         var movie = Find(id);
         string path = PathOf(id);

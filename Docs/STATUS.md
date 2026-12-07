@@ -351,6 +351,27 @@ What has been built, what is in progress, and where each build is. Updated as wo
   tunnel wall and back beside the box after the controls are hidden, Start doing nothing, another movie hiding it and
   choosing it again. Log tag [Orbital].
 
+### Poliovirus assembly (the fourth built-in 3D movie, 07.12.2026)
+- Start puts 12 poliovirus capsid pentamers (one twelfth of 2PLV, from the 3D print's model polio1.fbx, thick toward the
+  capsid's centre, with keel colliders) in a box, growing it a sixth at a time up to 1.5 m until they fit, and shakes it.
+  Each rim wall carries a + and a - peg magnet (Charge length slider); + meets - where two pentamers meet in the capsid,
+  and one turned over is pushed away. Magnet strength (10-150%) scales the pull.
+- An Assembly menu beside the movie menu, for this movie only: Original / Capped (12 capped pentamers, each with 5
+  tubes), Add pentamer, Charge length, Magnet strength. All shared, and they work when not connected.
+- Pentamers that meet as in the capsid hold for the Hold time, then by their magnets; a hard collision knocks an edge
+  apart. On closing they snap exactly into place and the host replaces the 12 with one network object,
+  Toy_Polio capsid_Networked: a sphere collider just round its pentamers (167 Å plain, 156 Å capped), grabbed and
+  scaled with two hands (0.3 to 10x) like the other molecules, kept in the tunnel when taken out of the box (through
+  Play again). Capped capsids show coloured, pulsing loops of tubes.
+- A double click of the trigger while holding the capsid opens a panel for everyone: time to assemble, date and time,
+  capsids in the container then, and for capped ones the loops and the longest loop.
+- Play again puts the pentamers back where they started in the box, wherever the box has been carried.
+- Built by Tunnel > Movie > Build Pentamer Assembly; Tunnel > Movie > Test Pentamer Assembly (Play mode) passes not
+  connected and hosting. The movie was developed in its own Unity project, /Users/olson/tunnel/PolioAssembly (the
+  Quest app Capsid Assembly, edu.scripps.capsidassembly, debug-signed, local git only), and brought back on 07.12.2026.
+- Known: the New movie test (NewMovieEditorTests) is stale since Atorvastatin orbitals; it expects 2 built-in movies.
+  Charge Sphere.asset is no longer used. Not yet seen in a headset in the Tunnel.
+
 ### Painting
 - The TS Menu's Paint button places a palette and a marker:
   - the palette has a colour chooser and five colour disks;
@@ -457,12 +478,12 @@ What has been built, what is in progress, and where each build is. Updated as wo
 
 | Where | Version |
 |---|---|
-| Latest build (Builds/TheTunnelDev.apk) | 04.12.2026.4 (asks the headset for sustained high speeds; [FPS] lines say what was in view; has the molecule detail levels of 04.12.2026.3; also holds the Poliovirus assembly movie, uncommitted and not yet tuned, from its own session; clean build, signed with the release key) |
+| Latest build (Builds/TheTunnelDev.apk) | 07.12.2026.1 (the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
 | Meta store, ArtDev channel | 04.12.2026.2 (uploaded with Developer Hub on 04.12.2026; removing the figure or taking the headset off no longer closes the app, and the frame rate shows over the right palm for everyone and goes to the log as [FPS]; not yet started from the store) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
-| Quest 3S "magenta" 3497C10HC4041K | 04.12.2026.2 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.71, reads the 7 shared states, logs [FPS] 72 of 72 once loaded; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026) |
+| Quest 3S "magenta" 3497C10HC4041K | 04.12.2026.2 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.71, reads the 7 shared states, logs [FPS] 72 of 72 once loaded; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026); also has the standalone Capsid Assembly app, 7fc8ac9, installed and running 07.12.2026) |
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
-| Quest 3 2G0YC1ZF760BMQ | 03.12.2026.3 (the user ran it: the figure's voice commands work through the silent listener, no beeping; no Space Setup floor in 03.12.2026.2, so the tunnel stays at -0.75) |
+| Quest 3 "bmq" 2G0YC1ZF760BMQ | 04.12.2026.4 (installed 04.12.2026; it came off USB before its first [FPS] line, so the launch and the speed request are not yet checked) |
 | Quest 3 2G0YC1ZF7X0DTC | 03.12.2026.1 (launch-tested: starts, focused, reads the 7 shared states, no errors; no Space Setup floor arrived, as before; has Meta's speech recognizers, com.oculus.systemintelligence, including an on-device one) |
-| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 04.12.2026.3 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.89, reads the 7 shared states, [FPS] 72.0 of 72 once loaded; in 04.12.2026.1 the user found removing the figure no longer crashes the app) |
+| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 04.12.2026.3 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.89, reads the 7 shared states, [FPS] 72.0 of 72 once loaded; in 04.12.2026.1 the user found removing the figure no longer crashes the app); also has the standalone Capsid Assembly app, 7fc8ac9, installed and running 07.12.2026) |

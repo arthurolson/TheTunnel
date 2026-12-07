@@ -8,7 +8,8 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 
 /// <summary>
 /// A container's 3D movie menu (see <see cref="TunnelMovie"/>), shown beside the container. Its top row chooses the
-/// movie from every one there is (the three built in, Antibody action, Ligand binding and Atorvastatin orbitals, then
+/// movie from every one there is (the four built in, Antibody action, Ligand binding, Atorvastatin orbitals and
+/// Poliovirus assembly, then
 /// those people made), with ◄
 /// and ► (or a tap on the name for the next); choosing another while one plays stops it. Under it, New movie... opens
 /// the New movie menu beside this one, for everyone (see <see cref="TunnelNewMoviePanel"/>), and Delete movie deletes
@@ -25,6 +26,9 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 /// and antibodies, or EGFRs and ligands), and the latest message.
 /// With Atorvastatin orbitals chosen, Start, Pause, Play, Play again, the sites and both sliders don't apply and are
 /// greyed; the status says which orbital is shown, chosen on the orbital menu (see <see cref="TunnelOrbitalPanel"/>).
+/// With Poliovirus assembly chosen, the sliders are the charges' size and how long a new edge holds fast, and its own
+/// menu stands beside this one: Original or Capped (12 plain pentamers, or 12 each with its own pattern of tubes), Add
+/// pentamer, Charge length and Magnet strength (see <see cref="PentamerAssembly"/>).
 /// Anyone can take it by the bar along its top and move it, for everyone; let go of within 25 cm of a flat tunnel
 /// wall, it lies flat on the wall, like a sign. Hiding the controls (TS Menu > Containers) and showing them again
 /// puts it back beside the container.
@@ -91,6 +95,21 @@ public class TunnelMoviePanel : MonoBehaviour
     [SerializeField]
     [Tooltip("Room the bar takes above the canvas (meters).")]
     float m_BarSpace = 0.035f;
+
+    [SerializeField]
+    [Tooltip("Poliovirus assembly's own menu beside this one (shown only for that movie).")]
+    GameObject m_AssemblyMenu;
+
+    [SerializeField]
+    Button m_OriginalRow, m_CappedRow, m_AddPieceRow;
+
+    [SerializeField]
+    Slider m_ChargeLengthSlider, m_MagnetStrengthSlider;
+
+    [SerializeField]
+    TMP_Text m_ChargeLengthText, m_MagnetStrengthText;
+
+    float m_ChargeLengthShown = -1f, m_MagnetStrengthShown = -1f;
 
     [SerializeField]
     Slider m_DiameterSlider;
@@ -192,6 +211,27 @@ public class TunnelMoviePanel : MonoBehaviour
         m_SitesRow?.onClick.AddListener(() => m_Movie?.SetShowSites(!m_Movie.showSites));
         m_SaveRow?.onClick.AddListener(StartSaving);
         m_PlayAgainRow?.onClick.AddListener(() => m_Movie?.PlayAgain());
+        m_OriginalRow?.onClick.AddListener(() => Assembly()?.SetCapped(false));
+        m_CappedRow?.onClick.AddListener(() => Assembly()?.SetCapped(true));
+        m_AddPieceRow?.onClick.AddListener(() => m_Movie?.AddAssemblyPiece());
+        if (m_ChargeLengthSlider != null)
+        {
+            // Whole percent of a pentamer's width.
+            m_ChargeLengthSlider.minValue = PentamerAssembly.k_MinChargeLength * 100f;
+            m_ChargeLengthSlider.maxValue = PentamerAssembly.k_MaxChargeLength * 100f;
+            m_ChargeLengthSlider.wholeNumbers = true;
+            m_ChargeLengthSlider.SetValueWithoutNotify(PentamerCharges.k_DefaultChargeLength * 100f);
+            m_ChargeLengthSlider.onValueChanged.AddListener(v => Assembly()?.SetChargeLength(v / 100f));
+        }
+        if (m_MagnetStrengthSlider != null)
+        {
+            // Percent of the magnets' usual strength, in steps of 5.
+            m_MagnetStrengthSlider.minValue = PentamerAssembly.k_MinMagnetStrength * 20f;
+            m_MagnetStrengthSlider.maxValue = PentamerAssembly.k_MaxMagnetStrength * 20f;
+            m_MagnetStrengthSlider.wholeNumbers = true;
+            m_MagnetStrengthSlider.SetValueWithoutNotify(20f);
+            m_MagnetStrengthSlider.onValueChanged.AddListener(v => Assembly()?.SetMagnetStrength(v / 20f));
+        }
         if (m_BindingTimeSlider != null)
         {
             // Whole seconds.
@@ -419,6 +459,9 @@ public class TunnelMoviePanel : MonoBehaviour
 
     bool ligands => m_Movie != null && m_Movie.definition.pocket;
 
+    // Poliovirus assembly: the sliders are the charges' size and how long a new edge holds fast.
+    bool assembly => m_Movie != null && m_Movie.definition.selfAssembly;
+
     // The slider sets the sites' diameter (whole percent) or, in Ligand binding, the capture radius (whole ångströms).
     float SliderSetting => m_Movie == null ? 0f : ligands ? m_Movie.captureRadius : m_Movie.siteDiameter * 100f;
 
@@ -468,7 +511,9 @@ public class TunnelMoviePanel : MonoBehaviour
             return;
         float seconds = m_BindingTimeSlider.value;
         string time = seconds >= 60f ? "1 min" : $"{seconds:0} s";
-        string text = $"Binding time: {time}  <color=#AAA>each {(m_Movie != null ? m_Movie.definition.BinderWord(1) : "binder")} stays bound</color>";
+        string text = assembly
+            ? $"Hold time: {time}  <color=#AAA>a new edge holds fast, then only its magnets</color>"
+            : $"Binding time: {time}  <color=#AAA>each {(m_Movie != null ? m_Movie.definition.BinderWord(1) : "binder")} stays bound</color>";
         if (m_BindingTimeText.text != text)
             m_BindingTimeText.text = text;
     }
@@ -479,6 +524,8 @@ public class TunnelMoviePanel : MonoBehaviour
             return;
         string text = ligands
             ? $"Capture radius: {m_DiameterSlider.value:0} Å  <color=#AAA>round each pocket's mouth</color>"
+            : assembly
+            ? $"Charge size: {m_DiameterSlider.value:0}%  <color=#AAA>of a pentamer's width ({m_DiameterSlider.value / 100f * 178f:0} Å): how near counts as come together</color>"
             : $"Binding site diameter: {m_DiameterSlider.value:0}%  <color=#AAA>of each capsid's</color>";
         if (m_DiameterText.text != text)
             m_DiameterText.text = text;
@@ -490,6 +537,7 @@ public class TunnelMoviePanel : MonoBehaviour
         ShareWhileHeld();
         if (m_Movie != null && (m_Movie.definition.id != m_MovieShown || m_Movie.definition.pocket != m_PocketShown))
         {
+            m_DiameterShown = -1f;
             m_MovieShown = m_Movie.definition.id;
             m_PocketShown = m_Movie.definition.pocket;
             ShowScenario();
@@ -509,6 +557,7 @@ public class TunnelMoviePanel : MonoBehaviour
             m_BindingTimeSlider.SetValueWithoutNotify(Mathf.Round(m_BindingTimeShown));
             ShowBindingTime();
         }
+        ShowAssemblyMenu();
         if (m_Movie == null || Time.unscaledTime < m_NextRefresh)
             return;
         m_NextRefresh = Time.unscaledTime + 0.2f;
@@ -541,7 +590,7 @@ public class TunnelMoviePanel : MonoBehaviour
                 ? "Play again  <color=#AAA>(once it has started)</color>"
                 : "Play again  <color=#AAA>all let go, then from the start</color>",
             m_Movie.canPlayAgain && !orbitals);
-        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (ligands ? "  Show capture spheres" : "  Show binding sites"), !orbitals);
+        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
         if (m_DiameterSlider != null && m_DiameterSlider.interactable == orbitals)
             m_DiameterSlider.interactable = !orbitals;
         if (m_BindingTimeSlider != null && m_BindingTimeSlider.interactable == orbitals)
@@ -572,6 +621,16 @@ public class TunnelMoviePanel : MonoBehaviour
             if (m_Status.text != text)
                 m_Status.text = text;
         }
+        else if (m_Status != null && assembly)
+        {
+            var pieces = m_Movie.GetComponent<PentamerAssembly>();
+            string law = pieces != null ? pieces.olegNote : "";
+            string text = (pieces != null ? $"<color=#AAA>In the container:</color> {pieces.status}\n" : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
+                + (law.Length > 0 ? $"<color=#AAA><size=80%>{law}</size></color>\n" : "")
+                + (m_Note.Length > 0 ? m_Note : m_Movie.message);
+            if (m_Status.text != text)
+                m_Status.text = text;
+        }
         else if (m_Status != null)
         {
             int capsids = m_Movie.CountCapsids(), covered = m_Movie.CountCovered(), antibodies = m_Movie.CountAntibodies(), bound = m_Movie.CountBound();
@@ -584,6 +643,51 @@ public class TunnelMoviePanel : MonoBehaviour
             if (m_Status.text != text)
                 m_Status.text = text;
         }
+    }
+
+    // The container's Poliovirus assembly (or null).
+    PentamerAssembly Assembly() => m_Movie != null && m_Movie.TryGetComponent(out PentamerAssembly assembly) ? assembly : null;
+
+    // Poliovirus assembly's menu: out only for that movie; its sliders follow a change made by another player.
+    void ShowAssemblyMenu()
+    {
+        if (m_AssemblyMenu == null)
+            return;
+        var pieces = assembly ? Assembly() : null;
+        if (m_AssemblyMenu.activeSelf != (pieces != null))
+            m_AssemblyMenu.SetActive(pieces != null);
+        if (pieces == null)
+            return;
+        // On the side away from the container.
+        var place = m_AssemblyMenu.transform.localPosition;
+        float side = Vector3.Dot(awayFromContainer, transform.right) >= 0f ? 1f : -1f;
+        if (!Mathf.Approximately(place.x, side * Mathf.Abs(place.x)))
+            m_AssemblyMenu.transform.localPosition = new Vector3(side * Mathf.Abs(place.x), place.y, place.z);
+        float width = 178f;
+        if (m_ChargeLengthSlider != null && !Mathf.Approximately(pieces.chargeLength, m_ChargeLengthShown))
+        {
+            m_ChargeLengthShown = pieces.chargeLength;
+            m_ChargeLengthSlider.SetValueWithoutNotify(Mathf.Round(m_ChargeLengthShown * 100f));
+        }
+        if (m_MagnetStrengthSlider != null && !Mathf.Approximately(pieces.magnetStrength, m_MagnetStrengthShown))
+        {
+            m_MagnetStrengthShown = pieces.magnetStrength;
+            m_MagnetStrengthSlider.SetValueWithoutNotify(Mathf.Round(m_MagnetStrengthShown * 20f));
+        }
+        SetText(m_ChargeLengthText, $"Charge length: {pieces.chargeLength * 100f:0}%  <color=#AAA>({pieces.chargeLength * width:0} Å): how far the pegs stand out, and so how far the magnets reach</color>");
+        float magnets = pieces.magnetStrength;
+        string magnetNote = magnets < 0.5f ? "weak: pieces fall apart" : magnets > 1.2f ? "strong: pieces hold, mistakes too" : "how hard + pulls −";
+        SetText(m_MagnetStrengthText, $"Magnet strength: {magnets * 100f:0}%  <color=#AAA>{magnetNote}</color>");
+        bool ready = m_Movie.state == TunnelMovie.State.Ready || m_Movie.state == TunnelMovie.State.Ended;
+        SetRow(m_OriginalRow, (pieces.capped ? "□" : "■") + "  Original  <color=#AAA>12 plain</color>", true);
+        SetRow(m_CappedRow, (pieces.capped ? "■" : "□") + "  Capped  <color=#AAA>12 with tubes</color>", pieces.cappedPrefabs.Count > 0);
+        SetRow(m_AddPieceRow, ready ? "Add pentamer  <color=#AAA>one more; Start plays</color>" : "Add pentamer  <color=#AAA>one more, joining in</color>", true);
+    }
+
+    static void SetText(TMP_Text text, string value)
+    {
+        if (text != null && text.text != value)
+            text.text = value;
     }
 
     static void SetRow(Button row, string text, bool interactable)
@@ -726,6 +830,20 @@ public class TunnelMoviePanel : MonoBehaviour
         m_Status = status;
         m_Keyboard = keyboard;
         m_Height = height;
+    }
+
+    /// <summary>Set by Tunnel > Movie > Build 3D Movie: Poliovirus assembly's menu beside this one.</summary>
+    public void ConfigureAssembly(GameObject menu, Button original, Button cappedRow, Button add, Slider chargeLength, TMP_Text chargeLengthText,
+        Slider magnetStrength, TMP_Text magnetStrengthText)
+    {
+        m_AssemblyMenu = menu;
+        m_OriginalRow = original;
+        m_CappedRow = cappedRow;
+        m_AddPieceRow = add;
+        m_ChargeLengthSlider = chargeLength;
+        m_ChargeLengthText = chargeLengthText;
+        m_MagnetStrengthSlider = magnetStrength;
+        m_MagnetStrengthText = magnetStrengthText;
     }
 #endif
 }
