@@ -479,7 +479,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 | Where | Version |
 |---|---|
 | Latest build (Builds/TheTunnelDev.apk) | 07.12.2026.1 (the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
-| Meta store, ArtDev channel | 04.12.2026.2 (uploaded with Developer Hub on 04.12.2026; removing the figure or taking the headset off no longer closes the app, and the frame rate shows over the right palm for everyone and goes to the log as [FPS]; not yet started from the store) |
+| Meta store, ArtDev channel | 07.12.2026.1 (uploaded with Developer Hub on 07.12.2026; the Poliovirus assembly movie is back in the Tunnel, with a capsid that can be taken out, scaled and inspected; the headset is asked for sustained high speed and [FPS] lines say what was in view; not yet started from the store) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
 | Quest 3S "magenta" 3497C10HC4041K | 04.12.2026.2 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.71, reads the 7 shared states, logs [FPS] 72 of 72 once loaded; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026); also has the standalone Capsid Assembly app, 7fc8ac9, installed and running 07.12.2026) |
