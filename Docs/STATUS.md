@@ -370,7 +370,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
   connected and hosting. The movie was developed in its own Unity project, /Users/olson/tunnel/PolioAssembly (the
   Quest app Capsid Assembly, edu.scripps.capsidassembly, debug-signed, local git only), and brought back on 07.12.2026.
 - Known: the New movie test (NewMovieEditorTests) is stale since Atorvastatin orbitals; it expects 2 built-in movies.
-  Charge Sphere.asset is no longer used. Not yet seen in a headset in the Tunnel.
+  Charge Sphere.asset is no longer used. Seen working in the Tunnel on yellow-dots in 07.12.2026.1.
 
 ### Painting
 - The TS Menu's Paint button places a palette and a marker:
@@ -486,4 +486,4 @@ What has been built, what is in progress, and where each build is. Updated as wo
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
 | Quest 3 "bmq" 2G0YC1ZF760BMQ | 04.12.2026.4 (installed 04.12.2026; it came off USB before its first [FPS] line, so the launch and the speed request are not yet checked) |
 | Quest 3 2G0YC1ZF7X0DTC | 03.12.2026.1 (launch-tested: starts, focused, reads the 7 shared states, no errors; no Space Setup floor arrived, as before; has Meta's speech recognizers, com.oculus.systemintelligence, including an on-device one) |
-| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 04.12.2026.3 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.89, reads the 7 shared states, [FPS] 72.0 of 72 once loaded; in 04.12.2026.1 the user found removing the figure no longer crashes the app); also has the standalone Capsid Assembly app, 7fc8ac9, installed and running 07.12.2026) |
+| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 07.12.2026.1 (installed and started 07.12.2026; the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |
