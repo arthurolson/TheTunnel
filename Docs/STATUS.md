@@ -368,7 +368,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
   Play again). Capped capsids show coloured, pulsing loops of tubes.
 - A double click of the trigger while holding the capsid opens a panel for everyone: time to assemble, date and time,
   capsids in the container then, and for capped ones the loops and the longest loop. With hands, holding it in one
-  hand and pinching twice with the other (thumb to index) does the same (08.12.2026.1, not yet tried in the headset).
+  hand and pinching twice with the other (thumb to index) does the same (08.12.2026.1; works well on yellow-dots).
 - Play again puts the pentamers back where they started in the box, wherever the box has been carried.
 - Built by Tunnel > Movie > Build Pentamer Assembly; Tunnel > Movie > Test Pentamer Assembly (Play mode) passes not
   connected and hosting. The movie was developed in its own Unity project, /Users/olson/tunnel/PolioAssembly (the
@@ -490,4 +490,4 @@ What has been built, what is in progress, and where each build is. Updated as wo
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
 | Quest 3 "bmq" 2G0YC1ZF760BMQ | 04.12.2026.4 (installed 04.12.2026; it came off USB before its first [FPS] line, so the launch and the speed request are not yet checked) |
 | Quest 3 2G0YC1ZF7X0DTC | 03.12.2026.1 (launch-tested: starts, focused, reads the 7 shared states, no errors; no Space Setup floor arrived, as before; has Meta's speech recognizers, com.oculus.systemintelligence, including an on-device one) |
-| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 08.12.2026.1 (installed 08.12.2026; it started, then paused because the headset was asleep, so not yet seen running. 07.12.2026.1: the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |
+| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 08.12.2026.1 (installed 08.12.2026; the user tried the double pinch on the held capsid and it works well. 07.12.2026.1: the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |
