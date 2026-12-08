@@ -8,7 +8,7 @@ using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 /// <summary>
-/// Which pentamer sits in each of the capsid's 12 places, and turned which of its 5 ways: kinds 0 (plain) to 12
+/// Which pentamer sits in each of the capsid's 12 places, and turned which of its 5 ways: kinds 0 (plain) to 10
 /// (capped), four bits a place, and turns 0 to 4, four bits a place. Shared with everyone in a session, so every
 /// headset builds the same capsid.
 /// </summary>
@@ -69,13 +69,14 @@ public struct CapsidRecord : INetworkSerializeByMemcpy, IEquatable<CapsidRecord>
 /// the pentamers' own meshes. Works when not connected too. Made by Tunnel > Movie > Build Pentamer Assembly.
 /// Double-clicking the trigger while holding it opens a small panel beside it, for everyone (another double click
 /// closes it): how long it took to assemble, when, and how many capsids were in the container then; for a capsid of
-/// capped pentamers also how many loops its tubes make and the longest.
+/// capped pentamers also how many loops its tubes make and the longest. With hands instead of controllers, hold it in
+/// one hand and pinch twice with the other (thumb to index finger) to do the same.
 /// Log tag [Movie].
 /// </summary>
 public class PolioCapsid : NetworkBehaviour
 {
     [SerializeField]
-    [Tooltip("The pentamers it is drawn from: 0 the plain one, 1 to 12 the capped ones.")]
+    [Tooltip("The pentamers it is drawn from: 0 the plain one, 1 to 10 the capped ones.")]
     GameObject[] m_Kinds = new GameObject[0];
 
     [SerializeField]
@@ -86,6 +87,14 @@ public class PolioCapsid : NetworkBehaviour
     [Tooltip("Two trigger clicks within this many seconds, while holding it, show or hide its card.")]
     float m_DoubleClickTime = 0.6f;
 
+    [SerializeField]
+    [Tooltip("With hands: the free hand's thumb and index tips closer than this (metres) is a pinch.")]
+    float m_PinchClose = 0.015f;
+
+    [SerializeField]
+    [Tooltip("With hands: they must open past this (metres) before the next pinch counts.")]
+    float m_PinchOpen = 0.035f;
+
     readonly NetworkVariable<CapsidLayout> m_SharedLayout = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     CapsidLayout m_LocalLayout;
     readonly NetworkVariable<CapsidRecord> m_SharedRecord = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
@@ -94,6 +103,8 @@ public class PolioCapsid : NetworkBehaviour
     bool m_LocalInfoShown;
     XRGrabInteractable m_Grab;
     float m_LastClick = -10f;
+    bool m_FreeHandPinching;
+    float m_LastPinch = -10f;
     GameObject m_Card;
     TextMeshProUGUI m_CardText;
     bool m_Built;
@@ -460,6 +471,53 @@ public class PolioCapsid : NetworkBehaviour
         }
         m_LastClick = -10f;
         ToggleInfo();
+    }
+
+    // With hands there's no trigger: while one hand holds it, two pinches of the other hand within the double-click
+    // time show or hide its card. Only the headset of the person holding it watches, so each double pinch counts once.
+    void Update()
+    {
+        var free = FreeHand();
+        if (free == null || !HandPalm.TryGetJoint(free.Value, UnityEngine.XR.Hands.XRHandJointID.ThumbTip, out var thumb)
+            || !HandPalm.TryGetJoint(free.Value, UnityEngine.XR.Hands.XRHandJointID.IndexTip, out var index))
+        {
+            m_FreeHandPinching = false;
+            return;
+        }
+
+        float gap = Vector3.Distance(thumb, index);
+        if (m_FreeHandPinching)
+        {
+            if (gap > m_PinchOpen)
+                m_FreeHandPinching = false;
+            return;
+        }
+        if (gap >= m_PinchClose)
+            return;
+
+        m_FreeHandPinching = true;
+        if (Time.unscaledTime - m_LastPinch > m_DoubleClickTime)
+        {
+            m_LastPinch = Time.unscaledTime;
+            return;
+        }
+        m_LastPinch = -10f;
+        Debug.Log($"[Movie] Polio capsid {name}: double pinch with the {free.Value} hand while holding it");
+        ToggleInfo();
+    }
+
+    // The hand not holding it, when exactly one hand (or controller) holds it here; null otherwise (not held, held
+    // with both hands to scale it, or held by something without a side).
+    UnityEngine.XR.Hands.Handedness? FreeHand()
+    {
+        if (m_Grab == null || !m_Grab.isSelected || m_Grab.interactorsSelecting.Count != 1)
+            return null;
+        return m_Grab.interactorsSelecting[0].handedness switch
+        {
+            UnityEngine.XR.Interaction.Toolkit.Interactors.InteractorHandedness.Left => UnityEngine.XR.Hands.Handedness.Right,
+            UnityEngine.XR.Interaction.Toolkit.Interactors.InteractorHandedness.Right => UnityEngine.XR.Hands.Handedness.Left,
+            _ => null,
+        };
     }
 
     /// <summary>Shows its card if hidden, or hides it, for everyone (a double click while holding it does this).</summary>

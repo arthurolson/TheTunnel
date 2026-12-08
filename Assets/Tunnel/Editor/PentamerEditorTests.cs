@@ -282,7 +282,7 @@ static class PentamerEditorTests
         PentamerCharges.all.Where(p => p != null && p.isActiveAndEnabled && p.body != null && container.Contains(p.body.worldCenterOfMass)).ToList();
 
     /// <summary>
-    /// Capped: 12 different capped pentamers (and Add pentamer adds capped ones); put where they sit in the capsid, a
+    /// Capped: the 10 capped pentamers and two different ones of them again (and Add pentamer adds capped ones); put where they sit in the capsid, a
     /// little off as magnets hold them, they close and freeze into one capsid (one network object in place of the 12),
     /// with a sphere collider round it, its tubes in coloured, pulsing loops; it is taken and scaled with two hands as any
     /// molecule (and its size is shared); taken out of the container it stays when Play again puts the pentamers back,
@@ -293,13 +293,13 @@ static class PentamerEditorTests
         TunnelContainer container, PentamerAssembly assembly, PentamerCharges charges, bool shared)
     {
         var capsidPrefab = assembly.capsidPrefab;
-        Check(assembly.cappedPrefabs.Count == 12 && assembly.cappedPrefabs.All(c => c != null && c.GetComponent<PentamerTubes>() != null && c.GetComponent<PentamerCharges>().count == charges.count)
+        Check(assembly.cappedPrefabs.Count == 10 && assembly.cappedPrefabs.All(c => c != null && c.GetComponent<PentamerTubes>() != null && c.GetComponent<PentamerCharges>().count == charges.count)
             && capsidPrefab != null && capsidPrefab.GetComponent<PolioCapsid>() != null,
-            $"the movie has 12 capped pentamers, each with five tubes and the plain one's charges, and the capsid {capsidPrefab?.name}");
+            $"the movie has 10 capped pentamers, each with five tubes and the plain one's charges, and the capsid {capsidPrefab?.name}");
         var registry = AssetDatabase.LoadAssetAtPath<TunnelPrefabRegistry>("Assets/Tunnel/TunnelPrefabs.asset");
         var lists = AssetDatabase.FindAssets("t:NetworkPrefabsList").Select(g => AssetDatabase.LoadAssetAtPath<Unity.Netcode.NetworkPrefabsList>(AssetDatabase.GUIDToAssetPath(g))).ToList();
         int listed = assembly.cappedPrefabs.Append(capsidPrefab).Count(p => lists.Any(l => l.PrefabList.Any(n => n.Prefab == p)));
-        Check(listed == 13, $"the caps and the capsid are network prefabs ({listed} of 13 listed)");
+        Check(listed == 11, $"the caps and the capsid are network prefabs ({listed} of 11 listed)");
 
         movie.SetMovie(MovieDefinition.PoliovirusAssembly);
         assembly.SetFreezeClosed(true);
@@ -313,8 +313,9 @@ static class PentamerEditorTests
         container.SetTemperature(0f);
         var pieces = assembly.inside.ToList();
         int kinds = pieces.Select(p => p.kind).Distinct().Count();
-        Check(movie.isPlaying && pieces.Count == 12 && kinds == 12 && pieces.All(p => p.kind > 0 && p.GetComponent<PentamerTubes>() != null),
-            $"Start puts in {pieces.Count} capped pentamers, {kinds} different ones (\"{movie.message}\")");
+        var twice = pieces.GroupBy(p => p.kind).Where(g => g.Count() == 2).Select(g => g.Key).ToList();
+        Check(movie.isPlaying && pieces.Count == 12 && kinds == 10 && twice.Count == 2 && pieces.All(p => p.kind > 0 && p.GetComponent<PentamerTubes>() != null),
+            $"Start puts in {pieces.Count} capped pentamers, {kinds} different ones, caps {string.Join(" and ", twice)} twice (\"{movie.message}\")");
         movie.AddAssemblyPiece();
         yield return Fixed(3);
         var added = assembly.inside.Except(pieces).ToList();

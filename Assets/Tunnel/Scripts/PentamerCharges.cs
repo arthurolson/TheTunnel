@@ -57,7 +57,7 @@ public class PentamerCharges : MonoBehaviour
     Material m_MinusMaterial;
 
     [SerializeField]
-    [Tooltip("Which pentamer it is: 0 the plain one, 1 to 12 the capped ones (each with its own pattern of tubes).")]
+    [Tooltip("Which pentamer it is: 0 the plain one, 1 to 10 the capped ones (each with its own pattern of tubes).")]
     int m_Kind;
 
     /// <summary>Meters per ångström in the pentamer's own units (at ×1 a 167 Å capsid is 20 cm, as in The Tunnel).</summary>
@@ -98,7 +98,7 @@ public class PentamerCharges : MonoBehaviour
     public Vector3 axis => m_Axis;
     public float widthAngstroms => m_WidthAngstroms;
 
-    /// <summary>Which pentamer it is: 0 the plain one, 1 to 12 the capped ones.</summary>
+    /// <summary>Which pentamer it is: 0 the plain one, 1 to 10 the capped ones.</summary>
     public int kind => m_Kind;
     public MoleculeGravity physics => m_Physics;
     public Rigidbody body => m_Body;

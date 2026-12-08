@@ -356,15 +356,19 @@ What has been built, what is in progress, and where each build is. Updated as wo
   capsid's centre, with keel colliders) in a box, growing it a sixth at a time up to 1.5 m until they fit, and shakes it.
   Each rim wall carries a + and a - peg magnet (Charge length slider); + meets - where two pentamers meet in the capsid,
   and one turned over is pushed away. Magnet strength (10-150%) scales the pull.
-- An Assembly menu beside the movie menu, for this movie only: Original / Capped (12 capped pentamers, each with 5
-  tubes), Add pentamer, Charge length, Magnet strength. All shared, and they work when not connected.
+- An Assembly menu beside the movie menu, for this movie only: Original / Capped, Add pentamer, Charge length, Magnet
+  strength. All shared, and they work when not connected. Capped: there is one capped pentamer for each of the 10
+  ways 5 tubes can join a pentamer's + and - ends without crossing (counting turns alike); Start puts in all 10 and two
+  different ones again, chosen at random each Start so no pattern is favoured (08.12.2026.1; before, patterns 7 and 9
+  were always the two doubled). For comparison, a hexamer would have 28 such patterns (24 counting mirror images alike).
 - Pentamers that meet as in the capsid hold for the Hold time, then by their magnets; a hard collision knocks an edge
   apart. On closing they snap exactly into place and the host replaces the 12 with one network object,
   Toy_Polio capsid_Networked: a sphere collider just round its pentamers (167 Å plain, 156 Å capped), grabbed and
   scaled with two hands (0.3 to 10x) like the other molecules, kept in the tunnel when taken out of the box (through
   Play again). Capped capsids show coloured, pulsing loops of tubes.
 - A double click of the trigger while holding the capsid opens a panel for everyone: time to assemble, date and time,
-  capsids in the container then, and for capped ones the loops and the longest loop.
+  capsids in the container then, and for capped ones the loops and the longest loop. With hands, holding it in one
+  hand and pinching twice with the other (thumb to index) does the same (08.12.2026.1, not yet tried in the headset).
 - Play again puts the pentamers back where they started in the box, wherever the box has been carried.
 - Built by Tunnel > Movie > Build Pentamer Assembly; Tunnel > Movie > Test Pentamer Assembly (Play mode) passes not
   connected and hosting. The movie was developed in its own Unity project, /Users/olson/tunnel/PolioAssembly (the
@@ -478,7 +482,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 
 | Where | Version |
 |---|---|
-| Latest build (Builds/TheTunnelDev.apk) | 07.12.2026.1 (the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
+| Latest build (Builds/TheTunnelDev.apk) | 08.12.2026.1 (Poliovirus assembly: Capped puts in the 10 patterns and two random ones again; a double pinch with the free hand shows the held capsid's panel). 07.12.2026.1: the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
 | Meta store, ArtDev channel | 07.12.2026.1 (uploaded with Developer Hub on 07.12.2026; the Poliovirus assembly movie is back in the Tunnel, with a capsid that can be taken out, scaled and inspected; the headset is asked for sustained high speed and [FPS] lines say what was in view; not yet started from the store) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
@@ -486,4 +490,4 @@ What has been built, what is in progress, and where each build is. Updated as wo
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
 | Quest 3 "bmq" 2G0YC1ZF760BMQ | 04.12.2026.4 (installed 04.12.2026; it came off USB before its first [FPS] line, so the launch and the speed request are not yet checked) |
 | Quest 3 2G0YC1ZF7X0DTC | 03.12.2026.1 (launch-tested: starts, focused, reads the 7 shared states, no errors; no Space Setup floor arrived, as before; has Meta's speech recognizers, com.oculus.systemintelligence, including an on-device one) |
-| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 07.12.2026.1 (installed and started 07.12.2026; the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |
+| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 08.12.2026.1 (installed 08.12.2026; it started, then paused because the headset was asleep, so not yet seen running. 07.12.2026.1: the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |

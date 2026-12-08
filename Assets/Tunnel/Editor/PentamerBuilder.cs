@@ -15,7 +15,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 /// capsid), with its 10 charges as red "+" and blue "−" pegs, and colliders that fit: the convex hull of the pentamer as
 /// it was before it was thickened (3% smaller, so twelve close into a capsid without their walls rubbing) and a narrow
 /// keel down its middle as deep as the thickened pentamer. It weighs what the unthickened pentamer does.</item>
-/// <item>12 capped pentamers (Toy_Polio pentamer cap 1 to 12_Networked): the same pentamer cut off just above its
+/// <item>10 capped pentamers (Toy_Polio pentamer cap 1 to 10_Networked, one for each pattern of tubes): the same pentamer cut off just above its
 /// magnets' holes, a smooth plate over the cut and five round tubes on it, each its own pattern (see
 /// <see cref="CapTubes"/>), so their tubes join into closed loops across the closed capsid.</item>
 /// <item>The frozen capsid (Toy_Polio capsid_Networked, see <see cref="PolioCapsid"/>): the toy's own grab, two-hand
@@ -45,9 +45,9 @@ static class PentamerBuilder
     public const string k_CapsidPath = k_PieceFolder + "/Toy_Polio capsid_Networked.prefab";
 
     /// <summary>How many capped pentamers there are (their patterns: CapTubes.k_CapPatterns).</summary>
-    public const int k_CapCount = 12;
+    public const int k_CapCount = 10;
 
-    /// <summary>Where capped pentamer n (1 to 12) is saved.</summary>
+    /// <summary>Where capped pentamer n (1 to 10) is saved.</summary>
     public static string CapPrefabPath(int n) => $"{k_PieceFolder}/Toy_{PentamerAssembly.k_Molecule} cap {n}_Networked.prefab";
 
     // How much smaller the collider is than the pentamer, about its middle.
@@ -384,9 +384,10 @@ static class PentamerBuilder
             capped.Add($"cap {n}: pattern {pattern}, tubes {string.Join("/", tubes.Select(t => $"{t.plusWall}→{t.minusWall}"))}, {room}");
         }
 
+        string stale = RemoveStaleCaps();
         string capsid = BuildCapsid(toyPath, plain, cappedPrefabs, vertices, volume);
         string listed = Register(plain, cappedPrefabs.Append(AssetDatabase.LoadAssetAtPath<GameObject>(k_CapsidPath)).ToList());
-        return $"{report}. Capped (cut {cut:0.0} Å from the capsid's centre, just above the holes; tubes {CapTubes.k_Diameter:0} Å wide, a quarter sunk): {string.Join("; ", capped)}. {capsid}. {listed}";
+        return $"{report}. Capped (cut {cut:0.0} Å from the capsid's centre, just above the holes; tubes {CapTubes.k_Diameter:0} Å wide, a quarter sunk): {string.Join("; ", capped)}. {stale}{capsid}. {listed}";
     }
 
     /// <summary>
@@ -496,6 +497,31 @@ static class PentamerBuilder
             ?.Invoke(networkObject, null);
         EditorUtility.SetDirty(prefab);
         AssetDatabase.SaveAssetIfDirty(prefab);
+    }
+
+    // Capped pentamers from earlier builds that had more of them (cap 11 and 12, when two patterns were built twice):
+    // taken out of the network prefab lists, and their prefabs and meshes deleted.
+    static string RemoveStaleCaps()
+    {
+        var number = new System.Text.RegularExpressions.Regex(@"cap (\d+)[_ ]");
+        var paths = AssetDatabase.FindAssets("", new[] { k_PieceFolder }).Select(AssetDatabase.GUIDToAssetPath)
+            .Where(p => number.Match(System.IO.Path.GetFileName(p)) is { Success: true } m && int.Parse(m.Groups[1].Value) > k_CapCount)
+            .Distinct().ToList();
+        if (paths.Count == 0)
+            return "";
+        var prefabs = paths.Select(AssetDatabase.LoadAssetAtPath<GameObject>).Where(p => p != null).ToList();
+        foreach (var guid in AssetDatabase.FindAssets("t:NetworkPrefabsList"))
+        {
+            var list = AssetDatabase.LoadAssetAtPath<NetworkPrefabsList>(AssetDatabase.GUIDToAssetPath(guid));
+            if (list == null)
+                continue;
+            foreach (var entry in list.PrefabList.Where(e => prefabs.Contains(e.Prefab)).ToList())
+                list.Remove(entry);
+            EditorUtility.SetDirty(list);
+        }
+        foreach (var path in paths)
+            AssetDatabase.DeleteAsset(path);
+        return $"Removed {paths.Count} assets of capped pentamers past {k_CapCount}. ";
     }
 
     // The capped pentamers and the capsid go into every network prefab list the pentamer's toy is in.

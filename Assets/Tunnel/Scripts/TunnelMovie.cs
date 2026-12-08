@@ -1048,7 +1048,7 @@ public class TunnelMovie : NetworkBehaviour
     /// </summary>
     public string FillAssembly(MovieDefinition movie)
     {
-        // Plain pentamers, or (Capped on the assembly menu) the 12 capped ones.
+        // Plain pentamers, or (Capped on the assembly menu) the 10 capped ones and two of them again, chosen at random.
         var pieces = TryGetComponent(out PentamerAssembly assembly) ? assembly.PiecesToStart() : new List<GameObject>();
         if (pieces.Count == 0 && PrefabFor(movie.assembles) is GameObject listed)
             pieces = Enumerable.Repeat(listed, Mathf.Clamp(movie.receptors, 1, 60)).ToList();

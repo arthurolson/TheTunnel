@@ -146,7 +146,7 @@ public class PentamerAssembly : NetworkBehaviour
     GameObject m_Pentamer;
 
     [SerializeField]
-    [Tooltip("The capped pentamers 1 to 12, each with its own pattern of tubes, which Start puts in when Capped is chosen.")]
+    [Tooltip("The capped pentamers 1 to 10, one for each pattern of tubes. When Capped is chosen, Start puts in all 10 and two of them again, chosen at random.")]
     GameObject[] m_CappedPentamers = new GameObject[0];
 
     [SerializeField]
@@ -222,7 +222,7 @@ public class PentamerAssembly : NetworkBehaviour
     /// <summary>How hard the magnets pull (1: their usual strength), the assembly menu's Magnet strength.</summary>
     public float magnetStrength => IsSpawned ? m_SharedMagnetStrength.Value : m_LocalMagnetStrength;
 
-    /// <summary>Whether Start puts in the 12 capped pentamers (each its own pattern of tubes) rather than 12 plain ones.</summary>
+    /// <summary>Whether Start puts in 12 capped pentamers (the 10 patterns of tubes, two of them twice) rather than 12 plain ones.</summary>
     public bool capped => IsSpawned ? m_SharedCapped.Value : m_LocalCapped;
 
     /// <summary>Whether a closed capsid is frozen into one molecule.</summary>
@@ -234,7 +234,7 @@ public class PentamerAssembly : NetworkBehaviour
     /// <summary>The plain pentamer's prefab.</summary>
     public GameObject pentamerPrefab => m_Pentamer;
 
-    /// <summary>The capped pentamers' prefabs (1 to 12).</summary>
+    /// <summary>The capped pentamers' prefabs (1 to 10, one for each pattern of tubes).</summary>
     public IReadOnlyList<GameObject> cappedPrefabs => m_CappedPentamers;
 
     /// <summary>The frozen capsid's prefab.</summary>
@@ -272,7 +272,7 @@ public class PentamerAssembly : NetworkBehaviour
 
     /// <summary>
     /// Original (false) or Capped (true), for everyone: the pentamers in the container (and a frozen capsid still in
-    /// it) are taken away, and Start puts in the plain ones or the 12 capped ones.
+    /// it) are taken away, and Start puts in the plain ones or 12 capped ones.
     /// </summary>
     public void SetCapped(bool value)
     {
@@ -291,18 +291,27 @@ public class PentamerAssembly : NetworkBehaviour
         else
             m_LocalCapped = value;
         int taken = m_Movie.EmptyAssembly(value ? "capped pentamers chosen" : "original pentamers chosen");
-        m_Movie.Announce($"{(value ? "Capped: Start puts in the 12 capped pentamers, each with its own pattern of tubes, which join into loops when the capsid closes" : "Original: Start puts in 12 plain pentamers")}." +
+        m_Movie.Announce($"{(value ? "Capped: Start puts in 12 capped pentamers, all 10 patterns of tubes and two of them again chosen at random, and the tubes join into loops when the capsid closes" : "Original: Start puts in 12 plain pentamers")}." +
             (taken > 0 ? $" {taken} taken out of the container." : ""));
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     void SetCappedRpc(bool value) => SetCapped(value);
 
-    /// <summary>The prefabs Start puts in: 12 plain pentamers, or the 12 capped ones.</summary>
+    /// <summary>
+    /// The prefabs Start puts in: 12 plain pentamers, or capped ones: each of the 10 patterns of tubes once, and two
+    /// different ones of them a second time, chosen at random each Start so that no pattern is favoured.
+    /// </summary>
     public List<GameObject> PiecesToStart()
     {
         if (capped)
-            return m_CappedPentamers.Where(p => p != null).ToList();
+        {
+            var patterns = m_CappedPentamers.Where(p => p != null).ToList();
+            var again = patterns.OrderBy(_ => UnityEngine.Random.value).Take(Mathf.Max(0, k_Count - patterns.Count)).ToList();
+            if (again.Count > 0)
+                Debug.Log($"[Movie] {name}: Capped: the 10 patterns, and {string.Join(" and ", again.Select(p => p.name))} again");
+            return patterns.Concat(again).ToList();
+        }
         return m_Pentamer != null ? Enumerable.Repeat(m_Pentamer, k_Count).ToList() : new List<GameObject>();
     }
 

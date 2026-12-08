@@ -9,7 +9,8 @@ using UnityEngine;
 /// magnet, so where two pentamers meet in the capsid one's tube ends exactly where the other's begins, the same
 /// circle facing the same way: across the capsid the tubes join into closed loops, each with a direction (+ to −).
 /// No two tubes of a pentamer cross. There are 10 ways to do that (patterns, counting turns of the pentamer alike);
-/// <see cref="k_CapPatterns"/> says which one each of the 12 capped pentamers has. Used by
+/// there is one capped pentamer for each (<see cref="k_CapPatterns"/>); Start puts in all 10 and two of them again,
+/// chosen at random (see <see cref="PentamerAssembly.PiecesToStart"/>). Used by
 /// <see cref="PentamerBuilder"/>.
 /// </summary>
 public static class CapTubes
@@ -35,11 +36,10 @@ public static class CapTubes
     };
 
     /// <summary>
-    /// The pattern of each capped pentamer, 1 to 12: all 10 patterns, and the two the sculpted caps used most (7, the
-    /// one with tubes nested across it, and 9, the five corners) a second time. With 12 pentamers and 10 patterns, two
-    /// must repeat.
+    /// The pattern of each capped pentamer, 1 to 10: one of each. The capsid needs 12, so Start puts in two of them a
+    /// second time, two different ones chosen at random each time, so that no pattern is favoured.
     /// </summary>
-    public static readonly int[] k_CapPatterns = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 7, 9 };
+    public static readonly int[] k_CapPatterns = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 
     /// <summary>A tube's width (Å).</summary>
     public const float k_Diameter = 20f;
