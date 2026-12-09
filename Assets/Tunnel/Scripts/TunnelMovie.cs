@@ -1089,9 +1089,10 @@ public class TunnelMovie : NetworkBehaviour
             ? charges.widthAngstroms * PentamerCharges.k_UnitsPerAngstrom * Mathf.Abs(first.transform.localScale.x) * magnification : 0f;
         float side = Mathf.Max(0.12f * magnification, 3.75f * pieceWidth);
         var size = t.lossyScale;
+        // (A sphere as roomy as such a box: about 1.24 times as wide.)
         var wanted = m_Container.isBox
             ? new Vector3(Mathf.Max(size.x, side), Mathf.Max(size.y, side), Mathf.Max(size.z, side))
-            : Vector3.one * Mathf.Max(size.x, side);
+            : Vector3.one * Mathf.Max(size.x, side * PentamerAssembly.k_SphereForBox);
         string grew = "";
         if (wanted != size && t.parent == null)
         {
@@ -1099,14 +1100,14 @@ public class TunnelMovie : NetworkBehaviour
             Physics.SyncTransforms();
             grew = $" The container grew to {wanted.x * 100f:0} × {wanted.y * 100f:0} × {wanted.z * 100f:0} cm to give them room.";
         }
-        // Each where nothing else is; while some find no room, a box grows by a sixth each way (up to 1.5 m) and they try again.
+        // Each where nothing else is; while some find no room, the container grows by a sixth each way (up to 1.5 m) and they try again.
         var left = new List<PentamerAssembly.Piece>(pieces);
         for (int round = 0; left.Count > 0 && round < 8; round++)
         {
             if (round > 0)
             {
                 size = t.lossyScale;
-                if (!m_Container.isBox || t.parent != null || Mathf.Min(size.x, Mathf.Min(size.y, size.z)) >= k_MaxAssemblySide)
+                if (t.parent != null || Mathf.Min(size.x, Mathf.Min(size.y, size.z)) >= k_MaxAssemblySide)
                     break;
                 wanted = Vector3.Min(size * (7f / 6f), Vector3.one * k_MaxAssemblySide);
                 m_Container.Resize(Vector3.Max(wanted, size));

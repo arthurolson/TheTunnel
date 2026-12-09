@@ -328,6 +328,89 @@ public class PentamerAssembly : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     void SetCappedRpc(bool value) => SetCapped(value);
 
+    /// <summary>
+    /// Box or Sphere on the assembly menu: puts the movie in a container of that shape in this one's place, for
+    /// everyone (on the host): a new container (a sphere as roomy as the box, a box as wide as the sphere) with this
+    /// movie chosen and its settings (Original or Capped, hold time, charge size and length, magnet strength, heat,
+    /// viscosity, motion), and this container and its pieces gone; Start then fills the new one. Frozen capsids stay.
+    /// Returns the new container (here, or on the host; null when asked of the host from elsewhere, or unchanged).
+    /// </summary>
+    public TunnelContainer SetContainerShape(TunnelContainer.Shape shape)
+    {
+        if (IsSpawned && !IsServer)
+        {
+            SetContainerShapeRpc((byte)shape);
+            return null;
+        }
+        var container = m_Movie != null ? m_Movie.container : null;
+        if (container == null || container.shape == shape || shape == TunnelContainer.Shape.SplatBox)
+            return null;
+        var registry = m_Movie.prefabs;
+        var prefab = registry == null ? null : shape == TunnelContainer.Shape.Sphere ? registry.containerSphere : registry.containerBox;
+        if (prefab == null)
+        {
+            m_Movie.Announce($"There is no {shape} container to change to (run Tunnel > Containers > Build Containers).");
+            return null;
+        }
+        var t = container.transform;
+        var size = t.lossyScale;
+        float largest = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+        // A sphere of about the box's room (its volume about the box's), or a box as wide as the sphere.
+        var newSize = shape == TunnelContainer.Shape.Sphere ? Vector3.one * Mathf.Min(1.5f, largest * k_SphereForBox) : Vector3.one * largest;
+
+        // Placed and set up before it wakes, as the Containers list places one (its network transform takes its pose when made).
+        var holder = new GameObject("Container Holder");
+        holder.SetActive(false);
+        var made = Instantiate(prefab, holder.transform);
+        made.transform.SetPositionAndRotation(t.position, t.rotation);
+        made.transform.localScale = newSize;
+        var next = made.GetComponent<TunnelContainer>();
+        next.Preset(false, 0, container.viscosity, container.temperature, container.motion);
+        made.transform.SetParent(null, true);
+        Destroy(holder);
+        if (IsSpawned && made.TryGetComponent(out NetworkObject networkObject))
+            networkObject.Spawn(true);
+
+        // This movie on it, as set here.
+        var movie = next.movie;
+        var assembly = made.GetComponents<PentamerAssembly>().FirstOrDefault(a => a.m_Molecule == m_Molecule);
+        if (movie != null)
+        {
+            movie.SetMovie(m_Movie.definition);
+            movie.SetBindingTime(m_Movie.bindingTime);
+            movie.SetSiteDiameter(m_Movie.siteDiameter);
+            next.SetViscosity(container.viscosity);
+            next.SetTemperature(container.temperature);
+            next.SetMotion(container.motion);
+            if (m_Movie.controlsShown)
+                movie.SetControls(true);
+        }
+        if (assembly != null)
+        {
+            assembly.SetFreezeClosed(m_FreezeClosed);
+            if (capped)
+                assembly.SetCapped(true);
+            assembly.SetChargeLength(chargeLength);
+            assembly.SetMagnetStrength(magnetStrength);
+        }
+        string word = shape == TunnelContainer.Shape.Sphere ? "sphere" : "box";
+        Debug.Log($"[Movie] {m_Title}: moved from the {container.shape} to a {word} {newSize.x * 100f:0} cm across ({(IsSpawned ? "for everyone" : "not connected")})");
+        movie?.Announce($"{m_Title} in a {word} {newSize.x * 100f:0} cm across: Start fills it with 12 pentamers.");
+
+        // This container goes, with the pieces in it (a frozen capsid stays in the tunnel).
+        foreach (var piece in m_Inside.ToList())
+            if (piece != null)
+                TunnelContainer.RemoveForEveryone(piece.gameObject);
+        TunnelContainer.RemoveForEveryone(container.gameObject);
+        return next;
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void SetContainerShapeRpc(byte shape) => SetContainerShape((TunnelContainer.Shape)shape);
+
+    /// <summary>A sphere's width against a box's side for about the same room (the cube root of 6 / π).</summary>
+    public const float k_SphereForBox = 1.24f;
+
     /// <summary>A piece to put in the container: its prefab, and (HK97 capped) the pattern of its tubes.</summary>
     public struct Piece
     {

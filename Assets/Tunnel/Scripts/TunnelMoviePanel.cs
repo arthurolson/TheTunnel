@@ -28,7 +28,8 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 /// greyed; the status says which orbital is shown, chosen on the orbital menu (see <see cref="TunnelOrbitalPanel"/>).
 /// With Poliovirus assembly chosen, the sliders are the charges' size and how long a new edge holds fast, and its own
 /// menu stands beside this one: Original or Capped (12 plain pentamers, or 12 each with its own pattern of tubes), Add
-/// pentamer, Charge length and Magnet strength (see <see cref="PentamerAssembly"/>).
+/// pentamer, Charge length and Magnet strength, and Box or Sphere (the container they assemble in, changed for a new
+/// one in its place; see <see cref="PentamerAssembly"/>). HK97 assembly has the same menu.
 /// Anyone can take it by the bar along its top and move it, for everyone; let go of within 25 cm of a flat tunnel
 /// wall, it lies flat on the wall, like a sign. Hiding the controls (TS Menu > Containers) and showing them again
 /// puts it back beside the container.
@@ -102,6 +103,9 @@ public class TunnelMoviePanel : MonoBehaviour
 
     [SerializeField]
     Button m_OriginalRow, m_CappedRow, m_AddPieceRow;
+
+    [SerializeField]
+    Button m_BoxRow, m_SphereRow;
 
     [SerializeField]
     Slider m_ChargeLengthSlider, m_MagnetStrengthSlider;
@@ -214,6 +218,8 @@ public class TunnelMoviePanel : MonoBehaviour
         m_OriginalRow?.onClick.AddListener(() => Assembly()?.SetCapped(false));
         m_CappedRow?.onClick.AddListener(() => Assembly()?.SetCapped(true));
         m_AddPieceRow?.onClick.AddListener(() => m_Movie?.AddAssemblyPiece());
+        m_BoxRow?.onClick.AddListener(() => Assembly()?.SetContainerShape(TunnelContainer.Shape.Box));
+        m_SphereRow?.onClick.AddListener(() => Assembly()?.SetContainerShape(TunnelContainer.Shape.Sphere));
         if (m_ChargeLengthSlider != null)
         {
             // Whole percent of a pentamer's width.
@@ -686,6 +692,11 @@ public class TunnelMoviePanel : MonoBehaviour
         SetRow(m_OriginalRow, (pieces.capped ? "□" : "■") + "  Original  <color=#AAA>12 plain</color>", true);
         SetRow(m_CappedRow, (pieces.capped ? "■" : "□") + "  Capped  <color=#AAA>12 with tubes</color>", pieces.cappedPrefabs.Count > 0);
         SetRow(m_AddPieceRow, ready ? "Add pentamer  <color=#AAA>one more; Start plays</color>" : "Add pentamer  <color=#AAA>one more, joining in</color>", true);
+        var container = m_Movie.container;
+        bool sphere = container != null && container.shape == TunnelContainer.Shape.Sphere;
+        bool canChange = container != null && container.shape != TunnelContainer.Shape.SplatBox && m_Movie.prefabs != null;
+        SetRow(m_BoxRow, (sphere ? "□" : "■") + "  Box", canChange);
+        SetRow(m_SphereRow, (sphere ? "■" : "□") + "  Sphere", canChange);
     }
 
     static void SetText(TMP_Text text, string value)
@@ -838,8 +849,10 @@ public class TunnelMoviePanel : MonoBehaviour
 
     /// <summary>Set by Tunnel > Movie > Build 3D Movie: Poliovirus assembly's menu beside this one.</summary>
     public void ConfigureAssembly(GameObject menu, Button original, Button cappedRow, Button add, Slider chargeLength, TMP_Text chargeLengthText,
-        Slider magnetStrength, TMP_Text magnetStrengthText)
+        Slider magnetStrength, TMP_Text magnetStrengthText, Button box = null, Button sphere = null)
     {
+        m_BoxRow = box;
+        m_SphereRow = sphere;
         m_AssemblyMenu = menu;
         m_OriginalRow = original;
         m_CappedRow = cappedRow;

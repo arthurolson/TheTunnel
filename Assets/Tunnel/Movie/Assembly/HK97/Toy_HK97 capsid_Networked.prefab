@@ -392,7 +392,7 @@ MonoBehaviour:
   - {fileID: 5830841268612581126, guid: d8412e4b06c154365802ab3aa6c39fea, type: 3}
   m_Reach:
   - 0.058967263
-  - 0.053073686
+  - 0.052669495
   m_Title: HK97 capsid
   m_PatternedTitle: Patterned HK97 capsid
   m_LogName: HK97 capsid

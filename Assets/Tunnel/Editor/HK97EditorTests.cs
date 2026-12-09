@@ -15,7 +15,8 @@ using Debug = UnityEngine.Debug;
 /// the assembly menu says HK97; Add pentamer; 12 put where they sit in the capsid have + facing − on every side, make
 /// 30 edges and close; Capped: 12 capped pentamers with the chosen patterns close and freeze into one capsid whose tubes
 /// all join, end to end across every capsomer edge, into closed loops, with a sphere collider, scaled with two hands, its
-/// panel; Original. Runs from Tunnel > Movie > Test HK97 Assembly (in Play mode); logs PASS or FAIL with the tag [Movie].
+/// panel and its Only the tubes check box; its tubes' room and round turns, its plates' bevels; Original, and a plain
+/// capsid's card without the box; a sphere in place of the box, filled with 12. Runs from Tunnel > Movie > Test HK97 Assembly (in Play mode); logs PASS or FAIL with the tag [Movie].
 /// </summary>
 static class HK97EditorTests
 {
@@ -371,6 +372,22 @@ static class HK97EditorTests
             yield return new WaitForFixedUpdate();
         yield return Fixed(3);
         var capsid = assembly.lastCapsid;
+        if (capsid == null)
+        {
+            float worst = 0f;
+            int pairsOver = 0;
+            var cappedColliders = pieces.Where(p => p != null).Select(p => p.GetComponentsInChildren<Collider>().Where(c => c.enabled && !c.isTrigger).ToArray()).ToList();
+            for (int i = 0; i < cappedColliders.Count; i++)
+                for (int j = i + 1; j < cappedColliders.Count; j++)
+                    foreach (var ci in cappedColliders[i])
+                        foreach (var cj in cappedColliders[j])
+                            if (Physics.ComputePenetration(ci, ci.transform.position, ci.transform.rotation, cj, cj.transform.position, cj.transform.rotation, out _, out float d))
+                            {
+                                pairsOver++;
+                                worst = Mathf.Max(worst, d);
+                            }
+            Note($"not frozen: {assembly.bondCount} edges, {assembly.status}; {pairsOver} collider pairs overlap (deepest {worst * 1000f:0.0} mm)");
+        }
         Check(assembly.frozen == frozenBefore + 1 && capsid != null && capsid.pieces.Count == 12 && pieces.All(p => p == null) && assembly.inside.Count == 0,
             $"12 capped HK97 pentamers put where they sit close and are frozen into one molecule ({capsid?.pieces.Count} drawn): \"{movie.message}\"");
         if (capsid == null)
@@ -404,6 +421,10 @@ static class HK97EditorTests
             $"its 420 tubes make {capsid.loopsNote} ({inLoops} tubes in loops, each the next of exactly one); where tubes meet they are at most {worstGap:0.00} Å apart and turn at most {worstTurn:0.0}°");
         var loopColours = loops.Select(l => pieceTubes[l[0].piece].LoopColour(l[0].tube)).ToList();
         Check(pieceTubes.All(t => t.showsLoops) && loopColours.Distinct().Count() == loops.Count, $"each loop has its own colour ({loopColours.Distinct().Count()} colours)");
+        // Room between its tubes, round turns back to the same side, and the plates' bevels (a penton's 5 sides and
+        // five hexons' 6, 10 corners along each).
+        CapsidTubeChecks.Shapes(capsid, 12, HK97Builder.k_TubeDiameter, 2f, Check);
+        CapsidTubeChecks.Bevels(capsid, HK97Builder.k_BevelDepth, 12 * 350 * 8 / 10, Check);
 
         // Taken and scaled with two hands, a sphere collider round it, its panel.
         var capsidGrab = capsid.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
@@ -436,6 +457,7 @@ static class HK97EditorTests
         Check(capsid.infoShown && card != null && card.gameObject.activeInHierarchy && text.Contains("Patterned HK97 capsid") && text.Contains("Assembled in")
             && text.Contains($"{capsid.loops.Count} loops") && text.Contains($"the longest {capsid.loops.Max()} tubes"),
             $"double-clicked while held, its panel opens beside it: \"{text.Replace("\n", " / ")}\"");
+        yield return CapsidTubeChecks.OnlyTubes(capsid, shared, Check);
         capsid.ToggleInfo();
         yield return null;
         yield return null;
@@ -457,6 +479,37 @@ static class HK97EditorTests
         var plain = assembly.inside.ToList();
         Check(!assembly.capped && plain.Count == 12 && plain.All(p => p.kind == 0 && p.family == PentamerAssembly.k_HK97Molecule), $"Original and Start: {plain.Count} plain HK97 pentamers (\"{movie.message}\")");
 
+        // Plain, frozen: its card has no Only the tubes box (it has nothing but its protein to show).
+        if (plain.Count == 12)
+        {
+            container.SetTemperature(0f);
+            p0 = plain[0];
+            scale = Mathf.Abs(p0.transform.lossyScale.x);
+            poses = CapsidPoses(p0, new Pose(box.transform.position - p0.capsidCentre * scale, Quaternion.identity), scale);
+            for (int i = 0; i < plain.Count && i < poses.Count; i++)
+                Place(plain[i], poses[i]);
+            Physics.SyncTransforms();
+            frozenBefore = assembly.frozen;
+            waitedFor = Time.realtimeSinceStartup;
+            while (assembly.frozen == frozenBefore && Time.realtimeSinceStartup - waitedFor < 5f)
+                yield return new WaitForFixedUpdate();
+            yield return Fixed(3);
+            var plainCapsid = assembly.lastCapsid;
+            if (plainCapsid != null && plainCapsid != capsid)
+            {
+                plainCapsid.ToggleInfo();
+                yield return null;
+                yield return null;
+                Check(plainCapsid.infoShown && !plainCapsid.hasTubes && plainCapsid.onlyTubesRow == null && !plainCapsid.onlyTubes,
+                    $"a plain capsid's card has no Only the tubes box (\"{plainCapsid.infoText.Replace("\n", " / ")}\")");
+                plainCapsid.ToggleInfo();
+                TunnelContainer.RemoveForEveryone(plainCapsid.gameObject);
+            }
+            else
+                Check(false, "12 plain HK97 pentamers put in place freeze into a capsid");
+            yield return Fixed(2);
+        }
+
         // Poliovirus assembly in the same box: its own pentamers, the HK97 ones taken away.
         movie.SetMovie(MovieDefinition.PoliovirusAssembly);
         yield return Fixed(3);
@@ -465,5 +518,47 @@ static class HK97EditorTests
         Check(polio.active && !assembly.active && polio.inside.Count == 12 && polio.inside.All(p => p.family == PentamerAssembly.k_Molecule)
             && PentamerCharges.all.Count(p => p != null && p.isActiveAndEnabled && p.family == PentamerAssembly.k_HK97Molecule && container.Contains(p.body.worldCenterOfMass)) == 0,
             $"Poliovirus assembly in the same box: {polio.inside.Count} poliovirus pentamers, no HK97 ones left (\"{movie.message}\")");
+
+        // A sphere in place of the box, from the assembly menu's Sphere box: Start fills it with 12 at ×3.
+        movie.SetMovie(MovieDefinition.HK97Assembly);
+        yield return Fixed(3);
+        yield return null;
+        var boxRow = movie.panel != null ? movie.panel.GetComponentsInChildren<UnityEngine.UI.Button>(true).FirstOrDefault(b => b.name == "Box Row") : null;
+        var sphereRow = movie.panel != null ? movie.panel.GetComponentsInChildren<UnityEngine.UI.Button>(true).FirstOrDefault(b => b.name == "Sphere Row") : null;
+        string RowText(UnityEngine.UI.Button b) => b != null ? b.GetComponentInChildren<TMPro.TMP_Text>(true).text : "";
+        Check(boxRow != null && sphereRow != null && boxRow.gameObject.activeInHierarchy && sphereRow.interactable && RowText(boxRow).StartsWith("■") && RowText(sphereRow).StartsWith("□"),
+            $"the assembly menu offers the container's shape: \"{RowText(boxRow)}\", \"{RowText(sphereRow)}\"");
+        if (sphereRow == null)
+            yield break;
+        var containersBefore = Object.FindObjectsByType<TunnelContainer>(FindObjectsInactive.Exclude).ToList();
+        sphereRow.onClick.Invoke();
+        yield return Fixed(3);
+        yield return null;
+        var sphereContainer = Object.FindObjectsByType<TunnelContainer>(FindObjectsInactive.Exclude).Except(containersBefore).FirstOrDefault();
+        if (sphereContainer != null)
+            made(sphereContainer.gameObject);
+        var sphereMovie = sphereContainer != null ? sphereContainer.movie : null;
+        var sphereAssembly = sphereContainer != null ? sphereContainer.GetComponents<PentamerAssembly>().FirstOrDefault(a => a.molecule == PentamerAssembly.k_HK97Molecule) : null;
+        var sphereNetwork = sphereContainer != null ? sphereContainer.GetComponent<Unity.Netcode.NetworkObject>() : null;
+        Check(sphereContainer != null && sphereContainer.shape == TunnelContainer.Shape.Sphere && box == null && sphereMovie != null && sphereMovie.title == "HK97 assembly"
+            && sphereAssembly != null && sphereAssembly.active && sphereNetwork != null && sphereNetwork.IsSpawned == shared,
+            $"Sphere puts a sphere in the box's place{(shared ? ", for everyone" : " (not connected)")}, {(sphereContainer != null ? sphereContainer.transform.lossyScale.x * 100f : 0f):0} cm across, " +
+            $"the box gone ({(box == null ? "yes" : "no")}): {sphereMovie?.title} (\"{sphereMovie?.message}\")");
+        if (sphereAssembly == null)
+            yield break;
+        sphereMovie.StartMovie();
+        yield return Fixed(5);
+        var inSphere = sphereAssembly.inside.ToList();
+        float across = sphereContainer.transform.lossyScale.x;
+        Check(inSphere.Count == 12 && inSphere.All(p => p.family == PentamerAssembly.k_HK97Molecule && sphereContainer.Contains(p.body.worldCenterOfMass)) && across >= 3.5f * 1.2f * inSphere[0].width,
+            $"Start fills the sphere with {inSphere.Count} HK97 pentamers, all in it; it grew to {across * 100f:0} cm across (a pentamer {(inSphere.Count > 0 ? inSphere[0].width * 100f : 0f):0.0} cm)");
+        float until = Time.realtimeSinceStartup + 3f;
+        while (Time.realtimeSinceStartup < until)
+            yield return null;
+        int stayed = inSphere.Count(p => p != null && sphereContainer.Contains(p.body.worldCenterOfMass));
+        Check(stayed == 12, $"shaken for 3 s they stay in it ({stayed} of 12, {sphereContainer.motion} motion)");
+        yield return null;
+        var spherePanelRow = sphereMovie.panel != null ? sphereMovie.panel.GetComponentsInChildren<UnityEngine.UI.Button>(true).FirstOrDefault(b => b.name == "Sphere Row") : null;
+        Check(spherePanelRow != null && RowText(spherePanelRow).StartsWith("■"), $"and its menu says so: \"{RowText(spherePanelRow)}\"");
     }
 }

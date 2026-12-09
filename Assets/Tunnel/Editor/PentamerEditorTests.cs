@@ -409,6 +409,9 @@ static class PentamerEditorTests
         bool oneColourEach = loops.All(l => l.All(x => tubes[x.piece].LoopColour(x.tube) == tubes[l[0].piece].LoopColour(l[0].tube)));
         Check(tubes.All(t => t.showsLoops) && oneColourEach && colours.Distinct().Count() == loops.Count,
             $"each loop has its own colour ({colours.Distinct().Count()} colours for {loops.Count} loops)");
+        // Room between its tubes, round turns back to the same side, and the plates' bevels (5 sides, 24 corners along each).
+        CapsidTubeChecks.Shapes(capsid, 16, CapTubes.k_Diameter, 4f, Check);
+        CapsidTubeChecks.Bevels(capsid, CapTubes.k_BevelDepth, 12 * 120 * 8 / 10, Check);
         var firstTube = tubes[0].Tube(0);
         var block = new MaterialPropertyBlock();
         firstTube.GetPropertyBlock(block);
@@ -439,6 +442,7 @@ static class PentamerEditorTests
         Check(capsid.infoShown && card != null && card.gameObject.activeInHierarchy && beside && text.Contains("Patterned poliovirus capsid") && text.Contains("Assembled in")
             && text.Contains("1 capsid in the container") && text.Contains($"{capsid.loops.Count} loops") && text.Contains($"the longest {capsid.loops.Max()} tubes"),
             $"double-clicked while held, a panel opens beside it ({(card != null ? (card.position - capsid.transform.position).magnitude * 100f : 0f):0} cm from its centre): \"{text.Replace("\n", " / ")}\"");
+        yield return CapsidTubeChecks.OnlyTubes(capsid, shared, Check);
         capsid.ToggleInfo();
         yield return null;
         yield return null;

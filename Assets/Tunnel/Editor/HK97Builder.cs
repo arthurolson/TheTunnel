@@ -49,13 +49,16 @@ static class HK97Builder
     public const float k_InnerFraction = 0.37f;
 
     /// <summary>Where along each capsomer edge its two tube ends (and a side's two magnets) are, from each corner.</summary>
-    public const float k_EndFraction = 0.26f;
+    public const float k_EndFraction = 0.29f;
 
     /// <summary>How far the tubes' arcs are drawn toward straight lines in their middles (see CellFrame.Straightened).</summary>
-    public const float k_Straighten = 0.4f;
+    public const float k_Straighten = 0.3f;
 
     /// <summary>The tubes' width (Å).</summary>
-    public const float k_TubeDiameter = 14f;
+    public const float k_TubeDiameter = 11f;
+
+    /// <summary>The bevel round each capsomer's plate (Å): how far in from its edges it starts, and how far down it goes.</summary>
+    public const float k_BevelWidth = 4f, k_BevelDepth = 2.5f;
 
     // How much of a tube's width lies below the plate.
     const float k_Sunk = 0.25f;
@@ -410,6 +413,9 @@ static class HK97Builder
         /// <summary>A tube's centre line between two ends (as <see cref="CapTubes.Frame.Line"/>): such lines never cross unless their ends interleave.</summary>
         public Vector3[] Line(int from, int to, int samples)
         {
+            // Back to the same edge: a round U-turn.
+            if (slotWalls[from] == slotWalls[to])
+                return CapTubes.UTurn(axis, e1, e2, slots[from], slots[to], walls[slotWalls[from]], samples);
             float a = slotAngles[from], b = slotAngles[to];
             float d = Mathf.DeltaAngle(a * Mathf.Rad2Deg, b * Mathf.Rad2Deg) * Mathf.Deg2Rad;
             var line = new Vector3[samples];
@@ -467,46 +473,16 @@ static class HK97Builder
             return line;
         }
 
-        /// <summary>The plate: the patch on the sphere of this radius about the centre, facing out (points, Å from the centre's frame).</summary>
+        /// <summary>
+        /// The plate: the patch on the sphere of this radius about the centre, out to a little inside its edges, then a
+        /// small bevel down to them (see <see cref="k_BevelWidth"/>), facing out (Å, the capsid's frame).
+        /// </summary>
         public (List<Vector3> vertices, List<Vector3> normals, List<int> triangles) Plate(Vector3 centre, float radius)
         {
-            const int perEdge = 10, rings = 8;
-            var angles = new List<float>();
-            var order = Enumerable.Range(0, corners.Length).OrderBy(i => cornerAngles[i]).ToArray();
-            for (int k = 0; k < order.Length; k++)
-            {
-                var c0 = corners[order[k]];
-                var c1 = corners[order[(k + 1) % order.Length]];
-                for (int i = 0; i < perEdge; i++)
-                    angles.Add(Angle(Vector3.Slerp(c0, c1, i / (float)perEdge)));
-            }
-            var directions = new List<Vector3> { axis };
-            for (int ring = 1; ring <= rings; ring++)
-            {
-                float depth = ring / (float)rings;
-                foreach (float angle in angles)
-                {
-                    var (edge, _) = Edge(angle);
-                    directions.Add((axis + (edge / Vector3.Dot(edge, axis) - axis) * depth).normalized);
-                }
-            }
-            var vertices = directions.Select(d => centre + d * radius).ToList();
-            var normals = directions.ToList();
-            var triangles = new List<int>();
-            int n = angles.Count;
-            for (int i = 0; i < n; i++)
-                Add(triangles, vertices, normals, 0, 1 + i, 1 + (i + 1) % n);
-            for (int ring = 1; ring < rings; ring++)
-            {
-                int inner = 1 + (ring - 1) * n, outer = 1 + ring * n;
-                for (int i = 0; i < n; i++)
-                {
-                    int j = (i + 1) % n;
-                    Add(triangles, vertices, normals, inner + i, outer + i, outer + j);
-                    Add(triangles, vertices, normals, inner + i, outer + j, inner + j);
-                }
-            }
-            return (vertices, normals, triangles);
+            var outline = Enumerable.Range(0, corners.Length).OrderBy(i => cornerAngles[i]).Select(i => corners[i]).ToArray();
+            var (v, n, t) = CapTubes.BevelledPlate(centre, axis, e1, e2, outline, a => Edge(a).at,
+                a => CapTubes.Inset(axis, e1, e2, walls, a, k_BevelWidth / radius), radius, k_BevelDepth, 10, 8);
+            return (v.ToList(), n.ToList(), t.ToList());
         }
     }
 
@@ -888,8 +864,9 @@ static class HK97Builder
             }
             return part;
         }
-        var cappedPentonMesh = Finish(Surface(new[] { penton }, plateRadius), Plates(new[] { penton }), $"{k_Name} capped_Penton");
-        var cappedHexonMesh = Finish(Surface(hexonSlots, plateRadius), Plates(hexonSlots), $"{k_Name} capped_Hexons");
+        // (The protein cut where the bevels reach down to, so it doesn't fill the grooves between the plates.)
+        var cappedPentonMesh = Finish(Surface(new[] { penton }, plateRadius - k_BevelDepth), Plates(new[] { penton }), $"{k_Name} capped_Penton");
+        var cappedHexonMesh = Finish(Surface(hexonSlots, plateRadius - k_BevelDepth), Plates(hexonSlots), $"{k_Name} capped_Hexons");
 
         // Its weight: as the protein's (the volume its chains' surfaces enclose), as the poliovirus pentamer weighs as unthickened.
         double volume = 0;

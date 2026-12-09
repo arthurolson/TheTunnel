@@ -94,7 +94,8 @@ public class PentamerCharges : MonoBehaviour
     Vector3 m_LastPosition;
     Quaternion m_LastRotation;
     bool m_HaveLast;
-    Pose[] m_Neighbours;
+    // (Worked out when first asked for; not kept, as the Editor's script reload would leave it an empty array.)
+    [System.NonSerialized] Pose[] m_Neighbours;
 
     NetworkObject m_NetworkObject;
     MoleculeGravity m_Physics;
@@ -283,7 +284,7 @@ public class PentamerCharges : MonoBehaviour
     /// </summary>
     public Pose NeighbourPose(int wall, int turn)
     {
-        if (m_Neighbours == null)
+        if (m_Neighbours == null || m_Neighbours.Length != 25)
         {
             m_Neighbours = new Pose[25];
             for (int w = 0; w < 5; w++)

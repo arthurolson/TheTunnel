@@ -336,9 +336,11 @@ static class PentamerBuilder
         ClipToSphere(modelVertices, modelNormals, modelTriangles, centreModel, cut, below, belowNormals, belowTriangles);
         var belowToy = below.Select(v => meshToToy.MultiplyPoint3x4(v)).ToArray();
         var belowNormalsToy = belowNormals.Select(v => meshToToy.MultiplyVector(v).normalized).ToArray();
-        float plateRadius = cut * MoleculeToyGeometry.k_UnitsPerAngstrom;
+        // The plate a bevel's depth above the cut, so its bevel comes down to the cut at the rim walls.
+        float plateRadius = (cut + CapTubes.k_BevelDepth) * MoleculeToyGeometry.k_UnitsPerAngstrom;
         var frame = new CapTubes.Frame(centre, axis, normals, positions, signs, walls);
-        var (plate, plateNormals, plateTriangles) = CapTubes.Plate(frame, plateRadius);
+        var (plate, plateNormals, plateTriangles) = CapTubes.Plate(frame, plateRadius,
+            CapTubes.k_BevelWidth * MoleculeToyGeometry.k_UnitsPerAngstrom, CapTubes.k_BevelDepth * MoleculeToyGeometry.k_UnitsPerAngstrom);
         var tubeMaterial = TubeMaterial();
         var hullBase = unthickened.Where(v => (v - centreModel).sqrMagnitude <= cut * cut).Select(v => meshToToy.MultiplyPoint3x4(v)).Concat(plate).ToArray();
         var cappedPrefabs = new List<GameObject>();
@@ -388,7 +390,7 @@ static class PentamerBuilder
         string stale = RemoveStaleCaps();
         string capsid = BuildCapsid(toyPath, plain, cappedPrefabs, vertices, volume);
         string listed = Register(plain, cappedPrefabs.Append(AssetDatabase.LoadAssetAtPath<GameObject>(k_CapsidPath)).ToList());
-        return $"{report}. Capped (cut {cut:0.0} Å from the capsid's centre, just above the holes; tubes {CapTubes.k_Diameter:0} Å wide, a quarter sunk): {string.Join("; ", capped)}. {stale}{capsid}. {listed}";
+        return $"{report}. Capped (cut {cut:0.0} Å from the capsid's centre, just above the holes, the plate {CapTubes.k_BevelDepth:0.#} Å above it with a bevel {CapTubes.k_BevelWidth:0.#} Å wide down to it; tubes {CapTubes.k_Diameter:0} Å wide, a quarter sunk, U-turns half circles): {string.Join("; ", capped)}. {stale}{capsid}. {listed}";
     }
 
     /// <summary>

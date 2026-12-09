@@ -151,6 +151,12 @@ public class PolioCapsid : NetworkBehaviour
     CapsidTubes m_LocalTubes;
     readonly NetworkVariable<bool> m_SharedInfoShown = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     bool m_LocalInfoShown;
+    readonly NetworkVariable<bool> m_SharedOnlyTubes = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    bool m_LocalOnlyTubes;
+    bool m_OnlyTubesShown;
+    readonly List<Renderer> m_Geometry = new();
+    UnityEngine.UI.Button m_OnlyTubesRow;
+    TextMeshProUGUI m_OnlyTubesText;
     XRGrabInteractable m_Grab;
     float m_LastClick = -10f;
     bool m_FreeHandPinching;
@@ -178,6 +184,19 @@ public class PolioCapsid : NetworkBehaviour
 
     /// <summary>Whether its card shows (for everyone).</summary>
     public bool infoShown => IsSpawned ? m_SharedInfoShown.Value : m_LocalInfoShown;
+
+    /// <summary>
+    /// Whether only its tubes show (for everyone): its pentamers' protein and plates hidden, the tubes in their loops'
+    /// colours left, so the loops' paths round the capsid can be followed. It is still taken and scaled by its sphere
+    /// collider as before. Set by the check box on its card (capped capsids only).
+    /// </summary>
+    public bool onlyTubes => IsSpawned ? m_SharedOnlyTubes.Value : m_LocalOnlyTubes;
+
+    /// <summary>Whether its pentamers have tubes (a capped capsid): only then does its card offer showing only them.</summary>
+    public bool hasTubes => m_Pieces.Any(p => p != null && p.TryGetComponent(out PentamerTubes t) && t.count > 0);
+
+    /// <summary>Its card's check box "Only the tubes" (null until the card is first shown, or on a plain capsid's card).</summary>
+    public UnityEngine.UI.Button onlyTubesRow => m_OnlyTubesRow != null && m_OnlyTubesRow.gameObject.activeSelf ? m_OnlyTubesRow : null;
 
     /// <summary>Its card's text, as shown when it shows.</summary>
     public string infoText => InfoText();
@@ -400,6 +419,14 @@ public class PolioCapsid : NetworkBehaviour
             m_Pieces.Add(piece);
         }
         m_Loops = ShowLoops();
+        // Its drawn protein and plates (all but the tubes), for showing only the tubes.
+        m_Geometry.Clear();
+        foreach (var piece in m_Pieces)
+        {
+            var tubeRenderers = piece.TryGetComponent(out PentamerTubes t) ? Enumerable.Range(0, t.count).Select(t.Tube).Where(r => r != null).ToList() : new List<MeshRenderer>();
+            m_Geometry.AddRange(piece.GetComponentsInChildren<MeshRenderer>(true).Where(r => !tubeRenderers.Contains(r)));
+        }
+        m_OnlyTubesShown = false;
         // Its sphere collider just round the pentamers it is made of (capped ones reach less far than plain ones).
         float reach = 0f;
         for (int k = 0; k < layout.count; k++)
@@ -609,6 +636,33 @@ public class PolioCapsid : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     void SetInfoShownRpc(bool show) => m_SharedInfoShown.Value = show;
 
+    /// <summary>Shows only its tubes (hiding its protein and plates), or everything again, for everyone (its card's check box).</summary>
+    public void SetOnlyTubes(bool only)
+    {
+        if (!IsSpawned)
+            m_LocalOnlyTubes = only;
+        else if (IsServer)
+            m_SharedOnlyTubes.Value = only;
+        else
+            SetOnlyTubesRpc(only);
+        Debug.Log($"[Movie] {m_LogName} {name}: {(only ? "only its tubes shown" : "all of it shown")} ({(IsSpawned ? "for everyone" : "not connected, here only")})");
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void SetOnlyTubesRpc(bool only) => m_SharedOnlyTubes.Value = only;
+
+    // Its protein and plates hidden or shown, as Only the tubes says (only its tubes are left when there are some).
+    void ShowGeometry()
+    {
+        bool hide = onlyTubes && hasTubes;
+        if (hide == m_OnlyTubesShown || !m_Built)
+            return;
+        m_OnlyTubesShown = hide;
+        foreach (var renderer in m_Geometry)
+            if (renderer != null)
+                renderer.enabled = !hide;
+    }
+
     string InfoText()
     {
         var r = record;
@@ -629,6 +683,7 @@ public class PolioCapsid : NetworkBehaviour
 
     void LateUpdate()
     {
+        ShowGeometry();
         bool shown = infoShown && m_Built;
         if (!shown)
         {
@@ -642,6 +697,17 @@ public class PolioCapsid : NetworkBehaviour
         string text = InfoText();
         if (m_CardText.text != text)
             m_CardText.text = text;
+        // Its check box, on a capped capsid's card only (a plain capsid has nothing but its protein to show).
+        bool tubes = hasTubes;
+        if (m_OnlyTubesRow != null && m_OnlyTubesRow.gameObject.activeSelf != tubes)
+        {
+            m_OnlyTubesRow.gameObject.SetActive(tubes);
+            ((RectTransform)m_Card.transform).sizeDelta = new Vector2(k_CardWidth, tubes ? k_CardHeight + k_RowHeight + 16f : k_CardHeight);
+            ((RectTransform)m_CardText.transform).offsetMin = new Vector2(22f, tubes ? k_RowHeight + 24f : 16f);
+        }
+        string box = (onlyTubes ? "■" : "□") + "  Only the tubes  <color=#AAA>hide the protein and plates</color>";
+        if (m_OnlyTubesText != null && m_OnlyTubesText.text != box)
+            m_OnlyTubesText.text = box;
         // Beside it (to the right as seen by whoever looks), facing them, at a readable size whatever its scale.
         var head = Camera.main != null ? Camera.main.transform : null;
         var sphere = GetComponentInChildren<SphereCollider>();
@@ -659,13 +725,16 @@ public class PolioCapsid : NetworkBehaviour
         t.localScale = Vector3.one / Mathf.Max(Mathf.Abs(transform.lossyScale.x), 1e-4f) * (width / k_CardWidth);
     }
 
-    const float k_CardWidth = 500f, k_CardHeight = 270f;
+    const float k_CardWidth = 500f, k_CardHeight = 270f, k_RowHeight = 64f;
 
-    // Its card: a small dark panel with its text, as the Tunnel's menus are (a world-space canvas).
+    // Its card: a small dark panel with its text, as the Tunnel's menus are (a world-space canvas), and (capped) its
+    // check box Only the tubes, poked by hand or clicked with a controller's ray as the menus' buttons are.
     GameObject MakeCard(out TextMeshProUGUI text)
     {
-        var card = new GameObject("Capsid Card", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler));
+        var card = new GameObject("Capsid Card", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler),
+            typeof(UnityEngine.UI.GraphicRaycaster), typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster));
         card.transform.SetParent(transform, false);
+        card.layer = LayerMask.NameToLayer("UI") >= 0 ? LayerMask.NameToLayer("UI") : gameObject.layer;
         card.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
         var rect = (RectTransform)card.transform;
         rect.sizeDelta = new Vector2(k_CardWidth, k_CardHeight);
@@ -690,6 +759,42 @@ public class PolioCapsid : NetworkBehaviour
         text.alignment = TextAlignmentOptions.Left;
         text.color = Color.white;
         text.raycastTarget = false;
+
+        var row = new GameObject("Only Tubes Row", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Button));
+        row.layer = card.layer;
+        row.transform.SetParent(card.transform, false);
+        var place = (RectTransform)row.transform;
+        place.anchorMin = new Vector2(0f, 0f);
+        place.anchorMax = new Vector2(1f, 0f);
+        place.pivot = new Vector2(0.5f, 0f);
+        place.offsetMin = new Vector2(16f, 12f);
+        place.offsetMax = new Vector2(-16f, 12f + k_RowHeight);
+        var image = row.GetComponent<UnityEngine.UI.Image>();
+        image.color = new Color(0.2f, 0.24f, 0.32f, 0.95f);
+        m_OnlyTubesRow = row.GetComponent<UnityEngine.UI.Button>();
+        m_OnlyTubesRow.targetGraphic = image;
+        var colours = m_OnlyTubesRow.colors;
+        colours.highlightedColor = new Color(0.75f, 0.85f, 1f, 1f);
+        colours.pressedColor = new Color(0.6f, 0.7f, 0.9f, 1f);
+        m_OnlyTubesRow.colors = colours;
+        m_OnlyTubesRow.onClick.AddListener(() => SetOnlyTubes(!onlyTubes));
+        var label = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+        label.layer = card.layer;
+        label.transform.SetParent(row.transform, false);
+        var labelArea = (RectTransform)label.transform;
+        labelArea.anchorMin = Vector2.zero;
+        labelArea.anchorMax = Vector2.one;
+        labelArea.offsetMin = new Vector2(16f, 4f);
+        labelArea.offsetMax = new Vector2(-12f, -4f);
+        m_OnlyTubesText = label.GetComponent<TextMeshProUGUI>();
+        m_OnlyTubesText.enableAutoSizing = true;
+        m_OnlyTubesText.fontSizeMin = 14f;
+        m_OnlyTubesText.fontSizeMax = 30f;
+        m_OnlyTubesText.alignment = TextAlignmentOptions.MidlineLeft;
+        m_OnlyTubesText.color = Color.white;
+        m_OnlyTubesText.richText = true;
+        m_OnlyTubesText.raycastTarget = false;
+        row.SetActive(false);
         return card;
     }
 

@@ -401,16 +401,19 @@ MonoBehaviour:
   - {fileID: 4557921965600632931, guid: b1d117d1c0e1947d0a8cb263742cbed2, type: 3}
   m_Reach:
   - 0.03
-  - 0.027990138
-  - 0.027990138
-  - 0.027990138
-  - 0.027990138
-  - 0.027990138
-  - 0.027990138
-  - 0.027990138
-  - 0.027990138
-  - 0.027990138
-  - 0.027990138
+  - 0.027990142
+  - 0.027990142
+  - 0.027990142
+  - 0.027990142
+  - 0.027990142
+  - 0.027990142
+  - 0.027990142
+  - 0.027990142
+  - 0.027990142
+  - 0.027990142
+  m_Title: Poliovirus capsid
+  m_PatternedTitle: Patterned poliovirus capsid
+  m_LogName: Polio capsid
   m_DoubleClickTime: 0.6
   m_PinchClose: 0.015
   m_PinchOpen: 0.035

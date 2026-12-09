@@ -59,6 +59,15 @@ static class MovieBuilder
         return log;
     });
 
+    [MenuItem("Tunnel/Movie/Build Movie Panel")]
+    public static string BuildMoviePanel() => BuilderScratchScene.Run(() =>
+    {
+        string log = $"[Movie] {BuildPanel()}";
+        AssetDatabase.SaveAssets();
+        Debug.Log(log);
+        return log;
+    });
+
     [MenuItem("Tunnel/Movie/Build Ligand Binding")]
     public static string BuildLigandMovie() => BuilderScratchScene.Run(() =>
     {
@@ -984,8 +993,8 @@ static class MovieBuilder
                 k_CanvasSize.x * k_CanvasScale, k_CanvasSize.y * k_CanvasScale, playAgain, bindingTime, bindingTimeText, grab, k_BarSpace, scenario,
                 previousMovie, nextMovie, newMovie, deleteMovie, AssetDatabase.LoadAssetAtPath<TunnelNewMoviePanel>(k_NewMoviePath), matchSize);
 
-            // Poliovirus assembly's own menu, beside this one at its top (out only for that movie): Original or Capped,
-            // Add pentamer, and the pegs' length and the magnets' strength (see PentamerAssembly).
+            // The assembly movies' own menu, beside this one at its top (out only for them): Original or Capped,
+            // Add pentamer, the pegs' length and the magnets' strength, and a box or a sphere (see PentamerAssembly).
             var assemblyMenu = new GameObject("Assembly Menu", typeof(RectTransform));
             assemblyMenu.layer = canvasObject.layer;
             var assemblyCanvas = (RectTransform)assemblyMenu.transform;
@@ -996,7 +1005,7 @@ static class MovieBuilder
                 if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
                     UnityEditorInternal.ComponentUtility.PasteComponentAsNew(assemblyMenu);
             }
-            var assemblySize = new Vector2(k_CanvasSize.x, 600f);
+            var assemblySize = new Vector2(k_CanvasSize.x, 640f);
             assemblyCanvas.sizeDelta = assemblySize;
             assemblyCanvas.localScale = Vector3.one * k_CanvasScale;
             assemblyCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - assemblySize.y) * 0.5f * k_CanvasScale, 0f);
@@ -1005,7 +1014,7 @@ static class MovieBuilder
             assemblyBackground.sprite = menuPanel.sprite;
             assemblyBackground.type = menuPanel.type;
             assemblyBackground.color = menuPanel.color;
-            var assemblyTitle = Text(titleTemplate, assemblyCanvas, "Title", "Poliovirus assembly", new Vector2(0f, 248f), new Vector2(560f, 64f));
+            var assemblyTitle = Text(titleTemplate, assemblyCanvas, "Title", "Poliovirus assembly", new Vector2(0f, 268f), new Vector2(560f, 64f));
             assemblyTitle.alignment = TextAlignmentOptions.Left;
             Button AssemblyRow(string name, Vector2 position, float width, string text)
             {
@@ -1022,9 +1031,12 @@ static class MovieBuilder
                 label.richText = true;
                 return button;
             }
-            var original = AssemblyRow("Original Row", new Vector2(-142f, 180f), 276f, "■  Original");
-            var cappedRow = AssemblyRow("Capped Row", new Vector2(142f, 180f), 276f, "□  Capped");
-            var addPiece = AssemblyRow("Add Pentamer Row", new Vector2(0f, 115f), 560f, "Add pentamer");
+            var original = AssemblyRow("Original Row", new Vector2(-142f, 200f), 276f, "■  Original");
+            var cappedRow = AssemblyRow("Capped Row", new Vector2(142f, 200f), 276f, "□  Capped");
+            var addPiece = AssemblyRow("Add Pentamer Row", new Vector2(0f, 135f), 560f, "Add pentamer");
+            // The container they assemble in: a box, or a sphere put in its place.
+            var boxRow = AssemblyRow("Box Row", new Vector2(-142f, -262f), 276f, "■  Box");
+            var sphereRow = AssemblyRow("Sphere Row", new Vector2(142f, -262f), 276f, "□  Sphere");
             (Slider slider, TMP_Text text) AssemblySlider(string name, float y, float min, float max, float value, int[] tickValues, string unit, float perTick)
             {
                 var group = Object.Instantiate(control.Find("Container List/Viscosity").gameObject, assemblyCanvas, false);
@@ -1062,12 +1074,12 @@ static class MovieBuilder
                 return (slider, text);
             }
             // The pegs' length, 2% to 40% of a pentamer's width; the magnets' strength, 10% to 150% in steps of 5%.
-            var (chargeLength, chargeLengthText) = AssemblySlider("Charge Length", -10f, PentamerAssembly.k_MinChargeLength * 100f, PentamerAssembly.k_MaxChargeLength * 100f,
+            var (chargeLength, chargeLengthText) = AssemblySlider("Charge Length", 10f, PentamerAssembly.k_MinChargeLength * 100f, PentamerAssembly.k_MaxChargeLength * 100f,
                 PentamerCharges.k_DefaultChargeLength * 100f, new[] { 2, 10, 20, 30, 40 }, "%", 1f);
-            var (magnetStrength, magnetStrengthText) = AssemblySlider("Magnet Strength", -150f, PentamerAssembly.k_MinMagnetStrength * 20f, PentamerAssembly.k_MaxMagnetStrength * 20f,
+            var (magnetStrength, magnetStrengthText) = AssemblySlider("Magnet Strength", -130f, PentamerAssembly.k_MinMagnetStrength * 20f, PentamerAssembly.k_MaxMagnetStrength * 20f,
                 20f, new[] { 10, 50, 100, 150 }, "%", 0.2f);
             assemblyMenu.SetActive(false);
-            component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText);
+            component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText, boxRow, sphereRow);
             PrefabUtility.SaveAsPrefabAsset(panel, k_PanelPath);
             Object.DestroyImmediate(panel);
             return $"panel {k_PanelPath}";

@@ -42,7 +42,14 @@ public static class CapTubes
     public static readonly int[] k_CapPatterns = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 
     /// <summary>A tube's width (Å).</summary>
-    public const float k_Diameter = 20f;
+    public const float k_Diameter = 16f;
+
+    /// <summary>
+    /// The bevel round the plate's top edge: how far in from the rim walls it starts on the plate, and how far down it
+    /// goes at the walls (Å), so where two capped pieces meet a small groove shows their outlines. No deeper than a
+    /// tube is sunk, so the tubes crossing there still sit on (in) the plate.
+    /// </summary>
+    public const float k_BevelWidth = 4f, k_BevelDepth = 3f;
 
     // How much of a tube's width lies below the plate.
     const float k_Sunk = 0.25f;
@@ -162,6 +169,9 @@ public static class CapTubes
             return (at, inward);
         }
 
+        /// <summary>The plate's edge inset this far (on the plane touching it at its middle, about radians) from the rim walls, at this angle.</summary>
+        public Vector3 Inset(float angle, float inset) => CapTubes.Inset(this.axis, e1, e2, walls, angle, inset);
+
         // The edge smoothed over a span of angles that grows away from it, so lines inside don't kink at the corners.
         (Vector3 at, Vector3 inward) Smoothed(float angle, float depth)
         {
@@ -198,6 +208,8 @@ public static class CapTubes
         /// </summary>
         public Vector3[] Line(int from, int to, int samples)
         {
+            if (slotWalls[from] == slotWalls[to])
+                return UTurn(this, slots[from], slots[to], walls[slotWalls[from]], samples);
             float a = slotAngles[from], b = slotAngles[to];
             float d = Mathf.DeltaAngle(a * Mathf.Rad2Deg, b * Mathf.Rad2Deg) * Mathf.Deg2Rad;
             var line = new Vector3[samples];
@@ -235,38 +247,48 @@ public static class CapTubes
     }
 
     /// <summary>
-    /// The plate: the pentamer's face on the sphere of this radius (toy units) about the capsid's centre, out to its rim
-    /// walls, facing out.
+    /// The plate: the pentamer's face on the sphere of this radius (toy units) about the capsid's centre, out to a little
+    /// inside its rim walls, and a bevel from there down to the walls (<paramref name="bevelWidth"/> and
+    /// <paramref name="bevelDepth"/> in toy units), facing out.
     /// </summary>
-    public static (Vector3[] vertices, Vector3[] normals, int[] triangles) Plate(Frame f, float radius)
+    public static (Vector3[] vertices, Vector3[] normals, int[] triangles) Plate(Frame f, float radius, float bevelWidth = 0f, float bevelDepth = 0f)
+    {
+        var order = Enumerable.Range(0, f.corners.Length).OrderBy(i => f.cornerAngles[i]).ToArray();
+        var outline = Enumerable.Range(0, order.Length).Select(k => f.corners[order[k]]).ToArray();
+        return BevelledPlate(f.centre, f.axis, f.e1, f.e2, outline, a => f.Edge(a).at, a => f.Inset(a, bevelWidth / radius), radius, bevelDepth);
+    }
+
+    /// <summary>
+    /// A plate over a cell of the capsid (for the poliovirus pentamer and HK97's capsomers): its corners
+    /// (<paramref name="outline"/>, directions in order round <paramref name="axis"/>), its edge and its edge inset by
+    /// the bevel at each angle round the axis; the plate on the sphere of <paramref name="radius"/> out to the inset
+    /// edge, then the bevel down by <paramref name="bevelDepth"/> to the edge.
+    /// </summary>
+    public static (Vector3[] vertices, Vector3[] normals, int[] triangles) BevelledPlate(Vector3 centre, Vector3 axis, Vector3 e1, Vector3 e2,
+        Vector3[] outline, System.Func<float, Vector3> edge, System.Func<float, Vector3> inset, float radius, float bevelDepth, int perWall = 24, int rings = 16)
     {
         // Round the edge: every corner, and points between along each wall.
-        const int perWall = 24, rings = 16;
+        float Angle(Vector3 d) => Mathf.Atan2(Vector3.Dot(d, e2), Vector3.Dot(d, e1));
         var angles = new List<float>();
-        var order = Enumerable.Range(0, f.corners.Length).OrderBy(i => f.cornerAngles[i]).ToArray();
-        for (int k = 0; k < order.Length; k++)
-        {
-            var c0 = f.corners[order[k]];
-            var c1 = f.corners[order[(k + 1) % order.Length]];
-            // Straight along the wall (a great circle) from corner to corner.
+        for (int k = 0; k < outline.Length; k++)
             for (int i = 0; i < perWall; i++)
-                angles.Add(f.Angle(Vector3.Slerp(c0, c1, i / (float)perWall)));
-        }
-        var vertices = new List<Vector3> { f.centre + f.axis * radius };
+                angles.Add(Angle(Vector3.Slerp(outline[k], outline[(k + 1) % outline.Length], i / (float)perWall)));
+        int n = angles.Count;
+        bool bevelled = bevelDepth > 0f;
+        var rim = angles.Select(a => bevelled ? inset(a) : edge(a)).ToArray();
+        var vertices = new List<Vector3> { centre + axis * radius };
         foreach (int ring in Enumerable.Range(1, rings))
         {
             float depth = ring / (float)rings;
-            foreach (float angle in angles)
+            for (int i = 0; i < n; i++)
             {
-                var (edge, _) = f.Edge(angle);
                 // Straight out from the middle to the edge (on the gnomonic plane), so the rings keep its shape.
-                var flat = f.axis + (edge / Vector3.Dot(edge, f.axis) - f.axis) * depth;
-                vertices.Add(f.centre + flat.normalized * radius);
+                var flat = axis + (rim[i] / Vector3.Dot(rim[i], axis) - axis) * depth;
+                vertices.Add(centre + flat.normalized * radius);
             }
         }
-        var normals = vertices.Select(v => (v - f.centre).normalized).ToArray();
+        var normals = vertices.Select(v => (v - centre).normalized).ToList();
         var triangles = new List<int>();
-        int n = angles.Count;
         for (int i = 0; i < n; i++)
             Add(triangles, vertices, normals, 0, 1 + i, 1 + (i + 1) % n);
         for (int ring = 1; ring < rings; ring++)
@@ -279,8 +301,94 @@ public static class CapTubes
                 Add(triangles, vertices, normals, inner + i, outer + j, inner + j);
             }
         }
-        return (vertices.ToArray(), normals, triangles.ToArray());
+        if (bevelled)
+        {
+            // The bevel: its own corners (a sharp crease where it leaves the plate), facing up and out.
+            int top = vertices.Count;
+            var up = rim.Select(d => centre + d * radius).ToArray();
+            var down = angles.Select(a => centre + edge(a) * (radius - bevelDepth)).ToArray();
+            for (int i = 0; i < n; i++)
+            {
+                var along = up[(i + 1) % n] - up[(i + n - 1) % n];
+                var normal = Vector3.Cross(down[i] - up[i], along).normalized;
+                if (Vector3.Dot(normal, (up[i] - centre).normalized) < 0f)
+                    normal = -normal;
+                vertices.Add(up[i]);
+                normals.Add(normal);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                vertices.Add(down[i]);
+                normals.Add(normals[top + i]);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                int j = (i + 1) % n;
+                Add(triangles, vertices, normals, top + i, top + n + i, top + n + j);
+                Add(triangles, vertices, normals, top + i, top + n + j, top + j);
+            }
+        }
+        return (vertices.ToArray(), normals.ToArray(), triangles.ToArray());
     }
+
+    /// <summary>
+    /// A cell's edge inset this far (on the plane touching the sphere at its middle; about radians) from its walls
+    /// (planes through the capsid's centre, normals outward), at this angle round its axis: a direction from the centre.
+    /// </summary>
+    public static Vector3 Inset(Vector3 axis, Vector3 e1, Vector3 e2, IList<Vector3> walls, float angle, float inset)
+    {
+        var d = Mathf.Cos(angle) * e1 + Mathf.Sin(angle) * e2;
+        float nearest = float.MaxValue;
+        foreach (var w in walls)
+        {
+            float outward = Vector3.Dot(d, w);
+            if (outward <= 1e-6f)
+                continue;
+            float across = new Vector2(Vector3.Dot(w, e1), Vector3.Dot(w, e2)).magnitude;
+            nearest = Mathf.Min(nearest, (-Vector3.Dot(axis, w) - inset * across) / outward);
+        }
+        return (axis + d * Mathf.Max(0f, nearest)).normalized;
+    }
+
+    /// <summary>
+    /// A tube's centre line from one end back to the other end on the same wall: a half circle on the plane touching
+    /// the capsid at the cell's middle (its edges straight lines there), the ends' distance across, leaving and coming
+    /// back square to the wall: round, rather than the tight hairpin the arcs between other ends would make.
+    /// Directions from the capsid's centre.
+    /// </summary>
+    public static Vector3[] UTurn(Vector3 axis, Vector3 e1, Vector3 e2, Vector3 from, Vector3 to, Vector3 wall, int samples)
+    {
+        Vector2 Flat(Vector3 d) => new Vector2(Vector3.Dot(d, e1), Vector3.Dot(d, e2)) / Vector3.Dot(d, axis);
+        Vector2 p0 = Flat(from), p1 = Flat(to);
+        var middle = (p0 + p1) * 0.5f;
+        float r = (p1 - p0).magnitude * 0.5f;
+        var u = (p0 - middle) / r;
+        var inward = -new Vector2(Vector3.Dot(wall, e1), Vector3.Dot(wall, e2));
+        inward = (inward - u * Vector2.Dot(inward, u)).normalized;
+        // Square to the wall on the sphere, not only on the flat plane (which is not quite the same away from the
+        // middle): the flat direction that goes straight along the wall's normal at each end, and the half circle bent
+        // a little near its ends to leave and arrive that way (Hermite terms that are zero at both ends).
+        Vector2 Square(Vector2 at, float sign)
+        {
+            var d = sign * (wall - Vector3.Dot(wall, axis) * (axis + at.x * e1 + at.y * e2));
+            return new Vector2(Vector3.Dot(d, e1), Vector3.Dot(d, e2)).normalized;
+        }
+        var leave = r * Square(p0, -1f) - r * inward;
+        var arrive = r * Square(p1, 1f) + r * inward;
+        var line = new Vector3[samples];
+        for (int i = 0; i < samples; i++)
+        {
+            float t = Mathf.PI * i / (samples - 1f), s = t / Mathf.PI;
+            var p = middle + r * (Mathf.Cos(t) * u + Mathf.Sin(t) * inward)
+                + Mathf.PI * (s * s * s - 2f * s * s + s) * leave + Mathf.PI * (s * s * s - s * s) * arrive;
+            line[i] = (axis + p.x * e1 + p.y * e2).normalized;
+        }
+        line[0] = from;
+        line[samples - 1] = to;
+        return line;
+    }
+
+    static Vector3[] UTurn(Frame f, Vector3 from, Vector3 to, Vector3 wall, int samples) => UTurn(f.axis, f.e1, f.e2, from, to, wall, samples);
 
     // A triangle wound to face along its corners' normals (Unity: clockwise seen from the front).
     static void Add(List<int> triangles, IList<Vector3> v, IList<Vector3> n, int a, int b, int c)
@@ -296,9 +404,9 @@ public static class CapTubes
     /// The pentamer's five tubes for a pattern, on the plate of this radius (toy units). Says how much room they leave
     /// (between tubes, and between a tube and walls other than where it ends).
     /// </summary>
-    public static List<Tube> Tubes(Frame f, int pattern, float plateRadius, float unitsPerAngstrom, out string room)
+    public static List<Tube> Tubes(Frame f, int pattern, float plateRadius, float unitsPerAngstrom, out string room, float diameter = k_Diameter)
     {
-        float r = k_Diameter * unitsPerAngstrom / 2f;
+        float r = diameter * unitsPerAngstrom / 2f;
         float lineRadius = plateRadius + (1f - 2f * k_Sunk) * r; // its centre a quarter of its width above the plate
         var pairs = k_Patterns[pattern];
         var tubes = new List<Tube>();
@@ -327,7 +435,7 @@ public static class CapTubes
                         walls = Mathf.Min(walls, -Vector3.Dot(t.line[s] - f.centre, f.walls[k]));
                 }
         }
-        room = $"tubes {between / unitsPerAngstrom - k_Diameter:0.0} Å apart at least, {walls / unitsPerAngstrom - k_Diameter / 2f:0.0} Å clear of other walls";
+        room = $"tubes {between / unitsPerAngstrom - diameter:0.0} Å apart at least, {walls / unitsPerAngstrom - diameter / 2f:0.0} Å clear of other walls";
         return tubes;
     }
 
