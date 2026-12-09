@@ -14,7 +14,10 @@ using UnityEngine;
 /// playing the movie they are shown at their usual size.
 /// It also knows where the pentamer's neighbours sit in the intact capsid (see <see cref="NeighbourPose"/>), which the
 /// movie uses to tell when two pentamers have come together the right way round.
-/// Set up by Tunnel > Movie > Build Pentamer Assembly from the model's holes (Polio pentamer charges.json).
+/// Set up by Tunnel > Movie > Build Pentamer Assembly from the model's holes (Polio pentamer charges.json). The HK97
+/// assembly movie's pentamers (a penton and its five hexons, Tunnel > Movie > Build HK97 Assembly) use it too: their
+/// sides follow the hexons' zigzag, so each side's charges sit on the hexon edge the capsid's 2-fold axis crosses, and
+/// each side keeps that 2-fold axis.
 /// </summary>
 public class PentamerCharges : MonoBehaviour
 {
@@ -60,6 +63,14 @@ public class PentamerCharges : MonoBehaviour
     [Tooltip("Which pentamer it is: 0 the plain one, 1 to 10 the capped ones (each with its own pattern of tubes).")]
     int m_Kind;
 
+    [SerializeField]
+    [Tooltip("For pieces whose sides are not flat walls (HK97's): the capsid's 2-fold axis through the middle of each side (its own coordinates), which turns it onto its neighbour there. Empty: the 2-fold lies in the wall's plane (the poliovirus pentamer).")]
+    Vector3[] m_TwoFolds = new Vector3[0];
+
+    [SerializeField]
+    [Tooltip("Which assembly movie's piece it is: the molecule its movie assembles (empty: Polio pentamer).")]
+    string m_Family = "";
+
     /// <summary>Meters per ångström in the pentamer's own units (at ×1 a 167 Å capsid is 20 cm, as in The Tunnel).</summary>
     public const float k_UnitsPerAngstrom = MoleculeToyGeometry.k_UnitsPerAngstrom;
 
@@ -100,6 +111,9 @@ public class PentamerCharges : MonoBehaviour
 
     /// <summary>Which pentamer it is: 0 the plain one, 1 to 10 the capped ones.</summary>
     public int kind => m_Kind;
+
+    /// <summary>Which assembly movie's piece it is: the molecule its movie assembles (Polio pentamer, HK97 pentamer).</summary>
+    public string family => string.IsNullOrEmpty(m_Family) ? PentamerAssembly.k_Molecule : m_Family;
     public MoleculeGravity physics => m_Physics;
     public Rigidbody body => m_Body;
 
@@ -275,7 +289,8 @@ public class PentamerCharges : MonoBehaviour
             for (int w = 0; w < 5; w++)
             {
                 var n = m_WallNormals[w].normalized;
-                var twoFold = Vector3.ProjectOnPlane(m_Axis, n).normalized;
+                var twoFold = m_TwoFolds != null && m_TwoFolds.Length == m_WallNormals.Length
+                    ? m_TwoFolds[w].normalized : Vector3.ProjectOnPlane(m_Axis, n).normalized;
                 var half = Quaternion.AngleAxis(180f, twoFold);
                 for (int k = 0; k < 5; k++)
                 {
@@ -311,5 +326,13 @@ public class PentamerCharges : MonoBehaviour
 
     /// <summary>Set by Tunnel > Movie > Build Pentamer Assembly.</summary>
     public void SetKind(int kind) => m_Kind = kind;
+
+    /// <summary>Set by Tunnel > Movie > Build HK97 Assembly: its movie, and its sides' 2-fold axes.</summary>
+    public void SetSides(string family, Vector3[] twoFolds)
+    {
+        m_Family = family;
+        m_TwoFolds = twoFolds;
+        m_Neighbours = null;
+    }
 #endif
 }

@@ -20,6 +20,7 @@ GameObject:
   - component: {fileID: 673636216158446994}
   - component: {fileID: 3751546893793580033}
   - component: {fileID: 4309981978678864616}
+  - component: {fileID: 8761333248470935945}
   m_Layer: 0
   m_Name: Container_Box_Networked
   m_TagString: Untagged
@@ -440,6 +441,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PentamerAssembly
   ShowTopMostFoldoutHeaderGroup: 1
+  m_Molecule: Polio pentamer
+  m_Title: Poliovirus assembly
   m_RoomSpeed: 0.1
   m_MagnetAcceleration: 2
   m_PairSeparation: 15
@@ -468,3 +471,37 @@ MonoBehaviour:
   - {fileID: 4292703721948394544, guid: d073d7a3c864d4dd0b0f03ae3b122aa7, type: 3}
   - {fileID: 4557921965600632931, guid: b1d117d1c0e1947d0a8cb263742cbed2, type: 3}
   m_CapsidPrefab: {fileID: 3995483056690993810, guid: 3cb8934f9175d4696b0f9fa0d35d054f, type: 3}
+--- !u!114 &8761333248470935945
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2873252042790380236}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bc3a0c1f1e397487e8c10a232f41063b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PentamerAssembly
+  ShowTopMostFoldoutHeaderGroup: 1
+  m_Molecule: HK97 pentamer
+  m_Title: HK97 assembly
+  m_RoomSpeed: 0.1
+  m_MagnetAcceleration: 2
+  m_PairSeparation: 15
+  m_Softening: 6
+  m_Reach: 1.4
+  m_AlignAngle: 30
+  m_MinAlignDistance: 20
+  m_BreakAcceleration: 40
+  m_ApartFactor: 2
+  m_Rest: 1
+  m_MagnetStrength: 1
+  m_Shaking: 1
+  m_SeatAcceleration: 10
+  m_SeatDamping: 1
+  m_FreezeClosed: 1
+  m_Pentamer: {fileID: 4211019834331119611, guid: d8f88356dcdd843b6b5210302582170f, type: 3}
+  m_CappedPentamers:
+  - {fileID: 5830841268612581126, guid: d8412e4b06c154365802ab3aa6c39fea, type: 3}
+  m_CapsidPrefab: {fileID: 1435259623376128980, guid: 57384376ffd884ce48b8b26b08fa72d9, type: 3}

@@ -205,6 +205,8 @@ static class ContainerBuilder
                 OrbitalBuilder.AddTo(container);
                 // Its Poliovirus assembly movie (Tunnel > Movie > Build Pentamer Assembly).
                 PentamerBuilder.AddTo(container);
+                // Its HK97 assembly movie (Tunnel > Movie > Build HK97 Assembly).
+                HK97Builder.AddTo(container);
             }
 
             string path = $"{k_Folder}/{container.name}.prefab";

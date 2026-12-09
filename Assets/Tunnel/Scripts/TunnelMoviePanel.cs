@@ -525,7 +525,7 @@ public class TunnelMoviePanel : MonoBehaviour
         string text = ligands
             ? $"Capture radius: {m_DiameterSlider.value:0} Å  <color=#AAA>round each pocket's mouth</color>"
             : assembly
-            ? $"Charge size: {m_DiameterSlider.value:0}%  <color=#AAA>of a pentamer's width ({m_DiameterSlider.value / 100f * 178f:0} Å): how near counts as come together</color>"
+            ? $"Charge size: {m_DiameterSlider.value:0}%  <color=#AAA>of a pentamer's width ({m_DiameterSlider.value / 100f * (Assembly()?.pieceWidthAngstroms ?? 178f):0} Å): how near counts as come together</color>"
             : $"Binding site diameter: {m_DiameterSlider.value:0}%  <color=#AAA>of each capsid's</color>";
         if (m_DiameterText.text != text)
             m_DiameterText.text = text;
@@ -623,7 +623,7 @@ public class TunnelMoviePanel : MonoBehaviour
         }
         else if (m_Status != null && assembly)
         {
-            var pieces = m_Movie.GetComponent<PentamerAssembly>();
+            var pieces = Assembly();
             string law = pieces != null ? pieces.olegNote : "";
             string text = (pieces != null ? $"<color=#AAA>In the container:</color> {pieces.status}\n" : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
                 + (law.Length > 0 ? $"<color=#AAA><size=80%>{law}</size></color>\n" : "")
@@ -645,8 +645,8 @@ public class TunnelMoviePanel : MonoBehaviour
         }
     }
 
-    // The container's Poliovirus assembly (or null).
-    PentamerAssembly Assembly() => m_Movie != null && m_Movie.TryGetComponent(out PentamerAssembly assembly) ? assembly : null;
+    // The container's assembly for the movie chosen: its Poliovirus assembly or its HK97 assembly (or null).
+    PentamerAssembly Assembly() => m_Movie != null ? m_Movie.activeAssembly : null;
 
     // Poliovirus assembly's menu: out only for that movie; its sliders follow a change made by another player.
     void ShowAssemblyMenu()
@@ -663,7 +663,11 @@ public class TunnelMoviePanel : MonoBehaviour
         float side = Vector3.Dot(awayFromContainer, transform.right) >= 0f ? 1f : -1f;
         if (!Mathf.Approximately(place.x, side * Mathf.Abs(place.x)))
             m_AssemblyMenu.transform.localPosition = new Vector3(side * Mathf.Abs(place.x), place.y, place.z);
-        float width = 178f;
+        float width = pieces.pieceWidthAngstroms;
+        // Its title: the movie's name (the menu is shared by Poliovirus assembly and HK97 assembly).
+        var title = m_AssemblyMenu.transform.Find("Title");
+        if (title != null && title.TryGetComponent(out TMP_Text titleText))
+            SetText(titleText, pieces.title);
         if (m_ChargeLengthSlider != null && !Mathf.Approximately(pieces.chargeLength, m_ChargeLengthShown))
         {
             m_ChargeLengthShown = pieces.chargeLength;

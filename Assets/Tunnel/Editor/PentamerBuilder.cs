@@ -119,7 +119,8 @@ static class PentamerBuilder
     {
         if (container.GetComponent<TunnelMovie>() == null)
             return false;
-        var assembly = container.GetComponent<PentamerAssembly>();
+        // Its Poliovirus assembly (a container also has an HK97 assembly, see HK97Builder).
+        var assembly = container.GetComponents<PentamerAssembly>().FirstOrDefault(a => a.molecule == PentamerAssembly.k_Molecule);
         if (assembly == null)
             assembly = container.AddComponent<PentamerAssembly>();
         else
@@ -472,7 +473,7 @@ static class PentamerBuilder
     }
 
     // How far a pentamer prefab's drawn parts reach from the capsid's centre, in the capsid's units (its pentamers at s0).
-    static float Reach(GameObject prefab, Vector3 capsidCentre, float s0)
+    internal static float Reach(GameObject prefab, Vector3 capsidCentre, float s0)
     {
         float reach = 0f;
         var root = prefab.transform;
@@ -488,7 +489,7 @@ static class PentamerBuilder
     }
 
     // A prefab saved from another's contents keeps the other's network id until it is worked out again: give it its own.
-    static void NewNetworkId(string path)
+    internal static void NewNetworkId(string path)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
         if (prefab == null || !prefab.TryGetComponent(out NetworkObject networkObject))
@@ -525,7 +526,7 @@ static class PentamerBuilder
     }
 
     // The capped pentamers and the capsid go into every network prefab list the pentamer's toy is in.
-    static string Register(GameObject plain, List<GameObject> prefabs)
+    internal static string Register(GameObject plain, List<GameObject> prefabs)
     {
         int lists = 0, added = 0;
         foreach (var guid in AssetDatabase.FindAssets("t:NetworkPrefabsList"))
@@ -548,7 +549,7 @@ static class PentamerBuilder
 
     // The tubes' material: URP Lit, a light gold until its loop gives it a colour, its pulse (an emission map run along
     // the tubes, see PentamerTubes) dark until then.
-    static Material TubeMaterial()
+    internal static Material TubeMaterial()
     {
         var pulse = AssetDatabase.LoadAssetAtPath<Texture2D>(k_PulsePath);
         if (pulse == null)
@@ -617,7 +618,7 @@ static class PentamerBuilder
         return positions;
     }
 
-    static Material SaveMaterial(Material material, string path)
+    internal static Material SaveMaterial(Material material, string path)
     {
         var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (existing != null)
@@ -697,7 +698,7 @@ static class PentamerBuilder
 
     // A convex collider's mesh from these points (the toy's frame): their farthest in many directions, a little
     // nearer its middle.
-    static Mesh ColliderMesh(string name, Vector3[] points, Vector3 middle, float shrink = k_ColliderShrink)
+    internal static Mesh ColliderMesh(string name, Vector3[] points, Vector3 middle, float shrink = k_ColliderShrink)
     {
         var support = SupportPoints(points);
         var mesh = new Mesh { name = name };
@@ -713,7 +714,7 @@ static class PentamerBuilder
     /// The part of a mesh within this distance of a centre: triangles wholly inside kept, those across the sphere cut
     /// along it (the new corners where their edges cross it, shared by the triangles on each side of an edge).
     /// </summary>
-    static void ClipToSphere(Vector3[] vertices, Vector3[] normals, int[] triangles, Vector3 centre, float radius,
+    internal static void ClipToSphere(Vector3[] vertices, Vector3[] normals, int[] triangles, Vector3 centre, float radius,
         List<Vector3> outVertices, List<Vector3> outNormals, List<int> outTriangles)
     {
         var kept = new Dictionary<int, int>();
@@ -767,7 +768,7 @@ static class PentamerBuilder
 
     // The points of a shape farthest out in each of 800 directions spread evenly round: its convex hull's corners, near
     // enough, in far fewer points than its mesh (for a convex collider).
-    static List<Vector3> SupportPoints(Vector3[] points)
+    internal static List<Vector3> SupportPoints(Vector3[] points)
     {
         const int directions = 800;
         var chosen = new HashSet<int>();
@@ -793,7 +794,7 @@ static class PentamerBuilder
     }
 
     // The volume a closed surface encloses (sum of its triangles' signed tetrahedra from the origin).
-    static float SignedVolume(Vector3[] vertices, int[] triangles)
+    internal static float SignedVolume(Vector3[] vertices, int[] triangles)
     {
         double volume = 0;
         for (int i = 0; i < triangles.Length; i += 3)
@@ -808,7 +809,7 @@ static class PentamerBuilder
 
 
     // Saves a mesh, keeping the asset (and so its references) if there is one already.
-    static Mesh SaveMesh(Mesh mesh, string path)
+    internal static Mesh SaveMesh(Mesh mesh, string path)
     {
         var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
         if (existing != null)
@@ -833,7 +834,7 @@ static class PentamerBuilder
 
     // A cylinder 1 across and 1 long, from its base at the origin up the y axis, capped at both ends (16 sides, 64
     // triangles): light enough for 10 on each of a few dozen pentamers.
-    static Mesh PegMesh()
+    internal static Mesh PegMesh()
     {
         const int sides = 16;
         var vertices = new System.Collections.Generic.List<Vector3>();

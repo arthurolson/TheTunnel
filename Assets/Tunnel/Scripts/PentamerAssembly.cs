@@ -61,6 +61,10 @@ public struct PentamerBond : INetworkSerializable, IEquatable<PentamerBond>
 /// take out of the container and scale. The assembly menu beside the movie menu sets the pegs' length, the magnets'
 /// strength, and Original (12 plain pentamers) or Capped (12 each with its own pattern of tubes, which join into loops
 /// when the capsid closes), and puts in one more pentamer.
+/// The HK97 assembly movie (<see cref="MovieDefinition.HK97Assembly"/>) is a second one of these on the same container
+/// (<see cref="molecule"/> "HK97 pentamer"): the same, with pentamers cut from the bacteriophage HK97 capsid, each a
+/// penton and its five hexons with magnets on its five zigzag sides, at ×3; its capped ones get their tube patterns
+/// chosen at Start (see <see cref="CapsomerTubes"/>). Only the one whose molecule the chosen movie assembles plays.
 /// In a session the host decides the edges (when they form, their holds, when they come apart, the freezing) and
 /// everyone sees them; each headset moves the pentamers it simulates. Works when not connected too. Log tag [Movie].
 /// </summary>
@@ -68,6 +72,9 @@ public class PentamerAssembly : NetworkBehaviour
 {
     /// <summary>The molecule that assembles.</summary>
     public const string k_Molecule = "Polio pentamer";
+
+    /// <summary>The HK97 assembly movie's piece: one penton and the five hexons round it (see <see cref="CapsomerTubes"/>).</summary>
+    public const string k_HK97Molecule = "HK97 pentamer";
 
     /// <summary>How many Start puts in an empty container, and how many make the capsid.</summary>
     public const int k_Count = 12;
@@ -80,6 +87,14 @@ public class PentamerAssembly : NetworkBehaviour
 
     /// <summary>The 3D-printed pentamer's width (meters): Oleg's law's L is the pentamers' size against it.</summary>
     public const float k_PrintWidth = 0.063f;
+
+    [SerializeField]
+    [Tooltip("The molecule whose pieces this assembles (its movie's 'assembles'): Polio pentamer, or HK97 pentamer.")]
+    string m_Molecule = k_Molecule;
+
+    [SerializeField]
+    [Tooltip("The movie's name, for the log and the assembly menu.")]
+    string m_Title = "Poliovirus assembly";
 
     [SerializeField]
     [Tooltip("How fast the pentamers move at room temperature at the print's size (m/s); larger ones faster (Oleg's law).")]
@@ -146,7 +161,7 @@ public class PentamerAssembly : NetworkBehaviour
     GameObject m_Pentamer;
 
     [SerializeField]
-    [Tooltip("The capped pentamers 1 to 10, one for each pattern of tubes. When Capped is chosen, Start puts in all 10 and two of them again, chosen at random.")]
+    [Tooltip("The capped pentamers 1 to 10, one for each pattern of tubes. When Capped is chosen, Start puts in all 10 and two of them again, chosen at random. HK97: the one capped pentamer, whose tubes are chosen each Start (see CapsomerTubes).")]
     GameObject[] m_CappedPentamers = new GameObject[0];
 
     [SerializeField]
@@ -184,8 +199,20 @@ public class PentamerAssembly : NetworkBehaviour
     int m_Frozen;
     PolioCapsid m_LastCapsid;
 
-    /// <summary>Whether the movie chosen on its container is Poliovirus assembly.</summary>
-    public bool active => m_Movie != null && m_Movie.definition.selfAssembly;
+    /// <summary>Whether the movie chosen on its container is this one (Poliovirus assembly, or HK97 assembly).</summary>
+    public bool active => m_Movie != null && m_Movie.definition.selfAssembly && string.Equals(m_Movie.definition.assembles, m_Molecule, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The molecule whose pieces this assembles: Polio pentamer, or HK97 pentamer.</summary>
+    public string molecule => m_Molecule;
+
+    /// <summary>The movie's name: Poliovirus assembly, or HK97 assembly.</summary>
+    public string title => m_Title;
+
+    /// <summary>How wide one of its pieces is (Å at true size): 178 for the poliovirus pentamer.</summary>
+    public float pieceWidthAngstroms => m_Pentamer != null && m_Pentamer.TryGetComponent(out PentamerCharges p) ? p.widthAngstroms : 178f;
+
+    /// <summary>Whether its capped pieces carry tubes chosen at each Start (HK97, see <see cref="CapsomerTubes"/>) rather than one fixed pattern each.</summary>
+    public bool chosenTubes => m_CappedPentamers.Any(p => p != null && p.GetComponent<CapsomerTubes>() != null);
 
     /// <summary>How many edges hold now.</summary>
     public int bondCount => IsSpawned ? m_Bonds.Count : m_LocalBonds.Count;
@@ -291,12 +318,49 @@ public class PentamerAssembly : NetworkBehaviour
         else
             m_LocalCapped = value;
         int taken = m_Movie.EmptyAssembly(value ? "capped pentamers chosen" : "original pentamers chosen");
-        m_Movie.Announce($"{(value ? "Capped: Start puts in 12 capped pentamers, all 10 patterns of tubes and two of them again chosen at random, and the tubes join into loops when the capsid closes" : "Original: Start puts in 12 plain pentamers")}." +
+        string capped = chosenTubes
+            ? "Capped: Start puts in 12 capped pentamers; their pentons have all 10 pentagon patterns of tubes and two of them again, their 60 hexons all 28 hexagon patterns twice and four again, chosen at random each Start, and the tubes join into loops when the capsid closes"
+            : "Capped: Start puts in 12 capped pentamers, all 10 patterns of tubes and two of them again chosen at random, and the tubes join into loops when the capsid closes";
+        m_Movie.Announce($"{(value ? capped : "Original: Start puts in 12 plain pentamers")}." +
             (taken > 0 ? $" {taken} taken out of the container." : ""));
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     void SetCappedRpc(bool value) => SetCapped(value);
+
+    /// <summary>A piece to put in the container: its prefab, and (HK97 capped) the pattern of its tubes.</summary>
+    public struct Piece
+    {
+        public GameObject prefab;
+        public ulong tubes;
+    }
+
+    /// <summary>
+    /// The pieces Start puts in: as <see cref="PiecesToStart"/>, and for HK97's capped pentamers the patterns of
+    /// their tubes, chosen afresh (see <see cref="CapsomerTubes.ChooseStartPatterns"/>).
+    /// </summary>
+    public List<Piece> StartPieces()
+    {
+        if (capped && chosenTubes)
+        {
+            var prefab = m_CappedPentamers.First(p => p != null && p.GetComponent<CapsomerTubes>() != null);
+            var patterns = CapsomerTubes.ChooseStartPatterns(k_Count);
+            Debug.Log($"[Movie] {name}: {m_Title} Capped: pentons {string.Join(" ", patterns.Select(CapsomerTubes.PentonPattern))}; " +
+                $"hexon patterns {string.Join(" ", patterns.SelectMany(t => Enumerable.Range(0, CapsomerTubes.k_Hexons).Select(k => CapsomerTubes.HexonPattern(t, k).pattern)).OrderBy(x => x))}");
+            return patterns.Select(t => new Piece { prefab = prefab, tubes = t }).ToList();
+        }
+        return PiecesToStart().Select(p => new Piece { prefab = p }).ToList();
+    }
+
+    /// <summary>Gives a piece just made (not yet shared) the pattern of its tubes, if it has chosen tubes.</summary>
+    public static void Apply(GameObject made, ulong tubes)
+    {
+        if (made != null && tubes != CapsomerTubes.k_None && made.TryGetComponent(out CapsomerTubes chosen))
+            chosen.Preset(tubes);
+    }
+
+    /// <summary>Whether a piece is one of this movie's (a poliovirus pentamer, or an HK97 one).</summary>
+    public bool Mine(PentamerCharges p) => p != null && string.Equals(p.family, m_Molecule, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The prefabs Start puts in: 12 plain pentamers, or capped ones: each of the 10 patterns of tubes once, and two
@@ -304,6 +368,8 @@ public class PentamerAssembly : NetworkBehaviour
     /// </summary>
     public List<GameObject> PiecesToStart()
     {
+        if (capped && chosenTubes)
+            return Enumerable.Repeat(m_CappedPentamers.First(p => p != null), k_Count).ToList();
         if (capped)
         {
             var patterns = m_CappedPentamers.Where(p => p != null).ToList();
@@ -315,17 +381,33 @@ public class PentamerAssembly : NetworkBehaviour
         return m_Pentamer != null ? Enumerable.Repeat(m_Pentamer, k_Count).ToList() : new List<GameObject>();
     }
 
-    /// <summary>The prefab Add pentamer puts in: a plain one, or the capped one there are fewest of in the container.</summary>
-    public GameObject PieceToAdd()
+    /// <summary>
+    /// The piece Add pentamer puts in: a plain one, or the capped one there are fewest of in the container (HK97: with
+    /// the penton pattern there are fewest of, and hexon patterns chosen at random).
+    /// </summary>
+    public Piece PieceToAdd()
     {
         if (!capped)
-            return m_Pentamer;
+            return new Piece { prefab = m_Pentamer };
+        if (chosenTubes)
+        {
+            var pentons = new int[CapsomerTubes.k_PentonPatterns.Length];
+            foreach (var p in PentamerCharges.all)
+                if (Mine(p) && p.isActiveAndEnabled && p.body != null && m_Container != null && m_Container.Contains(p.body.worldCenterOfMass)
+                    && p.TryGetComponent(out CapsomerTubes tubes) && CapsomerTubes.PentonPattern(tubes.pattern) >= 0)
+                    pentons[CapsomerTubes.PentonPattern(tubes.pattern)]++;
+            int fewest = Enumerable.Range(0, pentons.Length).OrderBy(i => pentons[i]).ThenBy(_ => UnityEngine.Random.value).First();
+            return new Piece { prefab = m_CappedPentamers.First(p => p != null && p.GetComponent<CapsomerTubes>() != null), tubes = CapsomerTubes.RandomPattern(fewest) };
+        }
         var here = new Dictionary<int, int>();
         foreach (var p in PentamerCharges.all)
             if (p != null && p.isActiveAndEnabled && p.body != null && m_Container != null && m_Container.Contains(p.body.worldCenterOfMass))
                 here[p.kind] = here.TryGetValue(p.kind, out int n) ? n + 1 : 1;
-        return m_CappedPentamers.Where(p => p != null)
-            .OrderBy(p => here.TryGetValue(p.GetComponent<PentamerCharges>().kind, out int n) ? n : 0).FirstOrDefault();
+        return new Piece
+        {
+            prefab = m_CappedPentamers.Where(p => p != null)
+                .OrderBy(p => here.TryGetValue(p.GetComponent<PentamerCharges>().kind, out int n) ? n : 0).FirstOrDefault(),
+        };
     }
 
     /// <summary>A pentamer or capsid prefab of the movie's by its name in the Molecules list (as the starting state keeps them), or null.</summary>
@@ -344,6 +426,13 @@ public class PentamerAssembly : NetworkBehaviour
         m_Pentamer = pentamer;
         m_CappedPentamers = capped;
         m_CapsidPrefab = capsid;
+    }
+
+    /// <summary>Set by Tunnel > Movie > Build HK97 Assembly: which molecule it assembles and its movie's name.</summary>
+    public void SetMolecule(string molecule, string title)
+    {
+        m_Molecule = molecule;
+        m_Title = title;
     }
 #endif
 
@@ -411,7 +500,7 @@ public class PentamerAssembly : NetworkBehaviour
 
         m_Inside.Clear();
         foreach (var p in PentamerCharges.all)
-            if (p != null && p.isActiveAndEnabled && p.body != null && m_Container.Contains(p.body.worldCenterOfMass))
+            if (p != null && p.isActiveAndEnabled && p.body != null && m_Container.Contains(p.body.worldCenterOfMass) && Mine(p))
                 m_Inside.Add(p);
         float size = m_Movie.siteDiameter, length = chargeLength;
         bool shown = m_Movie.showSites;
@@ -482,7 +571,7 @@ public class PentamerAssembly : NetworkBehaviour
     {
         int count = bondCount;
         if (count > 0)
-            Debug.Log($"[Movie] {name}: Poliovirus assembly: {count} edge{(count == 1 ? "" : "s")} let go ({why})");
+            Debug.Log($"[Movie] {name}: {m_Title}: {count} edge{(count == 1 ? "" : "s")} let go ({why})");
         if (decides)
             ClearBonds();
         DropJoints();
@@ -552,7 +641,7 @@ public class PentamerAssembly : NetworkBehaviour
             bond.held = false;
             SetBond(i, bond);
             m_HoldsEnded++;
-            Debug.Log($"[Movie] {name}: Poliovirus assembly: an edge's hold ended at {m_Clock:0} s; only its magnets hold it now");
+            Debug.Log($"[Movie] {name}: {m_Title}: an edge's hold ended at {m_Clock:0} s; only its magnets hold it now");
         }
     }
 
@@ -597,7 +686,7 @@ public class PentamerAssembly : NetworkBehaviour
             m_Joints.Remove(Pair(bond.a, bond.b));
             m_RestUntil[Pair(bond.a, bond.b)] = m_Clock + m_Rest * TimeScaleFor(ScaleOf(a));
             m_KnockedApart++;
-            Debug.Log($"[Movie] {name}: Poliovirus assembly: an edge {(bond.held ? "held fast" : "held by its magnets")} was knocked apart at {m_Clock:0} s " +
+            Debug.Log($"[Movie] {name}: {m_Title}: an edge {(bond.held ? "held fast" : "held by its magnets")} was knocked apart at {m_Clock:0} s " +
                 $"({(broke ? "a blow broke its hold" : $"{distance * 100f:0.0} cm and {angle:0}° out of line")})");
         }
     }
@@ -651,7 +740,7 @@ public class PentamerAssembly : NetworkBehaviour
                 AddBond(new PentamerBond { a = pk, b = ok, pose = (byte)best, held = true, heldUntil = start + hold });
                 m_Formed++;
                 var (d0, a0) = OutOfLine(p, o, best);
-                Debug.Log($"[Movie] {name}: Poliovirus assembly: two pentamers came together at {m_Clock:0} s ({d0 * 100f:0.0} cm, {a0:0}° from their places); " +
+                Debug.Log($"[Movie] {name}: {m_Title}: two pentamers came together at {m_Clock:0} s ({d0 * 100f:0.0} cm, {a0:0}° from their places); " +
                     $"edge {m_Formed} since it started, held {start + hold - m_Clock:0} s{(start > m_Clock ? $" (after the hold of {start - m_Clock:0} s before it)" : "")}");
             }
         }
@@ -721,7 +810,7 @@ public class PentamerAssembly : NetworkBehaviour
                 $"({m_Formed} edges formed, {m_KnockedApart} knocked apart on the way).");
         }
         else if (!closedNow && m_Closed)
-            Debug.Log($"[Movie] {name}: Poliovirus assembly: the capsid opened again at {m_Clock:0} s (largest piece {pentamers} pentamers, {edges} edges)");
+            Debug.Log($"[Movie] {name}: {m_Title}: the capsid opened again at {m_Clock:0} s (largest piece {pentamers} pentamers, {edges} edges)");
         m_Closed = closedNow;
     }
 
@@ -777,7 +866,7 @@ public class PentamerAssembly : NetworkBehaviour
         if (m_Clock < m_NextReport)
             return;
         m_NextReport = m_Clock + 30f;
-        Debug.Log($"[Movie] {name}: Poliovirus assembly playing {m_Clock:0} s: {status}; {m_Formed} edges formed, {m_KnockedApart} knocked apart, " +
+        Debug.Log($"[Movie] {name}: {m_Title} playing {m_Clock:0} s: {status}; {m_Formed} edges formed, {m_KnockedApart} knocked apart, " +
             $"{m_HoldsEnded} holds ended; {(m_Container != null ? $"{TunnelContainer.Kelvin(m_Container.temperature) - 273.15f:0} °C, viscosity {m_Container.viscosity:0.0}, {m_Container.motion}" : "")}; {olegNote}");
     }
 
@@ -984,7 +1073,7 @@ public class PentamerAssembly : NetworkBehaviour
             RemoveBondAt(i);
             m_RestUntil[Pair(a, b)] = m_Clock + m_Rest;
             m_KnockedApart++;
-            Debug.Log($"[Movie] {name}: Poliovirus assembly: a blow broke an edge's hold on another headset at {m_Clock:0} s");
+            Debug.Log($"[Movie] {name}: {m_Title}: a blow broke an edge's hold on another headset at {m_Clock:0} s");
         }
     }
 

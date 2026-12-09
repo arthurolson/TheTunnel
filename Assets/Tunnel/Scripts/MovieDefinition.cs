@@ -21,7 +21,7 @@ public enum MovieColourEffect : byte
 /// binding time), how a receptor shows what is bound to it (its colour), the magnification its molecules are made at
 /// (choosing it sets the Molecules list's Magnification to it), and, for a movie someone made with the New movie menu,
 /// how many of each fill the container and the container's medium and heat to start with.
-/// The four built in (Antibody action, Ligand binding, Atorvastatin orbitals and Poliovirus assembly) are always there; the ones people make
+/// The five built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly and HK97 assembly) are always there; the ones people make
 /// are stored on the host (see <see cref="MovieLibrary"/>) and shared with everyone.
 /// A movie can instead show a molecule's orbitals (<see cref="orbitals"/>, Atorvastatin orbitals): nothing binds; the
 /// molecule and one of its molecular orbitals are shown in the container, with their own menu (see
@@ -37,6 +37,7 @@ public class MovieDefinition
     public const string k_LigandBindingId = "ligand-binding";
     public const string k_AtorvastatinOrbitalsId = "atorvastatin-orbitals";
     public const string k_PoliovirusAssemblyId = "poliovirus-assembly";
+    public const string k_HK97AssemblyId = "hk97-assembly";
 
     [Tooltip("Stays the same for the movie's life: 'antibody-action', 'ligand-binding' or 'user-...'.")]
     public string id;
@@ -155,11 +156,33 @@ public class MovieDefinition
         colour = new Color(1f, 0.82f, 0.3f, 1f),
     };
 
-    /// <summary>The four built-in movies, in the order the menu lists them.</summary>
-    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly };
+    /// <summary>
+    /// HK97 assembly: as Poliovirus assembly, with the 12 pentamers of the bacteriophage HK97's capsid (T = 7), each one
+    /// penton and the five hexons round it (two colours), whose sides follow the hexons' zigzag. Capped, each capsomer
+    /// has its own pattern of tubes, chosen at random each Start (see <see cref="CapsomerTubes"/>). At ×3 a pentamer is
+    /// about 20 cm across and the capsid 36 cm (HK97 is about twice polio's size).
+    /// </summary>
+    public static MovieDefinition HK97Assembly => new()
+    {
+        id = k_HK97AssemblyId,
+        name = "HK97 assembly",
+        builtIn = true,
+        receptor = "",
+        binder = "",
+        assembles = PentamerAssembly.k_HK97Molecule,
+        receptors = PentamerAssembly.k_Count,
+        magnification = 3,
+        siteDiameter = PentamerCharges.k_DefaultChargeSize,
+        bindingTime = PentamerAssembly.k_DefaultHoldTime,
+        colour = new Color(0.55f, 0.85f, 0.7f, 1f),
+    };
+
+    /// <summary>The five built-in movies, in the order the menu lists them.</summary>
+    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly };
 
     /// <summary>Whether this id is a built-in movie's (they can't be deleted).</summary>
-    public static bool IsBuiltInId(string id) => id == k_AntibodyActionId || id == k_LigandBindingId || id == k_AtorvastatinOrbitalsId || id == k_PoliovirusAssemblyId;
+    public static bool IsBuiltInId(string id) => id == k_AntibodyActionId || id == k_LigandBindingId || id == k_AtorvastatinOrbitalsId || id == k_PoliovirusAssemblyId
+        || id == k_HK97AssemblyId;
 
     /// <summary>Whether a molecule with binding sites takes part in this movie as its receptor.</summary>
     public bool Includes(CapsidSites capsid)

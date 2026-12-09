@@ -25,6 +25,9 @@ MonoBehaviour:
   - name: 2PLV
     prefab: {fileID: 592917901370543573, guid: 9ebea7aea0a414c6dbbdec5f8b358726, type: 3}
     category: viral capsids
+  - name: HK97
+    prefab: {fileID: 3431807854406836758, guid: b74d58075a6a447d39900b6ba0762810, type: 3}
+    category: viral capsids
   - name: Polio pentamer
     prefab: {fileID: 1004650667953223399, guid: 8bc4f45f307ad4b1aa5da402f41a0eb3, type: 3}
     category: viral capsids

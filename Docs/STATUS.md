@@ -376,6 +376,25 @@ What has been built, what is in progress, and where each build is. Updated as wo
 - Known: the New movie test (NewMovieEditorTests) is stale since Atorvastatin orbitals; it expects 2 built-in movies.
   Charge Sphere.asset is no longer used. Seen working in the Tunnel on yellow-dots in 07.12.2026.1.
 
+### HK97 assembly (the fifth built-in 3D movie, 08.12.2026.2)
+- HK97 (the bacteriophage HK97 capsid, T=7, from the Mol* export HI97.glb) is in the Molecules list under viral capsids.
+- HK97 assembly works like Poliovirus assembly in the same containers. Start puts in 12 tiles at x3 (18.7 cm each; the
+  box grows to 70 cm) and shakes them. Each tile is one penton (violet) and the five hexons round it (sea green),
+  thickened toward the centre. Its sides follow the hexons' zigzag, and each side has a + and a - peg magnet on the
+  hexon edge that the 2-fold axis crosses. Colliders: a convex hull per capsomer and a keel. The Assembly menu is the
+  same, titled HK97 assembly.
+- Capped: smooth plates with tubes, the patterns chosen fresh each Start by the host and shared. Pentons get the 10
+  pentagon patterns once and two different ones again. The 60 hexons get each of the 28 hexagon patterns twice and 4
+  different ones a third time, shuffled, each turned at random. Tubes meet across every capsomer edge and never cross.
+- Closed, the tiles freeze into "Patterned HK97 capsid": 420 tubes in coloured, pulsing loops (about 52 to 54), a
+  sphere collider 31.8 cm across at x3, two-hand scaling (0.3 to 10x), and the info panel (trigger double click or
+  hand double pinch) with the loops and the longest loop.
+- Built by Tunnel > Movie > Build HK97 Assembly (Build Containers adds it to the containers). Tunnel > Movie > Test HK97
+  Assembly (Play mode) passes not connected and hosting; Test Pentamer Assembly still passes both ways. The Molecule
+  Library builder no longer overwrites the polio pentamer's weight.
+- Not yet tried on a headset: frame rate with 12 tiles (31.6k triangles each plain, 23.2k capped, with detail levels),
+  how long it takes to assemble when shaken (magnets at polio's defaults), the double pinch on the HK97 capsid.
+
 ### Painting
 - The TS Menu's Paint button places a palette and a marker:
   - the palette has a colour chooser and five colour disks;
@@ -482,7 +501,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 
 | Where | Version |
 |---|---|
-| Latest build (Builds/TheTunnelDev.apk) | 08.12.2026.1 (Poliovirus assembly: Capped puts in the 10 patterns and two random ones again; a double pinch with the free hand shows the held capsid's panel). 07.12.2026.1: the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
+| Latest build (Builds/TheTunnelDev.apk) | 08.12.2026.2 (HK97 in the Molecules list and the fifth built-in movie, HK97 assembly, plain and capped). 08.12.2026.1 (Poliovirus assembly: Capped puts in the 10 patterns and two random ones again; a double pinch with the free hand shows the held capsid's panel). 07.12.2026.1: the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
 | Meta store, ArtDev channel | 07.12.2026.1 (uploaded with Developer Hub on 07.12.2026; the Poliovirus assembly movie is back in the Tunnel, with a capsid that can be taken out, scaled and inspected; the headset is asked for sustained high speed and [FPS] lines say what was in view; not yet started from the store) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |

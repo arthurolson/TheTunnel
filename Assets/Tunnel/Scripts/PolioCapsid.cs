@@ -37,6 +37,47 @@ public struct CapsidLayout : INetworkSerializeByMemcpy, IEquatable<CapsidLayout>
 }
 
 /// <summary>
+/// The patterns of the tubes of the pentamer in each of the capsid's 12 places (HK97's capped pentamers, see
+/// <see cref="CapsomerTubes"/>; all <see cref="CapsomerTubes.k_None"/> for pentamers without chosen tubes). Shared
+/// with everyone in a session, so every headset draws the same loops.
+/// </summary>
+public struct CapsidTubes : INetworkSerializeByMemcpy, IEquatable<CapsidTubes>
+{
+    public ulong p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11;
+
+    public ulong Get(int place) => place switch
+    {
+        0 => p0, 1 => p1, 2 => p2, 3 => p3, 4 => p4, 5 => p5, 6 => p6, 7 => p7, 8 => p8, 9 => p9, 10 => p10, 11 => p11, _ => CapsomerTubes.k_None,
+    };
+
+    public void Set(int place, ulong value)
+    {
+        switch (place)
+        {
+            case 0: p0 = value; break;
+            case 1: p1 = value; break;
+            case 2: p2 = value; break;
+            case 3: p3 = value; break;
+            case 4: p4 = value; break;
+            case 5: p5 = value; break;
+            case 6: p6 = value; break;
+            case 7: p7 = value; break;
+            case 8: p8 = value; break;
+            case 9: p9 = value; break;
+            case 10: p10 = value; break;
+            case 11: p11 = value; break;
+        }
+    }
+
+    public bool Equals(CapsidTubes o) => p0 == o.p0 && p1 == o.p1 && p2 == o.p2 && p3 == o.p3 && p4 == o.p4 && p5 == o.p5
+        && p6 == o.p6 && p7 == o.p7 && p8 == o.p8 && p9 == o.p9 && p10 == o.p10 && p11 == o.p11;
+
+    public override bool Equals(object obj) => obj is CapsidTubes other && Equals(other);
+
+    public override int GetHashCode() => HashCode.Combine(p0, p1, p2, p3, p11);
+}
+
+/// <summary>
 /// When and how a capsid was assembled, set by the host as it freezes and shared with everyone: how long the movie had
 /// played (seconds of movie time), when (UTC, seconds since 1970), and how many frozen capsids were in the container
 /// then, counting this one.
@@ -71,6 +112,9 @@ public struct CapsidRecord : INetworkSerializeByMemcpy, IEquatable<CapsidRecord>
 /// closes it): how long it took to assemble, when, and how many capsids were in the container then; for a capsid of
 /// capped pentamers also how many loops its tubes make and the longest. With hands instead of controllers, hold it in
 /// one hand and pinch twice with the other (thumb to index finger) to do the same.
+/// The HK97 assembly movie's capsid is one too (Toy_HK97 capsid_Networked, made by Tunnel > Movie > Build HK97
+/// Assembly): its pieces are HK97 pentamers (a penton and its five hexons each), and for capped ones each piece's
+/// tubes are drawn from the pattern it had (see <see cref="CapsomerTubes"/>), shared with everyone.
 /// Log tag [Movie].
 /// </summary>
 public class PolioCapsid : NetworkBehaviour
@@ -82,6 +126,10 @@ public class PolioCapsid : NetworkBehaviour
     [SerializeField]
     [Tooltip("How far each of those pentamers reaches from the capsid's centre (in the capsid's own units), for its sphere collider.")]
     float[] m_Reach = new float[0];
+
+    [SerializeField]
+    [Tooltip("Its name on its card, plain and capped, and in the log.")]
+    string m_Title = "Poliovirus capsid", m_PatternedTitle = "Patterned poliovirus capsid", m_LogName = "Polio capsid";
 
     [SerializeField]
     [Tooltip("Two trigger clicks within this many seconds, while holding it, show or hide its card.")]
@@ -99,6 +147,8 @@ public class PolioCapsid : NetworkBehaviour
     CapsidLayout m_LocalLayout;
     readonly NetworkVariable<CapsidRecord> m_SharedRecord = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     CapsidRecord m_LocalRecord;
+    readonly NetworkVariable<CapsidTubes> m_SharedTubes = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    CapsidTubes m_LocalTubes;
     readonly NetworkVariable<bool> m_SharedInfoShown = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     bool m_LocalInfoShown;
     XRGrabInteractable m_Grab;
@@ -116,6 +166,12 @@ public class PolioCapsid : NetworkBehaviour
 
     /// <summary>Which pentamer is in each place, and turned which way.</summary>
     public CapsidLayout layout => IsSpawned ? m_SharedLayout.Value : m_LocalLayout;
+
+    /// <summary>The patterns of its pieces' chosen tubes, place by place (HK97 capped).</summary>
+    public CapsidTubes tubes => IsSpawned ? m_SharedTubes.Value : m_LocalTubes;
+
+    /// <summary>Its name: Poliovirus capsid, or HK97 capsid.</summary>
+    public string title => m_Title;
 
     /// <summary>When and how it was assembled.</summary>
     public CapsidRecord record => IsSpawned ? m_SharedRecord.Value : m_LocalRecord;
@@ -155,6 +211,7 @@ public class PolioCapsid : NetworkBehaviour
     {
         base.OnNetworkSpawn();
         m_SharedLayout.OnValueChanged += (_, _) => Build();
+        m_SharedTubes.OnValueChanged += (_, _) => Build();
         Build();
     }
 
@@ -198,9 +255,10 @@ public class PolioCapsid : NetworkBehaviour
     /// </summary>
     public static PolioCapsid Freeze(IList<PentamerCharges> pieces, GameObject prefab, CapsidRecord record = default)
     {
+        string log = prefab != null && prefab.TryGetComponent(out PolioCapsid kind) ? kind.m_LogName : "Polio capsid";
         if (prefab == null || pieces.Count == 0)
         {
-            Debug.LogWarning("[Movie] Polio capsid: no capsid prefab (run Tunnel > Movie > Build Pentamer Assembly); not frozen");
+            Debug.LogWarning($"[Movie] {log}: no capsid prefab (run Tunnel > Movie > Build Pentamer Assembly); not frozen");
             return null;
         }
         var p0 = pieces[0];
@@ -210,7 +268,7 @@ public class PolioCapsid : NetworkBehaviour
         var places = Places(p0, s);
         if (places.Count != PentamerAssembly.k_Count)
         {
-            Debug.LogWarning($"[Movie] Polio capsid: found {places.Count} places, not {PentamerAssembly.k_Count}; not frozen");
+            Debug.LogWarning($"[Movie] {log}: found {places.Count} places, not {PentamerAssembly.k_Count}; not frozen");
             return null;
         }
 
@@ -219,6 +277,7 @@ public class PolioCapsid : NetworkBehaviour
         var inverse = Quaternion.Inverse(first.rotation);
         var ideal = new Pose[pieces.Count];
         var layout = new CapsidLayout();
+        var chosen = new CapsidTubes();
         var taken = new HashSet<int>();
         for (int i = 0; i < pieces.Count; i++)
         {
@@ -227,12 +286,14 @@ public class PolioCapsid : NetworkBehaviour
             int place = Enumerable.Range(0, places.Count).OrderBy(k => (Middle(places[k]) - Middle(relative)).sqrMagnitude).First();
             if (!taken.Add(place))
             {
-                Debug.LogWarning($"[Movie] Polio capsid: two pentamers nearest place {place}; not frozen");
+                Debug.LogWarning($"[Movie] {log}: two pentamers nearest place {place}; not frozen");
                 return null;
             }
             int turn = Enumerable.Range(0, 5).OrderByDescending(k => Mathf.Abs(Quaternion.Dot(Turned(p0, s, places[place], k).rotation, relative.rotation))).First();
             ideal[i] = Turned(p0, s, places[place], turn);
             layout.Set(place, pieces[i].kind, turn);
+            if (pieces[i].TryGetComponent(out CapsomerTubes pattern))
+                chosen.Set(place, pattern.pattern);
         }
 
         // The capsid's frame: where each pentamer says the first place is, averaged.
@@ -278,10 +339,12 @@ public class PolioCapsid : NetworkBehaviour
         var capsid = made.GetComponent<PolioCapsid>();
         capsid.m_LocalLayout = layout;
         capsid.m_LocalRecord = record;
+        capsid.m_LocalTubes = chosen;
         if (spawned)
         {
             capsid.m_SharedLayout.Value = layout;
             capsid.m_SharedRecord.Value = record;
+            capsid.m_SharedTubes.Value = chosen;
         }
         made.transform.SetParent(null, true);
         Destroy(holder);
@@ -293,7 +356,7 @@ public class PolioCapsid : NetworkBehaviour
             body.angularVelocity = Vector3.zero;
         }
         capsid.Build();
-        Debug.Log($"[Movie] Polio capsid: {pieces.Count} pentamers frozen into one capsid at ×{scale / Mathf.Abs(prefab.transform.localScale.x):0.#} " +
+        Debug.Log($"[Movie] {log}: {pieces.Count} pentamers frozen into one capsid at ×{scale / Mathf.Abs(prefab.transform.localScale.x):0.#} " +
             $"(each moved up to {moved:0.0} Å into its place); {(capsid.loops.Count > 0 ? capsid.loopsNote : "no tubes")}");
         return capsid;
     }
@@ -308,6 +371,14 @@ public class PolioCapsid : NetworkBehaviour
         var layout = this.layout;
         if (m_Built || layout.count < PentamerAssembly.k_Count || m_Kinds.Length == 0 || m_Kinds[0] == null)
             return;
+        // Pieces with chosen tubes wait for their patterns.
+        var tubes = this.tubes;
+        for (int k = 0; k < layout.count; k++)
+        {
+            int kind = layout.Kind(k);
+            if (kind < m_Kinds.Length && m_Kinds[kind] != null && m_Kinds[kind].GetComponent<CapsomerTubes>() != null && CapsomerTubes.PentonPattern(tubes.Get(k)) < 0)
+                return;
+        }
         m_Built = true;
         var plain = m_Kinds[0].GetComponent<PentamerCharges>();
         float s0 = Mathf.Abs(m_Kinds[0].transform.localScale.x);
@@ -324,6 +395,8 @@ public class PolioCapsid : NetworkBehaviour
             piece.localRotation = pose.rotation;
             piece.localScale = prefab.transform.localScale;
             Copy(prefab, piece);
+            if (prefab.TryGetComponent(out CapsomerTubes chosen))
+                chosen.DrawOn(piece, tubes.Get(k));
             m_Pieces.Add(piece);
         }
         m_Loops = ShowLoops();
@@ -334,7 +407,7 @@ public class PolioCapsid : NetworkBehaviour
         var sphere = GetComponentInChildren<SphereCollider>(true);
         if (sphere != null && reach > 0f)
             sphere.radius = reach / Mathf.Max(1e-6f, Mathf.Abs(sphere.transform.localScale.x));
-        Debug.Log($"[Movie] Polio capsid {name}: drawn from {m_Pieces.Count} pentamers{(m_Loops.Count > 0 ? $"; {loopsNote}" : "")}" +
+        Debug.Log($"[Movie] {m_LogName} {name}: drawn from {m_Pieces.Count} pentamers{(m_Loops.Count > 0 ? $"; {loopsNote}" : "")}" +
             $"{(sphere != null ? $"; a sphere collider {sphere.radius / Mathf.Abs(m_Kinds[0].transform.localScale.x) / MoleculeToyGeometry.k_UnitsPerAngstrom:0} Å in radius" : "")}");
     }
 
@@ -502,7 +575,7 @@ public class PolioCapsid : NetworkBehaviour
             return;
         }
         m_LastPinch = -10f;
-        Debug.Log($"[Movie] Polio capsid {name}: double pinch with the {free.Value} hand while holding it");
+        Debug.Log($"[Movie] {m_LogName} {name}: double pinch with the {free.Value} hand while holding it");
         ToggleInfo();
     }
 
@@ -530,7 +603,7 @@ public class PolioCapsid : NetworkBehaviour
             m_SharedInfoShown.Value = show;
         else
             SetInfoShownRpc(show);
-        Debug.Log($"[Movie] Polio capsid {name}: card {(show ? "shown" : "hidden")} ({(IsSpawned ? "for everyone" : "not connected, here only")})");
+        Debug.Log($"[Movie] {m_LogName} {name}: card {(show ? "shown" : "hidden")} ({(IsSpawned ? "for everyone" : "not connected, here only")})");
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -542,7 +615,7 @@ public class PolioCapsid : NetworkBehaviour
         bool capped = Enumerable.Range(0, layout.count).Any(k => layout.Kind(k) > 0);
         var lines = new List<string>
         {
-            $"<b>{(capped ? "Patterned poliovirus capsid" : "Poliovirus capsid")}</b>",
+            $"<b>{(capped ? m_PatternedTitle : m_Title)}</b>",
             $"Assembled in {Duration(r.assemblySeconds)}",
             r.assembledAtUtc > 0 ? $"on {r.assembledAt:d MMM yyyy} at {r.assembledAt:HH:mm:ss}" : "",
             r.inContainer > 0 ? $"{r.inContainer} capsid{(r.inContainer == 1 ? "" : "s")} in the container then" : "",
@@ -628,6 +701,14 @@ public class PolioCapsid : NetworkBehaviour
     {
         m_Kinds = kinds;
         m_Reach = reach;
+    }
+
+    /// <summary>Set by Tunnel > Movie > Build HK97 Assembly: its names on its card and in the log.</summary>
+    public void SetTitles(string title, string patternedTitle, string logName)
+    {
+        m_Title = title;
+        m_PatternedTitle = patternedTitle;
+        m_LogName = logName;
     }
 #endif
 }

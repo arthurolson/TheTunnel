@@ -409,6 +409,10 @@ static class MoleculeLibraryBuilder
         var physics = prefab.GetComponent<MoleculeGravity>();
         if (physics == null)
             return;
+        // An assembly movie's pentamer (the poliovirus one) is weighed by Tunnel > Movie > Build Pentamer Assembly as
+        // the protein was before it was thickened: left as it is.
+        if (prefab.GetComponent<PentamerCharges>() != null)
+            return;
         double volume = MoleculeToyGeometry.EnclosedVolume(prefab);
 
         if (Mathf.Abs(physics.volume - (float)volume) <= 1e-4f * (float)volume)

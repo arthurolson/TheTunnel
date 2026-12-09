@@ -30,7 +30,8 @@ using UnityEngine;
 /// binding controls don't apply to it.
 /// Poliovirus assembly, the fourth, is capsid pentamers assembling by the magnets in their rim walls (see
 /// <see cref="PentamerAssembly"/>): Start puts 12 in an empty container; the first slider sets the charges' size and
-/// the second how long a new edge holds fast.
+/// the second how long a new edge holds fast. HK97 assembly, the fifth, is the same with HK97's pentamers (a penton and
+/// its five hexons each, twice polio's size), assembled by its own <see cref="PentamerAssembly"/>.
 /// A movie someone made fills the container with its receptors and binders when it is created, scattered and moving,
 /// and sets the container's medium and heat whenever it is chosen.
 /// Its controls are a small menu beside the container (shown by the TS Menu's Containers list, see
@@ -331,7 +332,7 @@ public class TunnelMovie : NetworkBehaviour
             m_PlayedFor = 0f;
             m_LastBindingAt = -1f;
             m_NextReport = 15f;
-            if (TryGetComponent(out PentamerAssembly assembly))
+            if (AssemblyFor(definition) is PentamerAssembly assembly)
                 assembly.Began();
         }
         if (current == State.Ready)
@@ -745,7 +746,7 @@ public class TunnelMovie : NetworkBehaviour
 
     // Puts this many of a molecule in the container where nothing else is, moving off at this speed in random
     // directions; returns how many it found room for.
-    int Scatter(GameObject prefab, int count, float magnification, float radius, float speed)
+    int Scatter(GameObject prefab, int count, float magnification, float radius, float speed, Action<GameObject> prepare = null)
     {
         var t = m_Container.transform;
         var half = t.lossyScale * 0.5f;
@@ -769,7 +770,7 @@ public class TunnelMovie : NetworkBehaviour
                 if (Occupied(position, radius))
                     continue;
                 var molecule = Make(prefab, position, UnityEngine.Random.rotation, prefab.transform.localScale.x * magnification,
-                    UnityEngine.Random.onUnitSphere * speed, Vector3.zero, false);
+                    UnityEngine.Random.onUnitSphere * speed, Vector3.zero, false, prepare);
                 if (molecule != null)
                     made++;
                 Physics.SyncTransforms();
@@ -966,15 +967,32 @@ public class TunnelMovie : NetworkBehaviour
 
     static string Pieces(MovieDefinition movie, int count) => count == 1 ? "pentamer" : "pentamers";
 
-    /// <summary>A self-assembly movie's pieces in this container (pentamers, plain or capped).</summary>
+    /// <summary>A self-assembly movie's pieces in this container (pentamers, plain or capped, of that movie).</summary>
     public int CountAssembling(MovieDefinition movie)
     {
         int count = 0;
         foreach (var p in PentamerCharges.all)
-            if (p != null && p.isActiveAndEnabled && Inside(p.body))
+            if (p != null && p.isActiveAndEnabled && Inside(p.body) && string.Equals(p.family, movie.assembles, StringComparison.OrdinalIgnoreCase))
                 count++;
         return count;
     }
+
+    /// <summary>
+    /// The container's assembly for a self-assembly movie (its Poliovirus assembly or its HK97 assembly), or null:
+    /// the one that assembles the movie's molecule.
+    /// </summary>
+    public PentamerAssembly AssemblyFor(MovieDefinition movie)
+    {
+        if (movie == null || !movie.selfAssembly)
+            return null;
+        foreach (var assembly in GetComponents<PentamerAssembly>())
+            if (string.Equals(assembly.molecule, movie.assembles, StringComparison.OrdinalIgnoreCase))
+                return assembly;
+        return null;
+    }
+
+    /// <summary>The assembly of the movie chosen now (null unless it is a self-assembly movie this container has).</summary>
+    public PentamerAssembly activeAssembly => AssemblyFor(definition);
 
     /// <summary>
     /// Add pentamer (on the assembly menu): one more pentamer in the container, where there is room, at the movie's
@@ -989,9 +1007,11 @@ public class TunnelMovie : NetworkBehaviour
             return;
         }
         var movie = definition;
-        if (!movie.selfAssembly || !TryGetComponent(out PentamerAssembly assembly))
+        var assembly = AssemblyFor(movie);
+        if (assembly == null)
             return;
-        var prefab = assembly.PieceToAdd();
+        var piece = assembly.PieceToAdd();
+        var prefab = piece.prefab;
         if (prefab == null || m_Container == null)
         {
             Announce("No pentamer to put in (run Tunnel > Movie > Build Pentamer Assembly).");
@@ -999,7 +1019,7 @@ public class TunnelMovie : NetworkBehaviour
         }
         int magnification = movie.sizeToUse;
         int before = CountAssembling(movie);
-        int made = Scatter(prefab, 1, magnification, PieceRadius(prefab, magnification), 0.1f);
+        int made = Scatter(prefab, 1, magnification, PieceRadius(prefab, magnification), 0.1f, go => PentamerAssembly.Apply(go, piece.tubes));
         Announce(made > 0 ? $"Added {(assembly.capped ? CapsidSites.MoleculeName(prefab) : "a pentamer")}: {before + made} in the container."
             : $"There was no room for another pentamer: {before} in the container (make it bigger).");
     }
@@ -1048,15 +1068,26 @@ public class TunnelMovie : NetworkBehaviour
     /// </summary>
     public string FillAssembly(MovieDefinition movie)
     {
-        // Plain pentamers, or (Capped on the assembly menu) the 10 capped ones and two of them again, chosen at random.
-        var pieces = TryGetComponent(out PentamerAssembly assembly) ? assembly.PiecesToStart() : new List<GameObject>();
+        // Plain pentamers, or (Capped on the assembly menu) the 10 capped ones and two of them again, chosen at random
+        // (HK97: 12 capped pentamers, the patterns of their tubes chosen at random).
+        var assembly = AssemblyFor(movie);
+        var pieces = assembly != null ? assembly.StartPieces() : new List<PentamerAssembly.Piece>();
         if (pieces.Count == 0 && PrefabFor(movie.assembles) is GameObject listed)
-            pieces = Enumerable.Repeat(listed, Mathf.Clamp(movie.receptors, 1, 60)).ToList();
+            pieces = Enumerable.Repeat(new PentamerAssembly.Piece { prefab = listed }, Mathf.Clamp(movie.receptors, 1, 60)).ToList();
         if (m_Container == null || pieces.Count == 0)
             return $"No {movie.assembles} to put in (run Tunnel > Movie > Build Pentamer Assembly).";
+        // Another assembly movie's pieces left in the container go.
+        foreach (var other in PentamerCharges.all.ToArray())
+            if (other != null && other.isActiveAndEnabled && Inside(other.body) && !string.Equals(other.family, movie.assembles, StringComparison.OrdinalIgnoreCase))
+                TunnelContainer.RemoveForEveryone(other.gameObject);
         int magnification = movie.sizeToUse;
         var t = m_Container.transform;
-        float side = 0.12f * magnification;
+        // At least 12 cm per magnification, and 3.75 pieces wide (the same for the poliovirus pentamers, 16 cm at ×5;
+        // HK97's pentamers are twice as wide).
+        var first = pieces[0].prefab;
+        float pieceWidth = first != null && first.TryGetComponent(out PentamerCharges charges)
+            ? charges.widthAngstroms * PentamerCharges.k_UnitsPerAngstrom * Mathf.Abs(first.transform.localScale.x) * magnification : 0f;
+        float side = Mathf.Max(0.12f * magnification, 3.75f * pieceWidth);
         var size = t.lossyScale;
         var wanted = m_Container.isBox
             ? new Vector3(Mathf.Max(size.x, side), Mathf.Max(size.y, side), Mathf.Max(size.z, side))
@@ -1069,7 +1100,7 @@ public class TunnelMovie : NetworkBehaviour
             grew = $" The container grew to {wanted.x * 100f:0} × {wanted.y * 100f:0} × {wanted.z * 100f:0} cm to give them room.";
         }
         // Each where nothing else is; while some find no room, a box grows by a sixth each way (up to 1.5 m) and they try again.
-        var left = new List<GameObject>(pieces);
+        var left = new List<PentamerAssembly.Piece>(pieces);
         for (int round = 0; left.Count > 0 && round < 8; round++)
         {
             if (round > 0)
@@ -1083,7 +1114,8 @@ public class TunnelMovie : NetworkBehaviour
                 wanted = t.lossyScale;
                 grew = $" The container grew to {wanted.x * 100f:0} × {wanted.y * 100f:0} × {wanted.z * 100f:0} cm to give them room.";
             }
-            left.RemoveAll(prefab => Scatter(prefab, 1, magnification, PieceRadius(prefab, magnification), 0.1f) > 0);
+            left.RemoveAll(piece => Scatter(piece.prefab, 1, magnification, PieceRadius(piece.prefab, magnification), 0.1f,
+                go => PentamerAssembly.Apply(go, piece.tubes)) > 0);
         }
         int made = pieces.Count - left.Count;
         string kind = assembly != null && assembly.capped ? "capped " : "";
@@ -1242,7 +1274,7 @@ public class TunnelMovie : NetworkBehaviour
     public int ReleaseAll(string why)
     {
         int released = 0;
-        if (TryGetComponent(out PentamerAssembly assembly))
+        foreach (var assembly in GetComponents<PentamerAssembly>())
             released += assembly.ReleaseAll(why);
         foreach (var capsid in CapsidSites.all.ToArray())
             if (capsid != null && Inside(capsid.body))
@@ -1302,15 +1334,17 @@ public class TunnelMovie : NetworkBehaviour
         foreach (var m in snapshot.molecules)
         {
             var prefab = PrefabFor(m.molecule);
-            if (prefab == null && TryGetComponent(out PentamerAssembly assembly))
-                prefab = assembly.PrefabNamed(m.molecule); // a capped pentamer (not in the Molecules list)
+            foreach (var assembly in GetComponents<PentamerAssembly>())
+                if (prefab == null)
+                    prefab = assembly.PrefabNamed(m.molecule); // a capped pentamer (not in the Molecules list)
             if (prefab == null)
             {
                 Debug.LogWarning($"[Movie] {name}: no {m.molecule} in the Molecules list to put back");
                 continue;
             }
+            ulong tubes = unchecked((ulong)m.tubes);
             Make(prefab, t.position + t.rotation * m.position, t.rotation * m.rotation, m.scale,
-                t.rotation * m.velocity, t.rotation * m.spin, m.parked);
+                t.rotation * m.velocity, t.rotation * m.spin, m.parked, go => PentamerAssembly.Apply(go, tubes));
             made++;
         }
         Debug.Log($"[Movie] {name}: starting state put back, {made} of {snapshot.molecules.Count} molecules");
@@ -1333,7 +1367,8 @@ public class TunnelMovie : NetworkBehaviour
 
     // One molecule, made as the Molecules list makes one: sized and placed before it wakes (its network transform
     // takes its pose when it's created), then spawned for everyone, moving (or parked, if it was).
-    GameObject Make(GameObject prefab, Vector3 position, Quaternion rotation, float scale, Vector3 velocity, Vector3 spin, bool parked)
+    GameObject Make(GameObject prefab, Vector3 position, Quaternion rotation, float scale, Vector3 velocity, Vector3 spin, bool parked,
+        Action<GameObject> prepare = null)
     {
         var holder = new GameObject("Movie Molecule Holder");
         holder.SetActive(false);
@@ -1343,6 +1378,7 @@ public class TunnelMovie : NetworkBehaviour
         molecule.transform.SetPositionAndRotation(position, rotation);
         if (molecule.TryGetComponent(out XRMultiplayer.NetworkPhysicsInteractable networkPhysics))
             networkPhysics.spawnLocked = parked;
+        prepare?.Invoke(molecule); // (HK97's capped pentamers: the pattern of their tubes, shared as they are spawned)
         molecule.transform.SetParent(null, true);
         Destroy(holder);
 
@@ -1964,6 +2000,7 @@ public class TunnelMovie : NetworkBehaviour
                 antibodiesBound = molecule.TryGetComponent(out CapsidSites capsid) ? capsid.bindingCount : 0,
                 assetId = molecule.TryGetComponent(out RepositoryMolecule repository) ? repository.assetId : "",
                 frozen = molecule.isFrozen,
+                tubes = molecule.TryGetComponent(out CapsomerTubes chosen) ? unchecked((long)chosen.pattern) : 0,
             });
         }
         return snapshot;
@@ -2070,4 +2107,6 @@ public class MoleculeState
     public string assetId;
     [Tooltip("Frozen where it was put (the Molecules list's Freeze); false in older states.")]
     public bool frozen;
+    [Tooltip("For a capped HK97 pentamer, the pattern of its tubes (see CapsomerTubes); 0 for anything else.")]
+    public long tubes;
 }
