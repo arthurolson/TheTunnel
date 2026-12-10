@@ -406,8 +406,8 @@ What has been built, what is in progress, and where each build is. Updated as wo
     place with the same settings, for everyone; Start grows it to fit (HK97: 87 cm).
   - Tunnel > Movie > Build Movie Panel rebuilds only the movie panel. Fixed: in the Editor, freezing a capsid failed
     after a script recompile. Both movie tests pass not connected and hosting.
-  - On yellow-dots in 09.12.2026.2 the user says the "Only the tubes" check box works. Not yet tried on a headset:
-    choosing Sphere by hand, the thinner tubes at arm's length, a second headset seeing the check box and shape change.
+  - On yellow-dots in 09.12.2026.2 the user says the "Only the tubes" check box and the Sphere container work. Not yet
+    tried on a headset: a second headset seeing the check box and shape change.
 
 ### Painting
 - The TS Menu's Paint button places a palette and a marker:
@@ -523,4 +523,4 @@ What has been built, what is in progress, and where each build is. Updated as wo
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
 | Quest 3 "home-set" 2G0YC1ZF760BMQ | 08.12.2026.2 (installed 08.12.2026; started without errors, not yet tried in the headset). 04.12.2026.4 (installed 04.12.2026; it came off USB before its first [FPS] line, so the launch and the speed request are not yet checked) |
 | Quest 3 2G0YC1ZF7X0DTC | 03.12.2026.1 (launch-tested: starts, focused, reads the 7 shared states, no errors; no Space Setup floor arrived, as before; has Meta's speech recognizers, com.oculus.systemintelligence, including an on-device one) |
-| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 09.12.2026.2 (installed 09.12.2026; started without errors, 72 of 72 fps at the start; the user says the "Only the tubes" check box works). 08.12.2026.1 (installed 08.12.2026; the user tried the double pinch on the held capsid and it works well. 07.12.2026.1: the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |
+| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 09.12.2026.2 (installed 09.12.2026; started without errors, 72 of 72 fps at the start; the user says the "Only the tubes" check box and the Sphere container work). 08.12.2026.1 (installed 08.12.2026; the user tried the double pinch on the held capsid and it works well. 07.12.2026.1: the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |
