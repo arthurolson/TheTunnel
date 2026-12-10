@@ -372,9 +372,45 @@ What has been built, what is in progress, and where each build is. Updated as wo
 - Play again puts the pentamers back where they started in the box, wherever the box has been carried.
 - Built by Tunnel > Movie > Build Pentamer Assembly; Tunnel > Movie > Test Pentamer Assembly (Play mode) passes not
   connected and hosting. The movie was developed in its own Unity project, /Users/olson/tunnel/PolioAssembly (the
-  Quest app Capsid Assembly, edu.scripps.capsidassembly, debug-signed, local git only), and brought back on 07.12.2026.
+  Quest app Capsid Assembly, edu.scripps.capsidassembly, debug-signed; private GitHub repo arthurolson/PolioAssembly),
+  and brought back on 07.12.2026.
 - Known: the New movie test (NewMovieEditorTests) is stale since Atorvastatin orbitals; it expects 2 built-in movies.
   Charge Sphere.asset is no longer used. Seen working in the Tunnel on yellow-dots in 07.12.2026.1.
+
+#### Capsid Assembly in a web browser and on phones (PolioAssembly f6da9ee, 10.12.2026)
+- Live at https://ccsb.scripps.edu/capsid-assembly/; the user played it on their phone from there on 10.12.2026.
+- Capsid Assembly > Build for Browser builds Builds/CapsidAssemblyWeb (WebGL 2, gzip with decompression fallback; no
+  build-setting changes needed).
+- **On phones and tablets** the layout changes (Quest browsers keep the desktop one; ?mobile=1 or ?mobile=0 forces it):
+  - The box fills the screen, and a ☰ icon at the top left opens the menu over it.
+  - Drag a pentamer to move it, drag elsewhere to turn the view, and pinch to zoom; a second finger moves a held
+    pentamer nearer or farther.
+  - Sliders move only by their knob, so swiping over one scrolls the menu instead.
+- **Shaking the phone** (needs https; iPhones ask once to allow motion):
+  - A shake above 3.5 m/s² jolts the container the way the phone moved, as seen on screen, up to 11 cm, and it springs
+    back.
+  - The Shake damping slider (0-100, default 50) sets how much of the shake reaches the pentamers.
+  - A chip at the top right shows the shake state and turns it on or off.
+- **The leaderboard** opens when a capsid closes, and afterwards from the menu:
+  - Each run has a name (asked once per device), the time in seconds (pauses left out) and the pentamers; capped runs
+    add the longest tube and the number of loops.
+  - Best time first, with Original and Capped tabs.
+  - It is shared through capsid_server.py (Builds/capsid-leaderboard.json); elsewhere, including the lab site, each
+    device keeps its own.
+- **The LAN server** is "Play Capsid Assembly on Phone.command" (Tools/WebServer/capsid_server.py, stdlib Python):
+  - It serves http on port 8765 and https on 8766, with a self-signed certificate in Builds/.capsid-https that is remade
+    when the Mac's address changes.
+  - It prints the address as a QR code; https://MGL-Demo5.local:8766/ survives network changes.
+- **The lab site** is /var/www/html/capsid-assembly on ccsb.scripps.edu:
+  - The folder is owned by olson (made by HPC; olson has no sudo there).
+  - Its .htaccess, which exists only on the server, marks the .unityweb files as gzip and opens index.html for the
+    folder's address.
+  - Update it with `rsync -rtv --exclude QR.svg ~/tunnel/PolioAssembly/Builds/CapsidAssemblyWeb/
+    olson@ccsb.scripps.edu:/var/www/html/capsid-assembly/` (SSH key, no password). Never use --delete, which would
+    remove the .htaccess.
+- **Tests:** TouchControlsTests (38 checks) and LeaderboardTests pass, as does the mouse test.
+- **Untested:** the leaderboard popup and the name box after a real run on a phone, and Quest browsers keeping the
+  desktop layout.
 
 ### HK97 assembly (the fifth built-in 3D movie, 08.12.2026.2)
 - HK97 (the bacteriophage HK97 capsid, T=7, from the Mol* export HI97.glb) is in the Molecules list under viral capsids.
