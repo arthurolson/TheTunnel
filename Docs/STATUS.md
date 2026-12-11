@@ -377,7 +377,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 - Known: the New movie test (NewMovieEditorTests) is stale since Atorvastatin orbitals; it expects 2 built-in movies.
   Charge Sphere.asset is no longer used. Seen working in the Tunnel on yellow-dots in 07.12.2026.1.
 
-#### Capsid Assembly in a web browser and on phones (PolioAssembly f6da9ee, 10.12.2026)
+#### Capsid Assembly in a web browser and on phones (PolioAssembly f6da9ee, 7b8bd32 and f9c31ee, 10-11.12.2026)
 - Live at https://ccsb.scripps.edu/capsid-assembly/; the user played it on their phone from there on 10.12.2026.
 - Capsid Assembly > Build for Browser builds Builds/CapsidAssemblyWeb (WebGL 2, gzip with decompression fallback; no
   build-setting changes needed).
@@ -392,11 +392,22 @@ What has been built, what is in progress, and where each build is. Updated as wo
   - The Shake damping slider (0-100, default 50) sets how much of the shake reaches the pentamers.
   - A chip at the top right shows the shake state and turns it on or off.
 - **The leaderboard** opens when a capsid closes, and afterwards from the menu:
-  - Each run has a name (asked once per device), the time in seconds (pauses left out) and the pentamers; capped runs
-    add the longest tube and the number of loops.
-  - Best time first, with Original and Capped tabs.
-  - It is shared through capsid_server.py (Builds/capsid-leaderboard.json); elsewhere, including the lab site, each
-    device keeps its own.
+  - On screen each run shows only the name (asked once per device) and the time in seconds (pauses left out); capped
+    runs add the longest tube and the number of loops (f9c31ee). Best time first, with Original and Capped tabs.
+  - **Shared through a Google Sheet** (7b8bd32): the user's Sheet "Capsid Assembly Leader Board", through an Apps Script
+    web app (Tools/GoogleSheet: Code.gs, a README with setup steps, and a node test). Its /exec address is in
+    leaderboard-config.js, which Build for Browser copies beside index.html, so the address can change without a
+    rebuild. Everyone on the lab site and on the Mac's server shares one board. Without that file it falls back to
+    capsid_server.py's board (Builds/capsid-leaderboard.json), and then to each device's own.
+  - Each run is a row of the Sheet's Runs tab: the board's columns (when, Id, name, seconds, pentamers, capped, longest,
+    loops), then every setting of the run, one column each (f9c31ee): Start or Play again, device, container shape and
+    size, magnification, temperature, viscosity, motion, charge size and length, hold time, magnet strength, edges
+    formed, knocked apart and holds ended, loop sizes, shake state, damping and number of shakes, and whether any
+    setting changed while it played. Bad settings are left blank; the run is still kept.
+  - The Id is a random 10-character code the script gives each run, used only to mark the player's own new run.
+  - Changing the script: paste Code.gs in Extensions > Apps Script, then Deploy > Manage deployments > New version (the
+    /exec address stays). The user deployed the settings version on 10.12.2026, and a test run with settings was
+    accepted.
 - **The LAN server** is "Play Capsid Assembly on Phone.command" (Tools/WebServer/capsid_server.py, stdlib Python):
   - It serves http on port 8765 and https on 8766, with a self-signed certificate in Builds/.capsid-https that is remade
     when the Mac's address changes.
@@ -408,9 +419,13 @@ What has been built, what is in progress, and where each build is. Updated as wo
   - Update it with `rsync -rtv --exclude QR.svg ~/tunnel/PolioAssembly/Builds/CapsidAssemblyWeb/
     olson@ccsb.scripps.edu:/var/www/html/capsid-assembly/` (SSH key, no password). Never use --delete, which would
     remove the .htaccess.
-- **Tests:** TouchControlsTests (38 checks) and LeaderboardTests pass, as does the mouse test.
-- **Untested:** the leaderboard popup and the name box after a real run on a phone, and Quest browsers keeping the
-  desktop layout.
+- **Tests:** TouchControlsTests (38 checks) and LeaderboardTests pass, as does the mouse test, and
+  Tools/GoogleSheet/test_code_gs.js passes.
+- **Not yet done:** the lab site still has the 7b8bd32 build, so its runs reach the Sheet without settings. The
+  f9c31ee build is in Builds/CapsidAssemblyWeb and goes up with the rsync above (needs the VPN; ssh timed out on
+  10.12.2026).
+- **Untested:** the leaderboard popup and the name box after a real run on a phone, the settings columns as seen in the
+  Sheet (the Drive connector couldn't sign in), and Quest browsers keeping the desktop layout.
 
 ### HK97 assembly (the fifth built-in 3D movie, 08.12.2026.2)
 - HK97 (the bacteriophage HK97 capsid, T=7, from the Mol* export HI97.glb) is in the Molecules list under viral capsids.
