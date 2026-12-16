@@ -29,7 +29,10 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 /// With Poliovirus assembly chosen, the sliders are the charges' size and how long a new edge holds fast, and its own
 /// menu stands beside this one: Original or Capped (12 plain pentamers, or 12 each with its own pattern of tubes), Add
 /// pentamer, Charge length and Magnet strength, and Box or Sphere (the container they assemble in, changed for a new
-/// one in its place; see <see cref="PentamerAssembly"/>). HK97 assembly has the same menu.
+/// one in its place; see <see cref="PentamerAssembly"/>). HK97 assembly and Chiral separation have the same menu. Under
+/// it is the movie's leaderboard (see <see cref="AssemblyLeaderboard"/>): its header shows the best time, Original or
+/// Capped as chosen, and a tap opens it to the best runs (Chiral separation: each kind's capsid with its own time,
+/// loops and longest tube); it opens by itself when a run finishes.
 /// Anyone can take it by the bar along its top and move it, for everyone; let go of within 25 cm of a flat tunnel
 /// wall, it lies flat on the wall, like a sign. Hiding the controls (TS Menu > Containers) and showing them again
 /// puts it back beside the container.
@@ -106,6 +109,22 @@ public class TunnelMoviePanel : MonoBehaviour
 
     [SerializeField]
     Button m_BoxRow, m_SphereRow;
+
+    [SerializeField]
+    [Tooltip("The assembly movies' leaderboard under their menu: its header row (a tap opens or closes it).")]
+    Button m_LeaderboardRow;
+
+    [SerializeField]
+    [Tooltip("The leaderboard's runs, under its header (out while it is open).")]
+    GameObject m_LeaderboardBody;
+
+    [SerializeField]
+    TMP_Text m_LeaderboardText;
+
+    // Whether this headset has the leaderboard open, and the newest run it has seen on the board of the assembly it showed.
+    bool m_LeaderboardOpen;
+    string m_LatestSeen;
+    PentamerAssembly m_LatestSeenOn;
 
     [SerializeField]
     Slider m_ChargeLengthSlider, m_MagnetStrengthSlider;
@@ -220,6 +239,7 @@ public class TunnelMoviePanel : MonoBehaviour
         m_AddPieceRow?.onClick.AddListener(() => m_Movie?.AddAssemblyPiece());
         m_BoxRow?.onClick.AddListener(() => Assembly()?.SetContainerShape(TunnelContainer.Shape.Box));
         m_SphereRow?.onClick.AddListener(() => Assembly()?.SetContainerShape(TunnelContainer.Shape.Sphere));
+        m_LeaderboardRow?.onClick.AddListener(() => m_LeaderboardOpen = !m_LeaderboardOpen);
         if (m_ChargeLengthSlider != null)
         {
             // Whole percent of a pentamer's width.
@@ -670,7 +690,7 @@ public class TunnelMoviePanel : MonoBehaviour
         if (!Mathf.Approximately(place.x, side * Mathf.Abs(place.x)))
             m_AssemblyMenu.transform.localPosition = new Vector3(side * Mathf.Abs(place.x), place.y, place.z);
         float width = pieces.pieceWidthAngstroms;
-        // Its title: the movie's name (the menu is shared by Poliovirus assembly and HK97 assembly).
+        // Its title: the movie's name (the menu is shared by Poliovirus assembly, HK97 assembly and Chiral separation).
         var title = m_AssemblyMenu.transform.Find("Title");
         if (title != null && title.TryGetComponent(out TMP_Text titleText))
             SetText(titleText, pieces.title);
@@ -689,14 +709,39 @@ public class TunnelMoviePanel : MonoBehaviour
         string magnetNote = magnets < 0.5f ? "weak: pieces fall apart" : magnets > 1.2f ? "strong: pieces hold, mistakes too" : "how hard + pulls −";
         SetText(m_MagnetStrengthText, $"Magnet strength: {magnets * 100f:0}%  <color=#AAA>{magnetNote}</color>");
         bool ready = m_Movie.state == TunnelMovie.State.Ready || m_Movie.state == TunnelMovie.State.Ended;
-        SetRow(m_OriginalRow, (pieces.capped ? "□" : "■") + "  Original  <color=#AAA>12 plain</color>", true);
-        SetRow(m_CappedRow, (pieces.capped ? "■" : "□") + "  Capped  <color=#AAA>12 with tubes</color>", pieces.cappedPrefabs.Count > 0);
+        // (Chiral separation: 15 of each kind, the second with its magnets reversed.)
+        string count = pieces.twoKinds ? $"{PentamerAssembly.k_ChiralEach} {pieces.KindName(false)} + {PentamerAssembly.k_ChiralEach} {pieces.KindName(true)}" : "12";
+        SetRow(m_OriginalRow, (pieces.capped ? "□" : "■") + $"  Original  <color=#AAA>{count} plain</color>", true);
+        SetRow(m_CappedRow, (pieces.capped ? "■" : "□") + $"  Capped  <color=#AAA>{count} with tubes</color>", pieces.cappedPrefabs.Count > 0);
         SetRow(m_AddPieceRow, ready ? "Add pentamer  <color=#AAA>one more; Start plays</color>" : "Add pentamer  <color=#AAA>one more, joining in</color>", true);
         var container = m_Movie.container;
         bool sphere = container != null && container.shape == TunnelContainer.Shape.Sphere;
         bool canChange = container != null && container.shape != TunnelContainer.Shape.SplatBox && m_Movie.prefabs != null;
         SetRow(m_BoxRow, (sphere ? "□" : "■") + "  Box", canChange);
         SetRow(m_SphereRow, (sphere ? "■" : "□") + "  Sphere", canChange);
+        ShowLeaderboard(pieces);
+    }
+
+    // The leaderboard under the assembly menu: its header says the best time; it opens by itself when a run finishes
+    // while the movie plays (on every headset), and a tap on its header opens or closes it.
+    void ShowLeaderboard(PentamerAssembly pieces)
+    {
+        if (m_LeaderboardRow == null)
+            return;
+        var board = pieces.board;
+        string latest = board.latest ?? "";
+        if (pieces == m_LatestSeenOn && latest != m_LatestSeen && latest.Length > 0 && m_Movie.isPlaying)
+            m_LeaderboardOpen = true;
+        m_LatestSeenOn = pieces;
+        m_LatestSeen = latest;
+        bool capped = pieces.capped;
+        var ranked = AssemblyLeaderboard.Ranked(board, capped);
+        string best = ranked.Count > 0 ? $"best {ranked[0].seconds:0} s, {ranked[0].name}" : "no runs yet";
+        SetRow(m_LeaderboardRow, $"{(m_LeaderboardOpen ? "■" : "□")}  Leaderboard  <color=#AAA>{(capped ? "Capped" : "Original")}: {best}</color>", true);
+        if (m_LeaderboardBody != null && m_LeaderboardBody.activeSelf != m_LeaderboardOpen)
+            m_LeaderboardBody.SetActive(m_LeaderboardOpen);
+        if (m_LeaderboardOpen)
+            SetText(m_LeaderboardText, AssemblyLeaderboard.Text(board, capped, pieces.kindNames, PentamerAssembly.k_KindTextColours));
     }
 
     static void SetText(TMP_Text text, string value)
@@ -861,6 +906,14 @@ public class TunnelMoviePanel : MonoBehaviour
         m_ChargeLengthText = chargeLengthText;
         m_MagnetStrengthSlider = magnetStrength;
         m_MagnetStrengthText = magnetStrengthText;
+    }
+
+    /// <summary>Set by Tunnel > Movie > Build 3D Movie: the assembly movies' leaderboard under their menu.</summary>
+    public void ConfigureLeaderboard(Button header, GameObject body, TMP_Text text)
+    {
+        m_LeaderboardRow = header;
+        m_LeaderboardBody = body;
+        m_LeaderboardText = text;
     }
 #endif
 }

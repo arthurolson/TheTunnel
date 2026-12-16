@@ -1,7 +1,7 @@
 # The Tunnel: status
 
 What has been built, what is in progress, and where each build is. Updated as work lands; the plan ahead is in
-[TODO.md](TODO.md). Last updated 12 November 2026 (version 12.11.2026.5).
+[TODO.md](TODO.md). Last updated 16 December 2026 (version 15.12.2026.3).
 
 ## Accomplished
 
@@ -460,6 +460,28 @@ What has been built, what is in progress, and where each build is. Updated as wo
   - On yellow-dots in 09.12.2026.2 the user says the "Only the tubes" check box and the Sphere container work. Not yet
     tried on a headset: a second headset seeing the check box and shape change.
 
+### Chiral separation (the sixth built-in 3D movie, 15.12.2026.3)
+- Poliovirus assembly at x3 with two kinds of pentamer, told apart by their base colour: sage green (#407345, the usual
+  magnets) and plum (#734066, every peg magnet reversed). Two of a kind hold together; a green one meeting a plum one is
+  pushed away, so as they assemble the two kinds sort themselves into capsids of one colour each. Both colours were
+  chosen to sit with the tube colours, before and after a capsid freezes. Carrying or shaking the container shakes them.
+- Start puts in 15 of each (30) in a box as big as for 24 (45 cm); Capped gives each kind the 10 patterns and 5 again.
+  Add pentamer adds the kind that has fewer frozen capsids (then the kind with fewer in the box). Once one kind has
+  closed, extras are of the kind still to assemble. A closed capsid freezes into a green or plum capsid.
+- Built by Tunnel > Movie > Build Chiral Separation (ChiralBuilder; Build Containers adds it to the containers). Tunnel
+  > Movie > Test Chiral Separation (ChiralEditorTests) passes, and so does Test Pentamer Assembly.
+- A leaderboard for the assembly movies (AssemblyLeaderboard): under the assembly menu, a "Leaderboard" row shows the
+  best time; a tap opens the six best runs, the newest in yellow (below them if it isn't among them). Original and
+  Capped are ranked apart. A run is named after the session's players and kept by the host in
+  persistentDataPath/Leaderboard (one file per movie), so it lasts between sessions; the best runs are shared with
+  everyone, and the board opens by itself on every headset when a run ends. In Chiral separation a run goes on the board
+  once a green and a plum capsid have both frozen, with each kind's own time and, capped, its loops and longest tube;
+  Poliovirus and HK97 assembly runs go on their own boards when the capsid freezes. Separate from Capsid Assembly's
+  Google Sheet.
+- 15.12.2026.1 (12 of each then) is on home-set. 15.12.2026.3 is on yellow-dots and starts without
+  crashes; not yet tried in the headset: the 15 of each, Add pentamer's kind, the leaderboard, and a second headset
+  seeing the board.
+
 ### Painting
 - The TS Menu's Paint button places a palette and a marker:
   - the palette has a colour chooser and five colour disks;
@@ -566,12 +588,12 @@ What has been built, what is in progress, and where each build is. Updated as wo
 
 | Where | Version |
 |---|---|
-| Latest build (Builds/TheTunnelDev.apk) | 09.12.2026.2 (capped tubes: round U-turns, thinner; bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu). 08.12.2026.2 (HK97 in the Molecules list and the fifth built-in movie, HK97 assembly, plain and capped). 08.12.2026.1 (Poliovirus assembly: Capped puts in the 10 patterns and two random ones again; a double pinch with the free hand shows the held capsid's panel). 07.12.2026.1: the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
+| Latest build (Builds/TheTunnelDev.apk) | 15.12.2026.3 (the sixth built-in movie, Chiral separation: 15 green and 15 plum pentamers with reversed magnets; a leaderboard for the assembly movies; clean build, signed with the release key). 09.12.2026.2 (capped tubes: round U-turns, thinner; bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu). 08.12.2026.2 (HK97 in the Molecules list and the fifth built-in movie, HK97 assembly, plain and capped). 08.12.2026.1 (Poliovirus assembly: Capped puts in the 10 patterns and two random ones again; a double pinch with the free hand shows the held capsid's panel). 07.12.2026.1: the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
 | Meta store, ArtDev channel | 09.12.2026.2 (uploaded with Developer Hub on 09.12.2026; HK97 in the Molecules list and the HK97 assembly movie; capped tubes with round U-turns and bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu; the user started it from the store and it runs). 07.12.2026.1 (uploaded with Developer Hub on 07.12.2026; the Poliovirus assembly movie is back in the Tunnel, with a capsid that can be taken out, scaled and inspected; the headset is asked for sustained high speed and [FPS] lines say what was in view; not yet started from the store) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
 | Quest 3S "magenta" 3497C10HC4041K | 04.12.2026.2 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.71, reads the 7 shared states, logs [FPS] 72 of 72 once loaded; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026); also has the standalone Capsid Assembly app, 7fc8ac9, installed and running 07.12.2026) |
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
-| Quest 3 "home-set" 2G0YC1ZF760BMQ | 08.12.2026.2 (installed 08.12.2026; started without errors, not yet tried in the headset). 04.12.2026.4 (installed 04.12.2026; it came off USB before its first [FPS] line, so the launch and the speed request are not yet checked) |
+| Quest 3 "home-set" 2G0YC1ZF760BMQ | 15.12.2026.1 (installed 15.12.2026; Chiral separation, 12 of each). 08.12.2026.2 (installed 08.12.2026; started without errors, not yet tried in the headset). 04.12.2026.4 (installed 04.12.2026; it came off USB before its first [FPS] line, so the launch and the speed request are not yet checked) |
 | Quest 3 2G0YC1ZF7X0DTC | 03.12.2026.1 (launch-tested: starts, focused, reads the 7 shared states, no errors; no Space Setup floor arrived, as before; has Meta's speech recognizers, com.oculus.systemintelligence, including an on-device one) |
-| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 09.12.2026.2 (installed 09.12.2026; started without errors, 72 of 72 fps at the start; the user says the "Only the tubes" check box and the Sphere container work). 08.12.2026.1 (installed 08.12.2026; the user tried the double pinch on the held capsid and it works well. 07.12.2026.1: the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |
+| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 15.12.2026.3 (installed 16.12.2026; started without crashes after 30 s; not yet tried in the headset). 09.12.2026.2 (installed 09.12.2026; started without errors, 72 of 72 fps at the start; the user says the "Only the tubes" check box and the Sphere container work). 08.12.2026.1 (installed 08.12.2026; the user tried the double pinch on the held capsid and it works well. 07.12.2026.1: the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |

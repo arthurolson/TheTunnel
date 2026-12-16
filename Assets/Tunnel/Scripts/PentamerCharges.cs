@@ -18,6 +18,10 @@ using UnityEngine;
 /// assembly movie's pentamers (a penton and its five hexons, Tunnel > Movie > Build HK97 Assembly) use it too: their
 /// sides follow the hexons' zigzag, so each side's charges sit on the hexon edge the capsid's 2-fold axis crosses, and
 /// each side keeps that 2-fold axis.
+/// The Chiral separation movie's pentamers (Tunnel > Movie > Build Chiral Separation) are poliovirus pentamers in two
+/// colours, one of them with its magnets reversed (<see cref="reversed"/>): its "+" sits where the usual one has its "−"
+/// and the other way round, so two of a kind still hold together but a pentamer meeting one of the other kind finds
+/// "+" on "+" and "−" on "−" and is pushed away.
 /// </summary>
 public class PentamerCharges : MonoBehaviour
 {
@@ -71,6 +75,10 @@ public class PentamerCharges : MonoBehaviour
     [Tooltip("Which assembly movie's piece it is: the molecule its movie assembles (empty: Polio pentamer).")]
     string m_Family = "";
 
+    [SerializeField]
+    [Tooltip("Whether its magnets are reversed (the Chiral separation movie's second kind): each + where the usual pentamer has a −, and each − where it has a +.")]
+    bool m_Reversed;
+
     /// <summary>Meters per ångström in the pentamer's own units (at ×1 a 167 Å capsid is 20 cm, as in The Tunnel).</summary>
     public const float k_UnitsPerAngstrom = MoleculeToyGeometry.k_UnitsPerAngstrom;
 
@@ -103,7 +111,14 @@ public class PentamerCharges : MonoBehaviour
 
     public int count => m_Positions.Length;
     public Vector3 Position(int i) => m_Positions[i];
-    public int Sign(int i) => m_Signs[i];
+    /// <summary>Charge i's sign, +1 or -1 (reversed for a pentamer whose magnets are reversed).</summary>
+    public int Sign(int i) => m_Reversed ? -m_Signs[i] : m_Signs[i];
+
+    /// <summary>
+    /// Whether its magnets are reversed (the Chiral separation movie's second kind): it holds to pentamers of its own
+    /// kind and is pushed away by the others.
+    /// </summary>
+    public bool reversed => m_Reversed;
     public int Wall(int i) => m_Walls[i];
     public Vector3 WallNormal(int wall) => m_WallNormals[wall];
     public Vector3 capsidCentre => m_CapsidCentre;
@@ -169,13 +184,13 @@ public class PentamerCharges : MonoBehaviour
         holder.SetParent(transform, false);
         for (int i = 0; i < m_Positions.Length; i++)
         {
-            var peg = new GameObject(m_Signs[i] > 0 ? $"+ {i}" : $"- {i}", typeof(MeshFilter), typeof(MeshRenderer));
+            var peg = new GameObject(Sign(i) > 0 ? $"+ {i}" : $"- {i}", typeof(MeshFilter), typeof(MeshRenderer));
             peg.layer = gameObject.layer;
             peg.transform.SetParent(holder, false);
             peg.transform.SetLocalPositionAndRotation(m_Positions[i], Quaternion.FromToRotation(Vector3.up, Normal(i)));
             peg.GetComponent<MeshFilter>().sharedMesh = m_PegMesh;
             var renderer = peg.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = m_Signs[i] > 0 ? m_PlusMaterial : m_MinusMaterial;
+            renderer.sharedMaterial = Sign(i) > 0 ? m_PlusMaterial : m_MinusMaterial;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             m_Pegs.Add(peg.transform);
         }
@@ -327,6 +342,13 @@ public class PentamerCharges : MonoBehaviour
 
     /// <summary>Set by Tunnel > Movie > Build Pentamer Assembly.</summary>
     public void SetKind(int kind) => m_Kind = kind;
+
+    /// <summary>Set by Tunnel > Movie > Build Chiral Separation: its movie, and whether its magnets are reversed.</summary>
+    public void SetChiral(string family, bool reversed)
+    {
+        m_Family = family;
+        m_Reversed = reversed;
+    }
 
     /// <summary>Set by Tunnel > Movie > Build HK97 Assembly: its movie, and its sides' 2-fold axes.</summary>
     public void SetSides(string family, Vector3[] twoFolds)

@@ -65,6 +65,12 @@ public struct PentamerBond : INetworkSerializable, IEquatable<PentamerBond>
 /// (<see cref="molecule"/> "HK97 pentamer"): the same, with pentamers cut from the bacteriophage HK97 capsid, each a
 /// penton and its five hexons with magnets on its five zigzag sides, at ×3; its capped ones get their tube patterns
 /// chosen at Start (see <see cref="CapsomerTubes"/>). Only the one whose molecule the chosen movie assembles plays.
+/// The Chiral separation movie (<see cref="MovieDefinition.ChiralSeparation"/>) is a third (<see cref="molecule"/>
+/// "Chiral polio pentamer"), at ×3: the poliovirus pentamers in two kinds, told apart by colour (sage green and plum,
+/// plain or capped), the second with its magnets reversed (see <see cref="PentamerCharges.reversed"/>). Start puts in
+/// 15 of each (three more than a capsid needs, in a box as big as for 24): two of a kind hold together as before, a
+/// pentamer meeting one of the other kind is pushed away and never holds to it, so the two kinds sort themselves out
+/// as they assemble, each into capsids of its own colour. Once one kind has closed a capsid, Add pentamer adds the other.
 /// In a session the host decides the edges (when they form, their holds, when they come apart, the freezing) and
 /// everyone sees them; each headset moves the pentamers it simulates. Works when not connected too. Log tag [Movie].
 /// </summary>
@@ -75,6 +81,9 @@ public class PentamerAssembly : NetworkBehaviour
 
     /// <summary>The HK97 assembly movie's piece: one penton and the five hexons round it (see <see cref="CapsomerTubes"/>).</summary>
     public const string k_HK97Molecule = "HK97 pentamer";
+
+    /// <summary>The Chiral separation movie's pieces: poliovirus pentamers of two kinds, the second with its magnets reversed.</summary>
+    public const string k_ChiralMolecule = "Chiral polio pentamer";
 
     /// <summary>How many Start puts in an empty container, and how many make the capsid.</summary>
     public const int k_Count = 12;
@@ -168,6 +177,22 @@ public class PentamerAssembly : NetworkBehaviour
     [Tooltip("The frozen capsid (Toy_Polio capsid_Networked).")]
     GameObject m_CapsidPrefab;
 
+    [SerializeField]
+    [Tooltip("Chiral separation: the second kind's plain pentamer, its magnets reversed. Empty for a movie with one kind.")]
+    GameObject m_ReversedPentamer;
+
+    [SerializeField]
+    [Tooltip("Chiral separation: the second kind's capped pentamers 1 to 10, their magnets reversed.")]
+    GameObject[] m_ReversedCappedPentamers = new GameObject[0];
+
+    [SerializeField]
+    [Tooltip("Chiral separation: the capsid the second kind freezes into.")]
+    GameObject m_ReversedCapsidPrefab;
+
+    [SerializeField]
+    [Tooltip("Chiral separation: the two kinds' names (their colours), the usual one first, for the menu and the log.")]
+    string[] m_KindNames = { "green", "plum" };
+
     /// <summary>The pegs' length's range, as a fraction of the pentamer's width (the assembly menu's Charge length).</summary>
     public const float k_MinChargeLength = 0.02f, k_MaxChargeLength = 0.40f;
 
@@ -197,9 +222,69 @@ public class PentamerAssembly : NetworkBehaviour
     float m_NextReport;
     float m_ClosedAt = -1f;
     int m_Frozen;
+    // Chiral separation: capsids frozen of each kind since it started (the usual kind, the reversed one).
+    int m_FrozenUsual, m_FrozenReversed;
+
+    // The leaderboard (see AssemblyLeaderboard): this run's capsids so far, whether it is on the board yet, and the
+    // board as the host shares it (the best runs, as JSON), and which of the host's boards' versions that is.
+    readonly List<AssemblyCapsidStats> m_RunCapsids = new();
+    bool m_RunRecorded;
+    readonly NetworkVariable<Unity.Collections.FixedString4096Bytes> m_SharedBoard = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    string m_LocalBoard = "";
+    int m_BoardVersion = -1;
+    bool m_BoardSharedSpawned;
+    string m_BoardRead;
+    AssemblyBoard m_Board = new();
     PolioCapsid m_LastCapsid;
 
-    /// <summary>Whether the movie chosen on its container is this one (Poliovirus assembly, or HK97 assembly).</summary>
+    /// <summary>Whether it has two kinds of pentamer, the second with its magnets reversed (Chiral separation).</summary>
+    public bool twoKinds => m_ReversedPentamer != null;
+
+    /// <summary>Chiral separation: how many of each kind Start puts in, three more than a capsid needs.</summary>
+    public const int k_ChiralEach = 15;
+
+    /// <summary>How many Start puts in an empty container: 12, or 15 of each kind (Chiral separation).</summary>
+    public int startCount => twoKinds ? 2 * k_ChiralEach : k_Count;
+
+    /// <summary>
+    /// How many pieces the container is given room for when Start fills it: 12, or for Chiral separation 24 (its 30
+    /// pentamers go in a box as big as for 24, so they meet more often).
+    /// </summary>
+    public int roomFor => twoKinds ? 2 * k_Count : k_Count;
+
+    /// <summary>The movie's leaderboard as the host shares it: its best runs, Original and Capped (see <see cref="AssemblyLeaderboard"/>).</summary>
+    public AssemblyBoard board
+    {
+        get
+        {
+            string shared = IsSpawned ? m_SharedBoard.Value.ToString() : m_LocalBoard;
+            if (shared != m_BoardRead)
+            {
+                m_BoardRead = shared;
+                m_Board = AssemblyLeaderboard.Read(shared);
+            }
+            return m_Board;
+        }
+    }
+
+    /// <summary>Chiral separation: the two kinds' names, the usual one first (null for a movie with one kind).</summary>
+    public IList<string> kindNames => twoKinds ? m_KindNames : null;
+
+    /// <summary>Chiral separation: the colours the menu writes the two kinds' names in, lighter than their pentamers' so they read on it.</summary>
+    public static readonly string[] k_KindTextColours = { "#7FC487", "#C88FBE" };
+
+    /// <summary>Chiral separation: how many capsids of the usual kind, and of the reversed kind, have frozen since it started.</summary>
+    public (int usual, int reversed) frozenKinds => (m_FrozenUsual, m_FrozenReversed);
+
+    /// <summary>A kind's name (Chiral separation: its colour): the usual one, or the one with its magnets reversed.</summary>
+    public string KindName(bool reversed) => m_KindNames != null && m_KindNames.Length == 2 ? m_KindNames[reversed ? 1 : 0] : reversed ? "reversed" : "usual";
+
+    /// <summary>The second kind's prefabs (Chiral separation): the plain pentamer, the capped ones, the capsid.</summary>
+    public GameObject reversedPentamerPrefab => m_ReversedPentamer;
+    public IReadOnlyList<GameObject> reversedCappedPrefabs => m_ReversedCappedPentamers;
+    public GameObject reversedCapsidPrefab => m_ReversedCapsidPrefab;
+
+    /// <summary>Whether the movie chosen on its container is this one (Poliovirus assembly, HK97 assembly or Chiral separation).</summary>
     public bool active => m_Movie != null && m_Movie.definition.selfAssembly && string.Equals(m_Movie.definition.assembles, m_Molecule, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The molecule whose pieces this assembles: Polio pentamer, or HK97 pentamer.</summary>
@@ -320,8 +405,13 @@ public class PentamerAssembly : NetworkBehaviour
         int taken = m_Movie.EmptyAssembly(value ? "capped pentamers chosen" : "original pentamers chosen");
         string capped = chosenTubes
             ? "Capped: Start puts in 12 capped pentamers; their pentons have all 10 pentagon patterns of tubes and two of them again, their 60 hexons all 28 hexagon patterns twice and four again, chosen at random each Start, and the tubes join into loops when the capsid closes"
+            : twoKinds
+            ? $"Capped: Start puts in {k_ChiralEach} capped {KindName(false)} pentamers and {k_ChiralEach} capped {KindName(true)} ones (magnets reversed), each kind all 10 patterns of tubes and {k_ChiralEach - 10} of them again chosen at random, and the tubes join into loops when a capsid closes"
             : "Capped: Start puts in 12 capped pentamers, all 10 patterns of tubes and two of them again chosen at random, and the tubes join into loops when the capsid closes";
-        m_Movie.Announce($"{(value ? capped : "Original: Start puts in 12 plain pentamers")}." +
+        string original = twoKinds
+            ? $"Original: Start puts in {k_ChiralEach} plain {KindName(false)} pentamers and {k_ChiralEach} plain {KindName(true)} ones (magnets reversed)"
+            : "Original: Start puts in 12 plain pentamers";
+        m_Movie.Announce($"{(value ? capped : original)}." +
             (taken > 0 ? $" {taken} taken out of the container." : ""));
     }
 
@@ -395,7 +485,7 @@ public class PentamerAssembly : NetworkBehaviour
         }
         string word = shape == TunnelContainer.Shape.Sphere ? "sphere" : "box";
         Debug.Log($"[Movie] {m_Title}: moved from the {container.shape} to a {word} {newSize.x * 100f:0} cm across ({(IsSpawned ? "for everyone" : "not connected")})");
-        movie?.Announce($"{m_Title} in a {word} {newSize.x * 100f:0} cm across: Start fills it with 12 pentamers.");
+        movie?.Announce($"{m_Title} in a {word} {newSize.x * 100f:0} cm across: Start fills it with {startCount} pentamers.");
 
         // This container goes, with the pieces in it (a frozen capsid stays in the tunnel).
         foreach (var piece in m_Inside.ToList())
@@ -447,31 +537,63 @@ public class PentamerAssembly : NetworkBehaviour
 
     /// <summary>
     /// The prefabs Start puts in: 12 plain pentamers, or capped ones: each of the 10 patterns of tubes once, and two
-    /// different ones of them a second time, chosen at random each Start so that no pattern is favoured.
+    /// different ones of them a second time, chosen at random each Start so that no pattern is favoured (Chiral
+    /// separation: 15 of each kind, five patterns a second time).
     /// </summary>
     public List<GameObject> PiecesToStart()
     {
         if (capped && chosenTubes)
             return Enumerable.Repeat(m_CappedPentamers.First(p => p != null), k_Count).ToList();
+        // Chiral separation: 15 of each kind, the usual ones first.
+        int each = twoKinds ? k_ChiralEach : k_Count;
+        var pieces = PiecesToStart(m_Pentamer, m_CappedPentamers, each);
+        if (twoKinds)
+            pieces.AddRange(PiecesToStart(m_ReversedPentamer, m_ReversedCappedPentamers, each));
+        return pieces;
+    }
+
+    // One kind's (12, or 15): plain, or capped (the 10 patterns and as many different ones of them again as it takes).
+    List<GameObject> PiecesToStart(GameObject plain, GameObject[] cappedOnes, int count)
+    {
         if (capped)
         {
-            var patterns = m_CappedPentamers.Where(p => p != null).ToList();
-            var again = patterns.OrderBy(_ => UnityEngine.Random.value).Take(Mathf.Max(0, k_Count - patterns.Count)).ToList();
+            var patterns = cappedOnes.Where(p => p != null).ToList();
+            var again = patterns.OrderBy(_ => UnityEngine.Random.value).Take(Mathf.Max(0, count - patterns.Count)).ToList();
             if (again.Count > 0)
                 Debug.Log($"[Movie] {name}: Capped: the 10 patterns, and {string.Join(" and ", again.Select(p => p.name))} again");
             return patterns.Concat(again).ToList();
         }
-        return m_Pentamer != null ? Enumerable.Repeat(m_Pentamer, k_Count).ToList() : new List<GameObject>();
+        return plain != null ? Enumerable.Repeat(plain, count).ToList() : new List<GameObject>();
     }
 
     /// <summary>
     /// The piece Add pentamer puts in: a plain one, or the capped one there are fewest of in the container (HK97: with
-    /// the penton pattern there are fewest of, and hexon patterns chosen at random).
+    /// the penton pattern there are fewest of, and hexon patterns chosen at random). Chiral separation: of the kind
+    /// that has closed fewer capsids, so that once one kind has assembled the extra pentamers are of the other; when
+    /// both have closed as many, of the kind there are fewer of in the container (either, when there are as many).
     /// </summary>
     public Piece PieceToAdd()
     {
+        bool reversedOne = false;
+        if (twoKinds)
+        {
+            int usual = 0, reversedHere = 0;
+            foreach (var p in PentamerCharges.all)
+                if (Mine(p) && p.isActiveAndEnabled && p.body != null && m_Container != null && m_Container.Contains(p.body.worldCenterOfMass))
+                {
+                    if (p.reversed)
+                        reversedHere++;
+                    else
+                        usual++;
+                }
+            reversedOne = m_FrozenReversed != m_FrozenUsual
+                ? m_FrozenReversed < m_FrozenUsual
+                : reversedHere < usual || (reversedHere == usual && UnityEngine.Random.value < 0.5f);
+        }
+        var plain = reversedOne ? m_ReversedPentamer : m_Pentamer;
+        var cappedOnes = reversedOne ? m_ReversedCappedPentamers : m_CappedPentamers;
         if (!capped)
-            return new Piece { prefab = m_Pentamer };
+            return new Piece { prefab = plain };
         if (chosenTubes)
         {
             var pentons = new int[CapsomerTubes.k_PentonPatterns.Length];
@@ -484,11 +606,11 @@ public class PentamerAssembly : NetworkBehaviour
         }
         var here = new Dictionary<int, int>();
         foreach (var p in PentamerCharges.all)
-            if (p != null && p.isActiveAndEnabled && p.body != null && m_Container != null && m_Container.Contains(p.body.worldCenterOfMass))
+            if (p != null && p.isActiveAndEnabled && p.body != null && m_Container != null && m_Container.Contains(p.body.worldCenterOfMass) && p.reversed == reversedOne)
                 here[p.kind] = here.TryGetValue(p.kind, out int n) ? n + 1 : 1;
         return new Piece
         {
-            prefab = m_CappedPentamers.Where(p => p != null)
+            prefab = cappedOnes.Where(p => p != null)
                 .OrderBy(p => here.TryGetValue(p.GetComponent<PentamerCharges>().kind, out int n) ? n : 0).FirstOrDefault(),
         };
     }
@@ -496,7 +618,8 @@ public class PentamerAssembly : NetworkBehaviour
     /// <summary>A pentamer or capsid prefab of the movie's by its name in the Molecules list (as the starting state keeps them), or null.</summary>
     public GameObject PrefabNamed(string molecule)
     {
-        foreach (var prefab in m_CappedPentamers.Append(m_Pentamer).Append(m_CapsidPrefab))
+        foreach (var prefab in m_CappedPentamers.Append(m_Pentamer).Append(m_CapsidPrefab)
+            .Concat(m_ReversedCappedPentamers ?? new GameObject[0]).Append(m_ReversedPentamer).Append(m_ReversedCapsidPrefab))
             if (prefab != null && string.Equals(CapsidSites.MoleculeName(prefab), molecule, StringComparison.OrdinalIgnoreCase))
                 return prefab;
         return null;
@@ -509,6 +632,15 @@ public class PentamerAssembly : NetworkBehaviour
         m_Pentamer = pentamer;
         m_CappedPentamers = capped;
         m_CapsidPrefab = capsid;
+    }
+
+    /// <summary>Set by Tunnel > Movie > Build Chiral Separation: the second kind's pentamers (magnets reversed) and capsid, and the two kinds' names.</summary>
+    public void ConfigureReversed(GameObject pentamer, GameObject[] capped, GameObject capsid, string usualName, string reversedName)
+    {
+        m_ReversedPentamer = pentamer;
+        m_ReversedCappedPentamers = capped;
+        m_ReversedCapsidPrefab = capsid;
+        m_KindNames = new[] { usualName, reversedName };
     }
 
     /// <summary>Set by Tunnel > Movie > Build HK97 Assembly: which molecule it assembles and its movie's name.</summary>
@@ -572,6 +704,8 @@ public class PentamerAssembly : NetworkBehaviour
 
     void FixedUpdate()
     {
+        if (active && decides)
+            ShareBoard();
         if (!active)
         {
             if (bondCount > 0 && decides)
@@ -668,7 +802,9 @@ public class PentamerAssembly : NetworkBehaviour
     public void Began()
     {
         m_Clock = 0f;
-        m_Formed = m_KnockedApart = m_HoldsEnded = m_Frozen = 0;
+        m_Formed = m_KnockedApart = m_HoldsEnded = m_Frozen = m_FrozenUsual = m_FrozenReversed = 0;
+        m_RunCapsids.Clear();
+        m_RunRecorded = false;
         m_Closed = false;
         m_ClosedAt = -1f;
         m_NextReport = 30f;
@@ -788,6 +924,8 @@ public class PentamerAssembly : NetworkBehaviour
                 if (i == j)
                     continue;
                 var o = m_Inside[j];
+                if (o.reversed != p.reversed)
+                    continue; // Chiral separation: two kinds never hold together (their magnets push them apart)
                 if (Mathf.Abs(Mathf.Abs(o.transform.lossyScale.x) / scale - 1f) > 0.03f)
                     continue; // not the same size: they don't fit together
                 float distance = (o.worldCentre - p.worldCentre).magnitude;
@@ -930,18 +1068,72 @@ public class PentamerAssembly : NetworkBehaviour
             assembledAtUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             inContainer = (byte)Mathf.Min(255, already + 1),
         };
-        var capsid = PolioCapsid.Freeze(members, m_CapsidPrefab, record);
+        bool reversedKind = members[0].reversed;
+        var capsid = PolioCapsid.Freeze(members, reversedKind && m_ReversedCapsidPrefab != null ? m_ReversedCapsidPrefab : m_CapsidPrefab, record);
         if (capsid == null)
             return false;
         m_Frozen++;
+        if (reversedKind)
+            m_FrozenReversed++;
+        else
+            m_FrozenUsual++;
         m_ClosedAt = m_Clock;
         m_LastCapsid = capsid;
         foreach (var p in members)
             m_Inside.Remove(p);
         string loops = capsid.loops.Count > 0 ? $" Its tubes make {capsid.loopsNote}, each its own colour, a pulse running round each the way it goes (+ to −)." : "";
-        m_Movie.Announce($"The capsid is closed, {m_Clock:0} s after it started ({m_Formed} edges formed, {m_KnockedApart} knocked apart on the way), " +
-            $"and frozen into one molecule: take it out of the container by hand, and scale it with two hands.{loops}");
+        string which = twoKinds ? $"A {KindName(reversedKind)} capsid" : "The capsid";
+        string others = twoKinds ? $" {SortedNote()}" : "";
+        string onBoard = Record(capsid, reversedKind);
+        m_Movie.Announce($"{which} is closed, {m_Clock:0} s after it started ({m_Formed} edges formed, {m_KnockedApart} knocked apart on the way), " +
+            $"and frozen into one molecule: take it out of the container by hand, and scale it with two hands.{loops}{others}{onBoard}");
         return true;
+    }
+
+    /// <summary>
+    /// The leaderboard, on the host: a frozen capsid's numbers kept for this run; when the run is finished (its capsid,
+    /// or in Chiral separation the first capsid of each kind) it goes on the board. Returns what the menu says of it.
+    /// </summary>
+    string Record(PolioCapsid capsid, bool reversedKind)
+    {
+        string kind = twoKinds ? KindName(reversedKind) : "";
+        if (m_RunRecorded || m_RunCapsids.Any(c => c.kind == kind))
+            return "";
+        m_RunCapsids.Add(new AssemblyCapsidStats
+        {
+            kind = kind,
+            seconds = m_Clock,
+            loops = capsid.loops.Count,
+            longest = capsid.loops.Count > 0 ? capsid.loops.Max() : 0,
+        });
+        if (twoKinds && m_RunCapsids.Count < 2)
+            return $" When a {KindName(!reversedKind)} capsid closes too, the run goes on the leaderboard.";
+        m_RunRecorded = true;
+        var run = new AssemblyRun
+        {
+            name = AssemblyLeaderboard.PlayersNow(),
+            seconds = m_Clock,
+            capped = capped,
+            capsids = m_RunCapsids.OrderBy(c => c.kind == KindName(true) ? 1 : 0).ToList(),
+        };
+        var (place, of) = AssemblyLeaderboard.Add(m_Title, run);
+        ShareBoard();
+        return $" {(twoKinds ? "Both kinds have assembled: " : "")}{AssemblyLeaderboard.Ordinal(place)} of {of} on the {(run.capped ? "Capped" : "Original")} leaderboard, {run.seconds:0} s.";
+    }
+
+    // On the host: the board shared afresh when it has changed (a run just finished here or on another container).
+    void ShareBoard()
+    {
+        int version = AssemblyLeaderboard.Version(m_Title);
+        if (version == m_BoardVersion && IsSpawned == m_BoardSharedSpawned)
+            return;
+        m_BoardVersion = version;
+        m_BoardSharedSpawned = IsSpawned;
+        string shared = AssemblyLeaderboard.Shared(AssemblyLeaderboard.Load(m_Title));
+        if (IsSpawned)
+            m_SharedBoard.Value = new Unity.Collections.FixedString4096Bytes(shared);
+        else
+            m_LocalBoard = shared;
     }
 
     void Report()
@@ -965,9 +1157,30 @@ public class PentamerAssembly : NetworkBehaviour
                 else
                     weak++;
             var (pentamers, edges) = Largest();
-            return $"{m_Inside.Count} pentamer{(m_Inside.Count == 1 ? "" : "s")}; {held} edge{(held == 1 ? "" : "s")} held fast, {weak} by magnets only; " +
-                (pentamers >= k_Count && edges >= k_CapsidEdges ? "the capsid is closed" : $"largest piece {pentamers} of {k_Count}");
+            int reversedHere = m_Inside.Count(p => p != null && p.reversed);
+            string kinds = twoKinds ? $" ({m_Inside.Count - reversedHere} {KindName(false)}, {reversedHere} {KindName(true)})" : "";
+            string frozen = twoKinds && m_Frozen > 0 ? $"; {m_Frozen} capsid{(m_Frozen == 1 ? "" : "s")} frozen" : "";
+            return $"{m_Inside.Count} pentamer{(m_Inside.Count == 1 ? "" : "s")}{kinds}; {held} edge{(held == 1 ? "" : "s")} held fast, {weak} by magnets only; " +
+                (pentamers >= k_Count && edges >= k_CapsidEdges ? "the capsid is closed" : $"largest piece {pentamers} of {k_Count}") + frozen;
         }
+    }
+
+    /// <summary>
+    /// Chiral separation: how many capsids of each kind have frozen since it started (counted from the capsids in the
+    /// container), as "2 green capsids and 1 plum so far".
+    /// </summary>
+    public string SortedNote()
+    {
+        int usual = 0, reversedOnes = 0;
+        foreach (var c in PolioCapsid.all)
+            if (c != null && m_Container != null && m_Container.Contains(c.transform.position))
+            {
+                if (m_ReversedCapsidPrefab != null && c.title == m_ReversedCapsidPrefab.GetComponent<PolioCapsid>()?.title)
+                    reversedOnes++;
+                else if (m_CapsidPrefab != null && c.title == m_CapsidPrefab.GetComponent<PolioCapsid>()?.title)
+                    usual++;
+            }
+        return $"In the container: {usual} {KindName(false)} capsid{(usual == 1 ? "" : "s")} and {reversedOnes} {KindName(true)}.";
     }
 
     #endregion

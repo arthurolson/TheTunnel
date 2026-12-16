@@ -1020,7 +1020,9 @@ public class TunnelMovie : NetworkBehaviour
         int magnification = movie.sizeToUse;
         int before = CountAssembling(movie);
         int made = Scatter(prefab, 1, magnification, PieceRadius(prefab, magnification), 0.1f, go => PentamerAssembly.Apply(go, piece.tubes));
-        Announce(made > 0 ? $"Added {(assembly.capped ? CapsidSites.MoleculeName(prefab) : "a pentamer")}: {before + made} in the container."
+        string added = assembly.capped ? CapsidSites.MoleculeName(prefab)
+            : assembly.twoKinds && prefab.TryGetComponent(out PentamerCharges kind) ? $"a {assembly.KindName(kind.reversed)} pentamer" : "a pentamer";
+        Announce(made > 0 ? $"Added {added}: {before + made} in the container."
             : $"There was no room for another pentamer: {before} in the container (make it bigger).");
     }
 
@@ -1083,11 +1085,12 @@ public class TunnelMovie : NetworkBehaviour
         int magnification = movie.sizeToUse;
         var t = m_Container.transform;
         // At least 12 cm per magnification, and 3.75 pieces wide (the same for the poliovirus pentamers, 16 cm at ×5;
-        // HK97's pentamers are twice as wide).
+        // HK97's pentamers are twice as wide), for 12 pieces; Chiral separation as much more room as for 24 pieces (its
+        // 30 go in that box).
         var first = pieces[0].prefab;
         float pieceWidth = first != null && first.TryGetComponent(out PentamerCharges charges)
             ? charges.widthAngstroms * PentamerCharges.k_UnitsPerAngstrom * Mathf.Abs(first.transform.localScale.x) * magnification : 0f;
-        float side = Mathf.Max(0.12f * magnification, 3.75f * pieceWidth);
+        float side = Mathf.Max(0.12f * magnification, 3.75f * pieceWidth) * Mathf.Pow(Mathf.Max(1f, (assembly != null ? assembly.roomFor : pieces.Count) / (float)PentamerAssembly.k_Count), 1f / 3f);
         var size = t.lossyScale;
         // (A sphere as roomy as such a box: about 1.24 times as wide.)
         var wanted = m_Container.isBox
@@ -1120,8 +1123,15 @@ public class TunnelMovie : NetworkBehaviour
         }
         int made = pieces.Count - left.Count;
         string kind = assembly != null && assembly.capped ? "capped " : "";
-        Debug.Log($"[Movie] {name}: {movie.name}: put {made} {kind}pentamers in at ×{magnification}{grew}");
-        return $"{made} {kind}{Pieces(movie, made)} put in at ×{magnification}.{grew}";
+        string kinds = "";
+        if (assembly != null && assembly.twoKinds)
+        {
+            static bool Reversed(PentamerAssembly.Piece piece) => piece.prefab != null && piece.prefab.TryGetComponent(out PentamerCharges c) && c.reversed;
+            int reversedOnes = pieces.Count(Reversed) - left.Count(Reversed);
+            kinds = $" ({made - reversedOnes} {assembly.KindName(false)}, {reversedOnes} {assembly.KindName(true)} with their magnets reversed)";
+        }
+        Debug.Log($"[Movie] {name}: {movie.name}: put {made} {kind}pentamers in at ×{magnification}{kinds}{grew}");
+        return $"{made} {kind}{Pieces(movie, made)}{kinds} put in at ×{magnification}.{grew}";
     }
 
     // How far a self-assembly piece made from this prefab at this magnification reaches from its middle (meters): its

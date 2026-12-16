@@ -1078,6 +1078,50 @@ static class MovieBuilder
                 PentamerCharges.k_DefaultChargeLength * 100f, new[] { 2, 10, 20, 30, 40 }, "%", 1f);
             var (magnetStrength, magnetStrengthText) = AssemblySlider("Magnet Strength", -130f, PentamerAssembly.k_MinMagnetStrength * 20f, PentamerAssembly.k_MaxMagnetStrength * 20f,
                 20f, new[] { 10, 50, 100, 150 }, "%", 0.2f);
+            // Its leaderboard, under it (a canvas of its own, so a tap reaches it there): a header row, a tap on which
+            // opens or closes the runs under it (see AssemblyLeaderboard).
+            var boardObject = new GameObject("Leaderboard", typeof(RectTransform));
+            boardObject.layer = canvasObject.layer;
+            var boardCanvas = (RectTransform)boardObject.transform;
+            boardCanvas.SetParent(assemblyCanvas, false);
+            foreach (var type in new[] { typeof(Canvas), typeof(GraphicRaycaster), typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster) })
+            {
+                var source = control.GetComponent(type);
+                if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
+                    UnityEditorInternal.ComponentUtility.PasteComponentAsNew(boardObject);
+            }
+            var boardSize = new Vector2(k_CanvasSize.x, 600f);
+            boardCanvas.anchorMin = boardCanvas.anchorMax = boardCanvas.pivot = new Vector2(0.5f, 0.5f);
+            boardCanvas.sizeDelta = boardSize;
+            boardCanvas.localScale = Vector3.one;
+            boardCanvas.localRotation = Quaternion.identity;
+            boardCanvas.anchoredPosition = new Vector2(0f, -(assemblySize.y + boardSize.y) * 0.5f - 12f);
+            var boardRow = Object.Instantiate(rowTemplate, boardCanvas, false);
+            boardRow.name = "Leaderboard Row";
+            var boardRowRect = (RectTransform)boardRow.transform;
+            boardRowRect.anchorMin = boardRowRect.anchorMax = boardRowRect.pivot = new Vector2(0.5f, 0.5f);
+            boardRowRect.anchoredPosition = new Vector2(0f, boardSize.y * 0.5f - 32f);
+            boardRowRect.sizeDelta = new Vector2(560f, 56f);
+            var boardHeader = boardRow.GetComponent<Button>();
+            boardHeader.onClick = new Button.ButtonClickedEvent();
+            var boardHeaderLabel = boardRow.GetComponentInChildren<TMP_Text>(true);
+            boardHeaderLabel.text = "□  Leaderboard";
+            boardHeaderLabel.richText = true;
+            var boardBody = UiObject("Body", boardCanvas, new Vector2(0f, -34f), new Vector2(boardSize.x, boardSize.y - 68f));
+            var boardBackground = boardBody.gameObject.AddComponent<Image>();
+            boardBackground.sprite = menuPanel.sprite;
+            boardBackground.type = menuPanel.type;
+            boardBackground.color = menuPanel.color;
+            boardBackground.raycastTarget = false;
+            var boardText = Text(titleTemplate, boardBody, "Runs", "", Vector2.zero, new Vector2(boardSize.x - 50f, boardSize.y - 100f));
+            boardText.fontSize = 21f;
+            boardText.fontStyle = FontStyles.Normal;
+            boardText.alignment = TextAlignmentOptions.TopLeft;
+            boardText.textWrappingMode = TextWrappingModes.Normal;
+            boardText.raycastTarget = false;
+            boardBody.gameObject.SetActive(false);
+            component.ConfigureLeaderboard(boardHeader, boardBody.gameObject, boardText);
+
             assemblyMenu.SetActive(false);
             component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText, boxRow, sphereRow);
             PrefabUtility.SaveAsPrefabAsset(panel, k_PanelPath);

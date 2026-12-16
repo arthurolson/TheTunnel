@@ -21,7 +21,7 @@ public enum MovieColourEffect : byte
 /// binding time), how a receptor shows what is bound to it (its colour), the magnification its molecules are made at
 /// (choosing it sets the Molecules list's Magnification to it), and, for a movie someone made with the New movie menu,
 /// how many of each fill the container and the container's medium and heat to start with.
-/// The five built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly and HK97 assembly) are always there; the ones people make
+/// The six built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly, HK97 assembly and Chiral separation) are always there; the ones people make
 /// are stored on the host (see <see cref="MovieLibrary"/>) and shared with everyone.
 /// A movie can instead show a molecule's orbitals (<see cref="orbitals"/>, Atorvastatin orbitals): nothing binds; the
 /// molecule and one of its molecular orbitals are shown in the container, with their own menu (see
@@ -38,6 +38,7 @@ public class MovieDefinition
     public const string k_AtorvastatinOrbitalsId = "atorvastatin-orbitals";
     public const string k_PoliovirusAssemblyId = "poliovirus-assembly";
     public const string k_HK97AssemblyId = "hk97-assembly";
+    public const string k_ChiralSeparationId = "chiral-separation";
 
     [Tooltip("Stays the same for the movie's life: 'antibody-action', 'ligand-binding' or 'user-...'.")]
     public string id;
@@ -177,12 +178,34 @@ public class MovieDefinition
         colour = new Color(0.55f, 0.85f, 0.7f, 1f),
     };
 
-    /// <summary>The five built-in movies, in the order the menu lists them.</summary>
-    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly };
+    /// <summary>
+    /// Chiral separation: as Poliovirus assembly at ×3 (a pentamer about 9.5 cm across, the capsid 18 cm), with two
+    /// kinds of pentamer told apart by colour, sage green and plum (plain or capped), the plum ones with their magnets
+    /// reversed (each + where the green ones have a −): two of a kind hold together, one meeting the other kind is
+    /// pushed away, so as they assemble the two kinds sort themselves into capsids of one colour each. Start puts 15 of
+    /// each in an empty container (30, in a box as big as for 24) and shakes it; carrying or shaking the container by hand shakes them too.
+    /// </summary>
+    public static MovieDefinition ChiralSeparation => new()
+    {
+        id = k_ChiralSeparationId,
+        name = "Chiral separation",
+        builtIn = true,
+        receptor = "",
+        binder = "",
+        assembles = PentamerAssembly.k_ChiralMolecule,
+        receptors = 2 * PentamerAssembly.k_ChiralEach,
+        magnification = 3,
+        siteDiameter = PentamerCharges.k_DefaultChargeSize,
+        bindingTime = PentamerAssembly.k_DefaultHoldTime,
+        colour = new Color(0.62f, 0.5f, 0.66f, 1f),
+    };
+
+    /// <summary>The six built-in movies, in the order the menu lists them.</summary>
+    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly, ChiralSeparation };
 
     /// <summary>Whether this id is a built-in movie's (they can't be deleted).</summary>
     public static bool IsBuiltInId(string id) => id == k_AntibodyActionId || id == k_LigandBindingId || id == k_AtorvastatinOrbitalsId || id == k_PoliovirusAssemblyId
-        || id == k_HK97AssemblyId;
+        || id == k_HK97AssemblyId || id == k_ChiralSeparationId;
 
     /// <summary>Whether a molecule with binding sites takes part in this movie as its receptor.</summary>
     public bool Includes(CapsidSites capsid)
