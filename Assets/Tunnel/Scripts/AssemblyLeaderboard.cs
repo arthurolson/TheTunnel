@@ -66,12 +66,20 @@ public static class AssemblyLeaderboard
     static readonly Dictionary<string, AssemblyBoard> s_Boards = new();
     static readonly Dictionary<string, int> s_Versions = new();
 
+    // The last movie asked about and its file, so asking every physics step (PentamerAssembly.ShareBoard) makes no garbage.
+    static string s_LastMovie, s_LastFolder, s_LastPath;
+
     static string PathFor(string movie)
     {
+        if (s_LastPath != null && movie == s_LastMovie && folder == s_LastFolder)
+            return s_LastPath;
         var safe = new StringBuilder();
         foreach (char c in movie ?? "")
             safe.Append(char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-');
-        return Path.Combine(folder, $"{safe}.json");
+        s_LastMovie = movie;
+        s_LastFolder = folder;
+        s_LastPath = Path.Combine(folder, $"{safe}.json");
+        return s_LastPath;
     }
 
     /// <summary>A movie's whole board, as this headset keeps it (read from its file the first time).</summary>

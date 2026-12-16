@@ -11,7 +11,9 @@ using UnityEngine.XR.OpenXR.Features.Extensions.PerformanceSettings;
 /// time (<see cref="ViewInventory"/>), so how each activity and each thing runs can be read back afterwards with adb
 /// logcat. Each headset measures its own frames; nothing is shared. It also asks the headset to keep its processor and
 /// graphics chip at a sustained high speed (OpenXR performance settings) rather than the low speed it otherwise picks,
-/// and logs the headset's warnings when it gets too hot or can't keep up.
+/// and logs the headset's warnings when it gets too hot or can't keep up. It also turns on fixed foveated rendering:
+/// the edges of each eye's view, which the lenses blur anyway, are drawn with fewer pixels, so crowded scenes cost the
+/// graphics chip less.
 /// </summary>
 public class FrameRateReadout : MonoBehaviour
 {
@@ -26,7 +28,13 @@ public class FrameRateReadout : MonoBehaviour
     [Tooltip("How often a summary is written to the log (seconds).")]
     float m_LogInterval = 10f;
 
+    [SerializeField]
+    [Range(0f, 1f)]
+    [Tooltip("How strongly the edges of view are drawn with fewer pixels: 0 off, 0.5 Meta's medium level, 1 the most.")]
+    float m_Foveation = 0.5f;
+
     static readonly List<XRDisplaySubsystem> s_Displays = new();
+    bool m_FoveationSet;
 
     readonly ViewInventory m_View = new();
     bool m_LevelsAsked;
@@ -137,6 +145,7 @@ public class FrameRateReadout : MonoBehaviour
         m_LogSlowest = Mathf.Max(m_LogSlowest, dt);
 
         AskForLevels();
+        SetFoveation();
 
         if (m_Time >= m_LabelInterval)
         {
@@ -155,8 +164,10 @@ public class FrameRateReadout : MonoBehaviour
             float lowest = m_LogLowest == float.MaxValue ? m_LogFrames / m_LogTime : m_LogLowest;
             float display = displayRate;
             string of = display > 0f ? $" (display {display:0} Hz)" : "";
+            var (assemblyMs, assemblySteps) = PentamerAssembly.TakeStepTime();
+            string assembly = assemblySteps > 0 ? $"; assembly movie {assemblyMs:0.00} ms a physics step ({assemblySteps} steps)" : "";
             Debug.Log($"[FPS] {m_LogFrames / m_LogTime:0.0} fps over {m_LogTime:0} s{of}, " +
-                $"lowest half second {lowest:0} fps, slowest frame {m_LogSlowest * 1000f:0} ms; {m_View.Summary()}");
+                $"lowest half second {lowest:0} fps, slowest frame {m_LogSlowest * 1000f:0} ms; {m_View.Summary()}{assembly}");
             ResetLog();
         }
     }
@@ -170,7 +181,8 @@ public class FrameRateReadout : MonoBehaviour
         m_Time = 0f;
         m_Slowest = 0f;
         ResetLog();
-        // Back from the background: ask for the speeds again.
+        // Back from the background: ask for the speeds (and the foveation) again.
+        m_FoveationSet = false;
         m_LevelsAsked = false;
         m_LevelTries = 0;
     }
@@ -202,9 +214,27 @@ public class FrameRateReadout : MonoBehaviour
         }
     }
 
+    // Once the headset's display is running.
+    void SetFoveation()
+    {
+        if (m_FoveationSet)
+            return;
+        SubsystemManager.GetSubsystems(s_Displays);
+        foreach (var display in s_Displays)
+        {
+            if (!display.running)
+                continue;
+            display.foveatedRenderingFlags = XRDisplaySubsystem.FoveatedRenderingFlags.None; // fixed: no eye tracking
+            display.foveatedRenderingLevel = m_Foveation;
+            m_FoveationSet = true;
+            Debug.Log($"[FPS] fixed foveated rendering at level {display.foveatedRenderingLevel:0.##} (asked for {m_Foveation:0.##})");
+        }
+    }
+
     void ResetLog()
     {
         m_View.Reset();
+        PentamerAssembly.TakeStepTime();
         m_LogFrames = 0;
         m_LogTime = 0f;
         m_LogSlowest = 0f;

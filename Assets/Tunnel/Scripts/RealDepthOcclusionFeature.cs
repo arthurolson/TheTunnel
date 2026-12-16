@@ -108,6 +108,13 @@ public class RealDepthOcclusionFeature : ScriptableRendererFeature
             if (debug)
                 builder.SetRenderAttachment(resources.activeColorTexture, 0, AccessFlags.ReadWrite);
             builder.SetRenderAttachmentDepth(resources.activeDepthTexture, AccessFlags.ReadWrite);
+            // Foveated like URP's own passes (fewer pixels at the edges of view), so the depth goes into the same render
+            // pass as the scene drawn after it, rather than one of its own that writes the depth out and reads it back.
+            var cameraData = frameData.Get<UniversalCameraData>();
+            // (URP's passes also leave it off on a mobile headset whose viewport is scaled by dynamic resolution, which
+            // the Tunnel doesn't use.)
+            if (cameraData.xr.enabled)
+                builder.EnableFoveatedRasterization(cameraData.xr.supportsFoveatedRendering);
             builder.SetRenderFunc((PassData data, RasterGraphContext context) =>
             {
                 // Debug: the green depth probe first, then the red tint over everything.

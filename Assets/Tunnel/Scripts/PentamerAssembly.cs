@@ -212,6 +212,47 @@ public class PentamerAssembly : NetworkBehaviour
     TunnelMovie m_Movie;
     TunnelContainer m_Container;
     readonly List<PentamerCharges> m_Inside = new();
+
+    // What the edges and magnets need of each pentamer inside (m_Snapshots[i] is m_Inside[i]'s), worked out once a
+    // physics step rather than once for each pair, and the edges as a set, so the 30 pentamers of Chiral separation
+    // (870 pairs, 100 pairs of charges each) take a few milliseconds a step rather than most of a frame.
+    sealed class Snapshot
+    {
+        public bool valid;
+        public Vector3 centre;
+        public float scale, width, metersPerAngstrom;
+        public ulong key;
+        public Vector3[] at = Array.Empty<Vector3>(), tip = Array.Empty<Vector3>();
+        public int[] sign = Array.Empty<int>();
+        // For the magnets: whether it is pushed here (simulated here, not in a hand), how strongly, its softening and
+        // reach (squared), its centre of mass, and what it has felt this step.
+        public bool receives, pulled;
+        public float kqq, eps2, reach2;
+        public Vector3 centreOfMass, force, torque;
+    }
+
+    readonly List<Snapshot> m_Snapshots = new();
+    readonly HashSet<(ulong, ulong)> m_Bonded = new();
+    readonly Dictionary<ulong, int> m_PieceSizes = new(), m_PieceEdges = new();
+    readonly List<ulong> m_KeyList = new();
+    readonly HashSet<(ulong, ulong)> m_WantedJoints = new();
+    readonly List<(ulong, ulong)> m_JointKeys = new();
+
+    /// <summary>
+    /// How long the assembly movies' own work took on this headset (milliseconds, all containers together), and in how
+    /// many physics steps, since <see cref="TakeStepTime"/> last asked: the frame rate log shows it.
+    /// </summary>
+    static double s_StepMilliseconds;
+    static int s_Steps;
+
+    /// <summary>The assembly movies' own time per physics step since the last call (ms), and the steps; then starts again.</summary>
+    public static (double millisecondsPerStep, int steps) TakeStepTime()
+    {
+        var result = (s_Steps > 0 ? s_StepMilliseconds / s_Steps : 0.0, s_Steps);
+        s_StepMilliseconds = 0.0;
+        s_Steps = 0;
+        return result;
+    }
     readonly HashSet<(ulong, ulong)> m_BrokeHere = new();
     readonly Dictionary<(ulong, ulong), Joint> m_Joints = new();
     float m_JointStrength = 1f;
@@ -715,6 +756,15 @@ public class PentamerAssembly : NetworkBehaviour
             return;
         }
 
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        Step();
+        s_StepMilliseconds += (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        s_Steps++;
+    }
+
+    // One physics step of the movie (while it is the container's movie).
+    void Step()
+    {
         m_Inside.Clear();
         foreach (var p in PentamerCharges.all)
             if (p != null && p.isActiveAndEnabled && p.body != null && m_Container.Contains(p.body.worldCenterOfMass) && Mine(p))
@@ -813,14 +863,6 @@ public class PentamerAssembly : NetworkBehaviour
 
     static (ulong, ulong) Pair(ulong x, ulong y) => x < y ? (x, y) : (y, x);
 
-    bool Bonded(ulong x, ulong y)
-    {
-        for (int i = 0; i < bondCount; i++)
-            if (Bond(i).Joins(x, y))
-                return true;
-        return false;
-    }
-
     // Edges whose pentamers are gone or have left the container.
     void Prune()
     {
@@ -913,28 +955,34 @@ public class PentamerAssembly : NetworkBehaviour
     // Pairs of pentamers that have come together as they sit in the intact capsid.
     void FindNew()
     {
+        TakeSnapshots(false);
+        RefreshBonded();
         for (int i = 0; i < m_Inside.Count; i++)
         {
             var p = m_Inside[i];
+            var sp = m_Snapshots[i];
+            if (!sp.valid)
+                continue;
             float tolerance = AlignDistance(p);
-            float scale = Mathf.Abs(p.transform.lossyScale.x);
+            float scale = sp.scale;
             float apart = p.neighbourDistance * scale;
             for (int j = 0; j < m_Inside.Count; j++)
             {
                 if (i == j)
                     continue;
                 var o = m_Inside[j];
-                if (o.reversed != p.reversed)
+                var so = m_Snapshots[j];
+                if (!so.valid || o.reversed != p.reversed)
                     continue; // Chiral separation: two kinds never hold together (their magnets push them apart)
-                if (Mathf.Abs(Mathf.Abs(o.transform.lossyScale.x) / scale - 1f) > 0.03f)
+                if (Mathf.Abs(so.scale / scale - 1f) > 0.03f)
                     continue; // not the same size: they don't fit together
-                float distance = (o.worldCentre - p.worldCentre).magnitude;
+                float distance = (so.centre - sp.centre).magnitude;
                 if (Mathf.Abs(distance - apart) > tolerance * 1.5f)
                     continue;
-                ulong pk = p.key, ok = o.key;
+                ulong pk = sp.key, ok = so.key;
                 if (pk > ok)
                     continue; // each pair once, from the one with the smaller key
-                if (Bonded(pk, ok) || (m_RestUntil.TryGetValue(Pair(pk, ok), out float rest) && m_Clock < rest))
+                if (m_Bonded.Contains(Pair(pk, ok)) || (m_RestUntil.TryGetValue(Pair(pk, ok), out float rest) && m_Clock < rest))
                     continue;
                 int best = -1;
                 float bestAngle = m_AlignAngle;
@@ -959,6 +1007,7 @@ public class PentamerAssembly : NetworkBehaviour
                 }
                 float hold = m_Movie.bindingTime;
                 AddBond(new PentamerBond { a = pk, b = ok, pose = (byte)best, held = true, heldUntil = start + hold });
+                m_Bonded.Add(Pair(pk, ok));
                 m_Formed++;
                 var (d0, a0) = OutOfLine(p, o, best);
                 Debug.Log($"[Movie] {name}: {m_Title}: two pentamers came together at {m_Clock:0} s ({d0 * 100f:0.0} cm, {a0:0}° from their places); " +
@@ -993,9 +1042,13 @@ public class PentamerAssembly : NetworkBehaviour
             if (ra != rb)
                 m_Parent[ra] = rb;
         }
-        var sizes = new Dictionary<ulong, int>();
-        var edges = new Dictionary<ulong, int>();
-        foreach (var key in m_Parent.Keys.ToList())
+        var sizes = m_PieceSizes;
+        var edges = m_PieceEdges;
+        sizes.Clear();
+        edges.Clear();
+        m_KeyList.Clear();
+        m_KeyList.AddRange(m_Parent.Keys);
+        foreach (var key in m_KeyList)
         {
             ulong r = Root(key);
             sizes[r] = sizes.TryGetValue(r, out int n) ? n + 1 : 1;
@@ -1010,8 +1063,18 @@ public class PentamerAssembly : NetworkBehaviour
         }
         if (sizes.Count == 0)
             return (0, 0);
-        var largest = sizes.OrderByDescending(s => s.Value).ThenByDescending(s => edges.TryGetValue(s.Key, out int e) ? e : 0).First();
-        return (largest.Value, edges.TryGetValue(largest.Key, out int count) ? count : 0);
+        // The most pentamers, then the most edges.
+        int bestSize = -1, bestEdges = -1;
+        foreach (var piece in sizes)
+        {
+            int pieceEdges = edges.TryGetValue(piece.Key, out int e) ? e : 0;
+            if (piece.Value > bestSize || (piece.Value == bestSize && pieceEdges > bestEdges))
+            {
+                bestSize = piece.Value;
+                bestEdges = pieceEdges;
+            }
+        }
+        return (bestSize, bestEdges);
     }
 
     void Count()
@@ -1194,7 +1257,8 @@ public class PentamerAssembly : NetworkBehaviour
     // (Every edge has a joint: a fixed one while it is held fast, then its magnets' seat.)
     void SyncJoints()
     {
-        var wanted = new HashSet<(ulong, ulong)>();
+        var wanted = m_WantedJoints;
+        wanted.Clear();
         // When the assembly menu's Magnet strength changes, the edges already together take it at once.
         bool restrength = !Mathf.Approximately(m_JointStrength, magnets);
         m_JointStrength = magnets;
@@ -1230,7 +1294,9 @@ public class PentamerAssembly : NetworkBehaviour
             m_Joints[key] = bond.held ? Join(a, b, bond.pose) : Seat(a, b, bond.pose);
             m_BrokeHere.Remove(key);
         }
-        foreach (var key in m_Joints.Keys.ToList())
+        m_JointKeys.Clear();
+        m_JointKeys.AddRange(m_Joints.Keys);
+        foreach (var key in m_JointKeys)
         {
             if (wanted.Contains(key))
                 continue;
@@ -1375,14 +1441,22 @@ public class PentamerAssembly : NetworkBehaviour
 
     void ApplyMagnets()
     {
+        // Joining edges may have just put pentamers exactly in place: where everything is now.
+        TakeSnapshots(true);
+        RefreshBonded();
+        float length = chargeLength;
         for (int i = 0; i < m_Inside.Count; i++)
         {
             var p = m_Inside[i];
-            if (!SimulatedHere(p) || (p.physics != null && p.physics.isHeld))
+            var sp = m_Snapshots[i];
+            sp.force = sp.torque = Vector3.zero;
+            sp.pulled = false;
+            sp.receives = sp.valid && SimulatedHere(p) && !(p.physics != null && p.physics.isHeld);
+            if (!sp.receives)
                 continue;
             float L = ScaleOf(p);
             float D = DensityFor(L);
-            float metersPerAngstrom = p.metersPerAngstrom;
+            float metersPerAngstrom = sp.metersPerAngstrom;
             float eps = m_Softening * metersPerAngstrom, r0 = m_PairSeparation * metersPerAngstrom;
             // The force law F = K q q' r / (r² + ε²)^(3/2) (an inverse square, softened within the magnet's own size ε
             // so it falls smoothly to nothing where a + sits on a −), with each charge q = M L³ and K fixed so that
@@ -1391,34 +1465,130 @@ public class PentamerAssembly : NetworkBehaviour
             float soft0 = r0 * r0 + eps * eps;
             float K = m_MagnetAcceleration * referenceMass * soft0 * Mathf.Sqrt(soft0) / (r0 * L * L);
             float q = m_MagnetStrength * L * L * L;
-            float kqq = K * q * q * magnets;
-            // Each charge is a peg from its place in the wall straight out, this long; two pull (or push) from their
-            // nearest points.
-            float pegP = chargeLength * p.width;
-            float reach = m_Reach * p.width + 2f * pegP;
-            for (int j = 0; j < m_Inside.Count; j++)
+            sp.kqq = K * q * q * magnets;
+            sp.eps2 = eps * eps;
+            // It feels the magnets of the pentamers whose middles are within this of its own.
+            float reach = m_Reach * sp.width + 2f * length * sp.width;
+            sp.reach2 = reach * reach;
+            sp.centreOfMass = p.body.worldCenterOfMass;
+        }
+
+        // Each charge is a peg from its place in the wall straight out (at to tip); two pull (or push) from their
+        // nearest points. Each pair of pentamers is worked out once, for both: what one feels at its point, the other
+        // feels at its own, the other way (each with its own pentamer's strength and softening).
+        for (int i = 0; i < m_Inside.Count; i++)
+        {
+            var sp = m_Snapshots[i];
+            if (!sp.valid)
+                continue;
+            for (int j = i + 1; j < m_Inside.Count; j++)
             {
-                if (i == j)
+                var so = m_Snapshots[j];
+                if (!so.valid || !(sp.receives || so.receives))
                     continue;
-                var o = m_Inside[j];
-                if ((o.worldCentre - p.worldCentre).sqrMagnitude > reach * reach || Bonded(p.key, o.key))
+                float apart2 = (so.centre - sp.centre).sqrMagnitude;
+                bool toP = sp.receives && apart2 <= sp.reach2, toO = so.receives && apart2 <= so.reach2;
+                if (!(toP || toO) || m_Bonded.Contains(Pair(sp.key, so.key)))
                     continue;
-                float pegO = chargeLength * o.width;
-                for (int c = 0; c < p.count; c++)
+                sp.pulled |= toP;
+                so.pulled |= toO;
+                Vector3 forceP = Vector3.zero, torqueP = Vector3.zero, forceO = Vector3.zero, torqueO = Vector3.zero;
+                for (int c = 0; c < sp.at.Length; c++)
                 {
-                    var x = p.WorldPosition(c);
-                    var xTip = x + p.WorldNormal(c) * pegP;
-                    for (int k = 0; k < o.count; k++)
+                    var x = sp.at[c];
+                    var xTip = sp.tip[c];
+                    int signP = sp.sign[c];
+                    for (int k = 0; k < so.at.Length; k++)
                     {
-                        var y = o.WorldPosition(k);
-                        var (at, from) = Nearest(x, xTip, y, y + o.WorldNormal(k) * pegO);
+                        var (at, from) = Nearest(x, xTip, so.at[k], so.tip[k]);
                         var d = at - from;
-                        float soft = d.sqrMagnitude + eps * eps;
-                        // Like charges push apart (along d), unlike pull together.
-                        p.body.AddForceAtPosition(d * (kqq * p.Sign(c) * o.Sign(k) / (soft * Mathf.Sqrt(soft))), at, ForceMode.Force);
+                        float d2 = d.sqrMagnitude;
+                        float signs = signP * so.sign[k];
+                        // Like charges push apart (along d for this one, against it for the other), unlike pull together.
+                        if (toP)
+                        {
+                            float soft = d2 + sp.eps2;
+                            var f = d * (sp.kqq * signs / (soft * Mathf.Sqrt(soft)));
+                            forceP += f;
+                            torqueP += Vector3.Cross(at - sp.centreOfMass, f);
+                        }
+                        if (toO)
+                        {
+                            float soft = d2 + so.eps2;
+                            var f = d * (-so.kqq * signs / (soft * Mathf.Sqrt(soft)));
+                            forceO += f;
+                            torqueO += Vector3.Cross(from - so.centreOfMass, f);
+                        }
                     }
                 }
+                sp.force += forceP;
+                sp.torque += torqueP;
+                so.force += forceO;
+                so.torque += torqueO;
             }
+        }
+
+        // All of a pentamer's pulls add up to one push through its centre of mass and one twist about it: the same
+        // motion as pushing at each place, in two calls to the physics rather than a hundred for each neighbour.
+        for (int i = 0; i < m_Inside.Count; i++)
+        {
+            var sp = m_Snapshots[i];
+            if (!sp.receives || !sp.pulled)
+                continue;
+            var body = m_Inside[i].body;
+            body.AddForce(sp.force, ForceMode.Force);
+            body.AddTorque(sp.torque, ForceMode.Force);
+        }
+    }
+
+    // Where each pentamer inside is now (and with charges, each charge's peg and sign), for FindNew and ApplyMagnets.
+    void TakeSnapshots(bool charges)
+    {
+        float length = chargeLength;
+        while (m_Snapshots.Count < m_Inside.Count)
+            m_Snapshots.Add(new Snapshot());
+        for (int i = 0; i < m_Inside.Count; i++)
+        {
+            var p = m_Inside[i];
+            var s = m_Snapshots[i];
+            s.valid = p != null;
+            if (!s.valid)
+                continue;
+            var t = p.transform;
+            s.centre = p.worldCentre;
+            s.scale = Mathf.Abs(t.lossyScale.x);
+            s.metersPerAngstrom = p.metersPerAngstrom;
+            s.width = p.width;
+            s.key = p.key;
+            if (!charges)
+                continue;
+            int n = p.count;
+            if (s.at.Length != n)
+            {
+                s.at = new Vector3[n];
+                s.tip = new Vector3[n];
+                s.sign = new int[n];
+            }
+            var rotation = t.rotation;
+            float peg = length * s.width;
+            for (int c = 0; c < n; c++)
+            {
+                var at = p.WorldPosition(c);
+                s.at[c] = at;
+                s.tip[c] = at + rotation * p.Normal(c) * peg;
+                s.sign[c] = p.Sign(c);
+            }
+        }
+    }
+
+    // The pairs joined by an edge now.
+    void RefreshBonded()
+    {
+        m_Bonded.Clear();
+        for (int i = 0; i < bondCount; i++)
+        {
+            var bond = Bond(i);
+            m_Bonded.Add(Pair(bond.a, bond.b));
         }
     }
 
