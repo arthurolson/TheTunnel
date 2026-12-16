@@ -421,9 +421,10 @@ What has been built, what is in progress, and where each build is. Updated as wo
     remove the .htaccess.
 - **Tests:** TouchControlsTests (38 checks) and LeaderboardTests pass, as does the mouse test, and
   Tools/GoogleSheet/test_code_gs.js passes.
-- **Not yet done:** the lab site still has the 7b8bd32 build, so its runs reach the Sheet without settings. The
-  f9c31ee build is in Builds/CapsidAssemblyWeb and goes up with the rsync above (needs the VPN; ssh timed out on
-  10.12.2026).
+- **Deployed 16.12.2026:** the lab site has the f9c31ee build, so runs reach the Sheet with their settings; runs
+  before then keep those columns blank. The deploy needs ssh to ccsb, which works from the TSRI Wi-Fi and wired network
+  but times out from the BYOD Wi-Fi and the VPN. The site as it was is backed up in
+  ~/capsid-assembly-backup-20261216-151221 on ccsb.
 - **Untested:** the leaderboard popup and the name box after a real run on a phone, the settings columns as seen in the
   Sheet (the Drive connector couldn't sign in), and Quest browsers keeping the desktop layout.
 
