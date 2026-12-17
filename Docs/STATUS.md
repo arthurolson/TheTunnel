@@ -421,12 +421,12 @@ What has been built, what is in progress, and where each build is. Updated as wo
     remove the .htaccess.
 - **Tests:** TouchControlsTests (38 checks) and LeaderboardTests pass, as does the mouse test, and
   Tools/GoogleSheet/test_code_gs.js passes.
-- **Deployed 16.12.2026:** the lab site has the f9c31ee build, so runs reach the Sheet with their settings; runs
-  before then keep those columns blank. The deploy needs ssh to ccsb, which works from the TSRI Wi-Fi and wired network
+- **Deployed 16.12.2026:** the lab site has the f9c31ee build, and the Sheet's web app the settings version of Code.gs
+  (until then the /exec address still ran the 7b8bd32 script). The user played a run and every settings column was
+  filled; runs before 16.12.2026 16:00 keep those columns blank. The deploy needs ssh to ccsb, which works from the TSRI Wi-Fi and wired network
   but times out from the BYOD Wi-Fi and the VPN. The site as it was is backed up in
   ~/capsid-assembly-backup-20261216-151221 on ccsb.
-- **Untested:** the leaderboard popup and the name box after a real run on a phone, the settings columns as seen in the
-  Sheet (the Drive connector couldn't sign in), and Quest browsers keeping the desktop layout.
+- **Untested:** the leaderboard popup and the name box after a real run on a phone, and Quest browsers keeping the desktop layout.
 
 ### HK97 assembly (the fifth built-in 3D movie, 08.12.2026.2)
 - HK97 (the bacteriophage HK97 capsid, T=7, from the Mol* export HI97.glb) is in the Molecules list under viral capsids.
