@@ -483,6 +483,35 @@ What has been built, what is in progress, and where each build is. Updated as wo
   crashes; not yet tried in the headset: the 15 of each, Add pentamer's kind, the leaderboard, and a second headset
   seeing the board.
 
+### Click chemistry (segment 1, and the seventh built-in 3D movie, 18.12.2026, in 18.12.2026.1)
+- A saved state, "Click chemistry" (20261218-210009-gwg, kept in Docs/ClickChemistry), is State 8 with its first
+  segment given over to K. Barry Sharpless's click chemistry (Nobel Prize in Chemistry 2022, his second, with Morten
+  Meldal and Carolyn Bertozzi). It is saved in the Editor's own saved states only: not yet in the shared repository or on
+  a headset.
+- Four Viewer images of our own (Docs/ClickChemistry/click_images.py, 1920x1080, in StreamingAssets/Viewer/Images): the
+  idea and its criteria and a timeline on the left wall; the reaction (Huisgen's slow 1,4 + 1,5 mixture, copper's fast
+  1,4 only, copper-free strained rings) and its uses on the right. Every fact is from the Nobel Committee's press
+  release, popular information or scientific background, or the papers they cite; each image names its sources. A title
+  sign over the left wall, and a sign over the right wall saying how to use the box.
+- Click reaction, the seventh built-in movie (TunnelClick on the Box and Sphere containers; Tunnel > Movie > Build Click
+  Reaction): Start fills the box with 8 benzyl azides and 8 phenylacetylenes (PubChem 3D shapes, ball and stick, 1 cm
+  per angstrom) and copper(I) pairs (the movie menu's "Copper(I) catalyst" row). An alkyne takes up a copper pair; an
+  azide meeting it clicks into the 1,4 triazole with a click sound, a swell and a buzz in the hand that holds either one.
+  Without copper they hardly react at room temperature, and when they do, as 1,4 or 1,5 at even odds (hotter, faster).
+  Grab any molecule to bring it to another. The panel counts the azides, alkynes, copper and each triazole made. Shared
+  from the host; works when not connected. The movie list entry carries a new "reaction" field, so every headset needs
+  this build. Tunnel > Movie > Test Click Reaction (in Play mode) passes, not connected and as host.
+- AChE click (Molecules > Proteins): mouse acetylcholinesterase (PDB 1Q83) with the triazole inhibitor it clicked
+  together in its own gorge (Lewis et al. 2002), spacefill, the enzyme pale and the inhibitor gold and blue; it keeps
+  the model's own colours (MoleculeToyGeometry.k_OwnColourMolecules). In the segment it floats low by the left wall,
+  turned so its gorge faces the aisle, at x6, frozen in place (it can be grabbed and parks where it is let go). Its
+  sign: the enzyme clicked the two together with no copper (Lewis et al. 2002); the structure is Bourne et al. 2004.
+- Left out of the approved plan: a browser panel (the RCSB 3D view of 1Q83 or the Nobel popular information page),
+  because the walls are full; and the optional copper-free (cyclooctyne) mode of the movie, which only the reaction
+  image shows.
+- Not yet tried in a headset: the state, the images' legibility at 1.4 m wide, the movie, and a second headset joining
+  (the Editor tests ran not connected and as host only).
+
 ### Painting
 - The TS Menu's Paint button places a palette and a marker:
   - the palette has a colour chooser and five colour disks;
@@ -589,12 +618,12 @@ What has been built, what is in progress, and where each build is. Updated as wo
 
 | Where | Version |
 |---|---|
-| Latest build (Builds/TheTunnelDev.apk) | 16.12.2026.1 (faster assembly-movie magnets, timed in the [FPS] lines; fixed foveated rendering at medium; clean build, signed with the release key). 15.12.2026.3 (the sixth built-in movie, Chiral separation: 15 green and 15 plum pentamers with reversed magnets; a leaderboard for the assembly movies; clean build, signed with the release key). 09.12.2026.2 (capped tubes: round U-turns, thinner; bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu). 08.12.2026.2 (HK97 in the Molecules list and the fifth built-in movie, HK97 assembly, plain and capped). 08.12.2026.1 (Poliovirus assembly: Capped puts in the 10 patterns and two random ones again; a double pinch with the free hand shows the held capsid's panel). 07.12.2026.1: the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
+| Latest build (Builds/TheTunnelDev.apk) | 18.12.2026.1 (click chemistry: the seventh built-in movie, Click reaction, and the AChE click toy; the movie list entry has a new reaction field, so every headset in a session needs this build; clean build, signed with the release key). 16.12.2026.1 (faster assembly-movie magnets, timed in the [FPS] lines; fixed foveated rendering at medium; clean build, signed with the release key). 15.12.2026.3 (the sixth built-in movie, Chiral separation: 15 green and 15 plum pentamers with reversed magnets; a leaderboard for the assembly movies; clean build, signed with the release key). 09.12.2026.2 (capped tubes: round U-turns, thinner; bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu). 08.12.2026.2 (HK97 in the Molecules list and the fifth built-in movie, HK97 assembly, plain and capped). 08.12.2026.1 (Poliovirus assembly: Capped puts in the 10 patterns and two random ones again; a double pinch with the free hand shows the held capsid's panel). 07.12.2026.1: the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
 | Meta store, ArtDev channel | 15.12.2026.3 (uploaded with Developer Hub on 16.12.2026; the sixth built-in movie, Chiral separation, with 15 green and 15 plum pentamers, and a leaderboard for the assembly movies; not yet started from the store). 09.12.2026.2 (uploaded with Developer Hub on 09.12.2026; HK97 in the Molecules list and the HK97 assembly movie; capped tubes with round U-turns and bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu; the user started it from the store and it runs). 07.12.2026.1 (uploaded with Developer Hub on 07.12.2026; the Poliovirus assembly movie is back in the Tunnel, with a capsid that can be taken out, scaled and inspected; the headset is asked for sustained high speed and [FPS] lines say what was in view; not yet started from the store) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
 | Quest 3S "magenta" 3497C10HC4041K | 04.12.2026.2 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.71, reads the 7 shared states, logs [FPS] 72 of 72 once loaded; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026); also has the standalone Capsid Assembly app, 7fc8ac9, installed and running 07.12.2026) |
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
 | Quest 3 "home-set" 2G0YC1ZF760BMQ | 15.12.2026.1 (installed 15.12.2026; Chiral separation, 12 of each). 08.12.2026.2 (installed 08.12.2026; started without errors, not yet tried in the headset). 04.12.2026.4 (installed 04.12.2026; it came off USB before its first [FPS] line, so the launch and the speed request are not yet checked) |
-| Quest 3 2G0YC1ZF7X0DTC | 03.12.2026.1 (launch-tested: starts, focused, reads the 7 shared states, no errors; no Space Setup floor arrived, as before; has Meta's speech recognizers, com.oculus.systemintelligence, including an on-device one) |
+| Quest 3 "mb112" 2G0YC1ZF7X0DTC | 18.12.2026.1 (installed 18.12.2026; started without crashes after 40 s; not yet tried in the headset). 03.12.2026.1 (launch-tested: starts, focused, reads the 7 shared states, no errors; no Space Setup floor arrived, as before; has Meta's speech recognizers, com.oculus.systemintelligence, including an on-device one) |
 | Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 16.12.2026.1 (installed 16.12.2026; started without crashes, foveation on, 72 of 72 in the empty tunnel; State 8 at 34.5 fps, was 27.6 in 15.12.2026.3). 15.12.2026.3 (installed 16.12.2026; started without crashes after 30 s; not yet tried in the headset). 09.12.2026.2 (installed 09.12.2026; started without errors, 72 of 72 fps at the start; the user says the "Only the tubes" check box and the Sphere container work). 08.12.2026.1 (installed 08.12.2026; the user tried the double pinch on the held capsid and it works well. 07.12.2026.1: the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |

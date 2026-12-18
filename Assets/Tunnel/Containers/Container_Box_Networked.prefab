@@ -22,6 +22,7 @@ GameObject:
   - component: {fileID: 4309981978678864616}
   - component: {fileID: 8761333248470935945}
   - component: {fileID: 1653965004141716694}
+  - component: {fileID: 7191274216420154290}
   m_Layer: 0
   m_Name: Container_Box_Networked
   m_TagString: Untagged
@@ -577,3 +578,21 @@ MonoBehaviour:
   m_KindNames:
   - green
   - plum
+--- !u!114 &7191274216420154290
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2873252042790380236}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bffd27aaa95064bdda1b586cc3d6d0a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TunnelClick
+  ShowTopMostFoldoutHeaderGroup: 1
+  m_Material: {fileID: 2100000, guid: 55cb5215356ad4ae99f05b61407ba27d, type: 2}
+  m_ScalePerSide: 0.022
+  m_Speed: 0.35
+  m_CopperChance: 0.7
+  m_HotChance: 0.03

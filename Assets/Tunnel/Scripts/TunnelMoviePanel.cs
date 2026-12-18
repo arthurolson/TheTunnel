@@ -616,11 +616,13 @@ public class TunnelMoviePanel : MonoBehaviour
                 ? "Play again  <color=#AAA>(once it has started)</color>"
                 : "Play again  <color=#AAA>all let go, then from the start</color>",
             m_Movie.canPlayAgain && !orbitals);
-        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
-        if (m_DiameterSlider != null && m_DiameterSlider.interactable == orbitals)
-            m_DiameterSlider.interactable = !orbitals;
-        if (m_BindingTimeSlider != null && m_BindingTimeSlider.interactable == orbitals)
-            m_BindingTimeSlider.interactable = !orbitals;
+        bool clicks = movie.clicks;
+        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (clicks ? "  Copper(I) catalyst" : ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
+        bool slidersOff = orbitals || clicks;
+        if (m_DiameterSlider != null && m_DiameterSlider.interactable == slidersOff)
+            m_DiameterSlider.interactable = !slidersOff;
+        if (m_BindingTimeSlider != null && m_BindingTimeSlider.interactable == slidersOff)
+            m_BindingTimeSlider.interactable = !slidersOff;
         SetRow(m_SaveRow, state == TunnelMovie.State.Ready ? "Save starting state..." : "Save starting state...  <color=#AAA>as it was at the start</color>", m_Saving == null);
 
         string stateText = state switch
@@ -644,6 +646,15 @@ public class TunnelMoviePanel : MonoBehaviour
                 ? $"<color=#AAA>In the container:</color> {shown.data.name}, orbital {shown.orbital} ({TunnelOrbitals.Label(shown.orbital, shown.data.homo)}) at ×{shown.level:0.0}\n"
                 : "<color=#F55>This build has no orbitals for this movie.</color>\n";
             string text = what + (m_Note.Length > 0 ? m_Note : m_Movie.message);
+            if (m_Status.text != text)
+                m_Status.text = text;
+        }
+        else if (m_Status != null && clicks)
+        {
+            var click = m_Movie.GetComponent<TunnelClick>();
+            string text = (click != null ? $"<color=#AAA>In the container:</color> {click.status}\n<color=#AAA><size=80%>{click.note}</size></color>\n"
+                    : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
+                + (m_Note.Length > 0 ? m_Note : m_Movie.message);
             if (m_Status.text != text)
                 m_Status.text = text;
         }

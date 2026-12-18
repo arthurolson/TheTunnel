@@ -34,6 +34,12 @@ public static class MoleculeToyGeometry
     /// </summary>
     public static readonly string[] k_OwnColourCategories = { "assemblies" };
 
+    /// <summary>
+    /// Surfaces in other categories that keep the model's own colours too, by name: AChE click shows its click-made
+    /// inhibitor (gold carbons, blue nitrogens) in the pale enzyme, which 2PLV's chain blue would hide.
+    /// </summary>
+    public static readonly string[] k_OwnColourMolecules = { "AChE click" };
+
     /// <summary>The smallest a toy's collider is across at ×1 (meters in the headset) before it gets a minimum grab size.</summary>
     public const float k_MinGrabSize = 0.02f;
 
@@ -79,7 +85,7 @@ public static class MoleculeToyGeometry
         // Centred and scaled like 2PLV.
         var normalize = Matrix4x4.Scale(Vector3.one * (k_UnitsPerAngstrom * angstromsPerUnit)) * Matrix4x4.Translate(-bounds.center);
         var result = new Geometry { atoms = IsAtoms(category), subunits = filters.Count };
-        bool ownColours = result.atoms || k_OwnColourCategories.Contains((category ?? "").ToLowerInvariant());
+        bool ownColours = result.atoms || k_OwnColourCategories.Contains((category ?? "").ToLowerInvariant()) || k_OwnColourMolecules.Contains(name);
         if (ownColours)
         {
             // Atoms and bonds, or an assembly: one mesh per colour in the model (an element each in CPK colours, or a

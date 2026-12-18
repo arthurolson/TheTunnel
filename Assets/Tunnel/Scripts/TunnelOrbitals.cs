@@ -183,6 +183,9 @@ public class TunnelOrbitals : NetworkBehaviour
 
     public TunnelOrbitalPanel panel => m_Panel;
 
+    /// <summary>The ball-and-stick model's material (vertex colours, lit), also used by the Click reaction movie.</summary>
+    public Material modelMaterial => m_ModelMaterial;
+
     public TunnelContainer container => m_Container;
 
     void Awake()
@@ -406,70 +409,96 @@ public class TunnelOrbitals : NetworkBehaviour
     /// </summary>
     public static Mesh BallAndStick(OrbitalData d)
     {
-        var vertices = new List<Vector3>();
-        var normals = new List<Vector3>();
-        var colours = new List<Color>();
-        var triangles = new List<int>();
-        var (ballVertices, ballTriangles) = Icosphere(2);
         var positions = new Vector3[d.atoms.Length];
+        var elements = new int[d.atoms.Length];
         for (int a = 0; a < d.atoms.Length; a++)
         {
             positions[a] = d.ToModel(d.atoms[a].bohr);
-            float r = AtomRadius(d.atoms[a].element);
-            var colour = ElementColour(d.atoms[a].element);
+            elements[a] = d.atoms[a].element;
+        }
+        var bonds = new int[d.bonds.Length * 3];
+        for (int i = 0; i < d.bonds.Length; i++)
+        {
+            bonds[i * 3] = d.bonds[i].a;
+            bonds[i * 3 + 1] = d.bonds[i].b;
+            bonds[i * 3 + 2] = d.bonds[i].order;
+        }
+        return BallAndStick(positions, elements, bonds, null);
+    }
+
+    /// <summary>
+    /// A ball-and-stick mesh from atoms (positions in ångströms, elements by atomic number) and bonds (a, b, order
+    /// triples): a ball per atom and a stick per bond, each half in its atom's colour (its element's, or the colour given
+    /// for it; a colour with alpha 0 means its element's); a double bond is two thinner sticks, a triple bond three.
+    /// </summary>
+    public static Mesh BallAndStick(Vector3[] positions, int[] elements, int[] bonds, Color[] colours)
+    {
+        var vertices = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var vertexColours = new List<Color>();
+        var triangles = new List<int>();
+        var (ballVertices, ballTriangles) = Icosphere(2);
+        Color ColourOf(int a) => colours != null && a < colours.Length && colours[a].a > 0f ? colours[a] : ElementColour(elements[a]);
+        for (int a = 0; a < positions.Length; a++)
+        {
+            float r = AtomRadius(elements[a]);
+            var colour = ColourOf(a);
             int start = vertices.Count;
             foreach (var v in ballVertices)
             {
                 vertices.Add(positions[a] + v * r);
                 normals.Add(v);
-                colours.Add(colour);
+                vertexColours.Add(colour);
             }
             foreach (int i in ballTriangles)
                 triangles.Add(start + i);
         }
-        foreach (var bond in d.bonds)
+        for (int i = 0; i + 2 < bonds.Length; i += 3)
         {
-            var a = positions[bond.a];
-            var b = positions[bond.b];
-            var ca = ElementColour(d.atoms[bond.a].element);
-            var cb = ElementColour(d.atoms[bond.b].element);
+            int ia = bonds[i], ib = bonds[i + 1], order = bonds[i + 2];
+            var a = positions[ia];
+            var b = positions[ib];
+            var ca = ColourOf(ia);
+            var cb = ColourOf(ib);
             var middle = (a + b) * 0.5f;
-            if (bond.order >= 2)
+            if (order >= 2)
             {
-                var side = SideOf(d, positions, bond);
-                for (int s = -1; s <= 1; s += 2)
+                var side = SideOf(positions, bonds, ia, ib);
+                var offsets = order >= 3 ? new[] { -1.2f, 0f, 1.2f } : new[] { -1f, 1f };
+                foreach (float s in offsets)
                 {
                     var offset = side * (k_DoubleBondGap * s);
-                    Stick(vertices, normals, colours, triangles, a + offset, middle + offset, k_DoubleBondRadius, ca);
-                    Stick(vertices, normals, colours, triangles, middle + offset, b + offset, k_DoubleBondRadius, cb);
+                    Stick(vertices, normals, vertexColours, triangles, a + offset, middle + offset, k_DoubleBondRadius, ca);
+                    Stick(vertices, normals, vertexColours, triangles, middle + offset, b + offset, k_DoubleBondRadius, cb);
                 }
             }
             else
             {
-                Stick(vertices, normals, colours, triangles, a, middle, k_BondRadius, ca);
-                Stick(vertices, normals, colours, triangles, middle, b, k_BondRadius, cb);
+                Stick(vertices, normals, vertexColours, triangles, a, middle, k_BondRadius, ca);
+                Stick(vertices, normals, vertexColours, triangles, middle, b, k_BondRadius, cb);
             }
         }
         var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
         mesh.SetVertices(vertices);
         mesh.SetNormals(normals);
-        mesh.SetColors(colours);
+        mesh.SetColors(vertexColours);
         mesh.SetTriangles(triangles, 0);
         mesh.RecalculateBounds();
         return mesh;
     }
 
-    // Across a double bond, in the plane of a neighbouring atom (so both sticks are seen side by side, as drawn).
-    static Vector3 SideOf(OrbitalData d, Vector3[] positions, OrbitalData.Bond bond)
+    // Across a multiple bond, in the plane of a neighbouring atom (so the sticks are seen side by side, as drawn).
+    static Vector3 SideOf(Vector3[] positions, int[] bonds, int ia, int ib)
     {
-        var axis = (positions[bond.b] - positions[bond.a]).normalized;
-        foreach (var other in d.bonds)
+        var axis = (positions[ib] - positions[ia]).normalized;
+        for (int i = 0; i + 2 < bonds.Length; i += 3)
         {
-            int neighbour = other.a == bond.a && other.b != bond.b ? other.b : other.b == bond.a && other.a != bond.b ? other.a
-                : other.a == bond.b && other.b != bond.a ? other.b : other.b == bond.b && other.a != bond.a ? other.a : -1;
+            int oa = bonds[i], ob = bonds[i + 1];
+            int neighbour = oa == ia && ob != ib ? ob : ob == ia && oa != ib ? oa
+                : oa == ib && ob != ia ? ob : ob == ib && oa != ia ? oa : -1;
             if (neighbour < 0)
                 continue;
-            var side = Vector3.ProjectOnPlane(positions[neighbour] - positions[bond.a], axis);
+            var side = Vector3.ProjectOnPlane(positions[neighbour] - positions[ia], axis);
             if (side.sqrMagnitude > 1e-4f)
                 return side.normalized;
         }

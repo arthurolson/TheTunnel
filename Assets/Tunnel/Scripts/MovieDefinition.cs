@@ -21,7 +21,7 @@ public enum MovieColourEffect : byte
 /// binding time), how a receptor shows what is bound to it (its colour), the magnification its molecules are made at
 /// (choosing it sets the Molecules list's Magnification to it), and, for a movie someone made with the New movie menu,
 /// how many of each fill the container and the container's medium and heat to start with.
-/// The six built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly, HK97 assembly and Chiral separation) are always there; the ones people make
+/// The seven built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly, HK97 assembly, Chiral separation and Click reaction) are always there; the ones people make
 /// are stored on the host (see <see cref="MovieLibrary"/>) and shared with everyone.
 /// A movie can instead show a molecule's orbitals (<see cref="orbitals"/>, Atorvastatin orbitals): nothing binds; the
 /// molecule and one of its molecular orbitals are shown in the container, with their own menu (see
@@ -39,6 +39,7 @@ public class MovieDefinition
     public const string k_PoliovirusAssemblyId = "poliovirus-assembly";
     public const string k_HK97AssemblyId = "hk97-assembly";
     public const string k_ChiralSeparationId = "chiral-separation";
+    public const string k_ClickReactionId = "click-reaction";
 
     [Tooltip("Stays the same for the movie's life: 'antibody-action', 'ligand-binding' or 'user-...'.")]
     public string id;
@@ -88,6 +89,12 @@ public class MovieDefinition
 
     /// <summary>Whether pieces assemble in it (see <see cref="PentamerAssembly"/>); nothing binds to sites.</summary>
     public bool selfAssembly => !string.IsNullOrEmpty(assembles);
+
+    [Tooltip("A chemical reaction it shows instead of binding (CuAAC: the click reaction, see TunnelClick); empty for any other movie.")]
+    public string reaction;
+
+    /// <summary>Whether it shows the click reaction (azides and alkynes joining into triazoles, see <see cref="TunnelClick"/>); nothing binds to sites.</summary>
+    public bool clicks => !string.IsNullOrEmpty(reaction);
 
     /// <summary>Antibodies (IGG) binding the viruses' sites; each virus shifts toward green as its sites are taken.</summary>
     public static MovieDefinition AntibodyAction => new()
@@ -200,23 +207,44 @@ public class MovieDefinition
         colour = new Color(0.62f, 0.5f, 0.66f, 1f),
     };
 
-    /// <summary>The six built-in movies, in the order the menu lists them.</summary>
-    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly, ChiralSeparation };
+    /// <summary>
+    /// Click reaction: K. Barry Sharpless's click chemistry (Nobel Prize in Chemistry 2022, with Morten Meldal and Carolyn
+    /// Bertozzi). Ball-and-stick benzyl azides and phenylacetylenes move about in the container; with copper(I) on (the
+    /// movie menu's check row), an alkyne picks up a pair of copper atoms and an azide that meets it snaps into the
+    /// 1,4-triazole, the ring lighting up green, with a click; with copper off they hardly ever join at room temperature,
+    /// and heated (the container's heat) slowly give a mix of the 1,4 and 1,5 triazoles. A hand can take one molecule
+    /// and push it into another. See <see cref="TunnelClick"/>.
+    /// </summary>
+    public static MovieDefinition ClickReaction => new()
+    {
+        id = k_ClickReactionId,
+        name = "Click reaction",
+        builtIn = true,
+        receptor = "",
+        binder = "",
+        reaction = TunnelClick.k_Reaction,
+        receptors = TunnelClick.k_Pairs,
+        binders = TunnelClick.k_Pairs,
+        colour = new Color(0.35f, 0.82f, 0.6f, 1f),
+    };
+
+    /// <summary>The seven built-in movies, in the order the menu lists them.</summary>
+    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly, ChiralSeparation, ClickReaction };
 
     /// <summary>Whether this id is a built-in movie's (they can't be deleted).</summary>
     public static bool IsBuiltInId(string id) => id == k_AntibodyActionId || id == k_LigandBindingId || id == k_AtorvastatinOrbitalsId || id == k_PoliovirusAssemblyId
-        || id == k_HK97AssemblyId || id == k_ChiralSeparationId;
+        || id == k_HK97AssemblyId || id == k_ChiralSeparationId || id == k_ClickReactionId;
 
     /// <summary>Whether a molecule with binding sites takes part in this movie as its receptor.</summary>
     public bool Includes(CapsidSites capsid)
     {
-        if (capsid == null || showsOrbitals || selfAssembly || capsid.pocket != pocket || !Same(capsid.binds, binder))
+        if (capsid == null || showsOrbitals || selfAssembly || clicks || capsid.pocket != pocket || !Same(capsid.binds, binder))
             return false;
         return string.IsNullOrEmpty(receptor) || Same(CapsidSites.MoleculeName(capsid.gameObject), receptor);
     }
 
     /// <summary>Whether a molecule is this movie's binder (by its name in the Molecules list).</summary>
-    public bool IsBinder(GameObject molecule) => molecule != null && !showsOrbitals && !selfAssembly && Same(CapsidSites.MoleculeName(molecule), binder);
+    public bool IsBinder(GameObject molecule) => molecule != null && !showsOrbitals && !selfAssembly && !clicks && Same(CapsidSites.MoleculeName(molecule), binder);
 
     static bool Same(string a, string b) => string.Equals(a ?? "", b ?? "", StringComparison.OrdinalIgnoreCase);
 
@@ -270,6 +298,7 @@ public class MovieDefinition
         motion = (byte)(Enum.TryParse(motion, out TunnelContainer.Motion m) ? m : TunnelContainer.Motion.Random),
         orbitals = Fixed32(orbitals),
         assembles = Fixed32(assembles),
+        reaction = Fixed32(reaction),
     };
 
     static FixedString64Bytes Fixed64(string text)
@@ -313,6 +342,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
     public byte motion;
     public FixedString32Bytes orbitals;
     public FixedString32Bytes assembles;
+    public FixedString32Bytes reaction;
 
     public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
     {
@@ -336,6 +366,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
         serializer.SerializeValue(ref motion);
         serializer.SerializeValue(ref orbitals);
         serializer.SerializeValue(ref assembles);
+        serializer.SerializeValue(ref reaction);
     }
 
     public bool Equals(MovieEntry other) =>
@@ -343,7 +374,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
         && builtIn == other.builtIn && pocket == other.pocket && receptors == other.receptors && binders == other.binders && magnification == other.magnification
         && captureRadius == other.captureRadius && siteDiameter == other.siteDiameter && bindingTime == other.bindingTime
         && colourEffect == other.colourEffect && colour == other.colour && hasStart == other.hasStart
-        && viscosity == other.viscosity && temperature == other.temperature && motion == other.motion && orbitals.Equals(other.orbitals) && assembles.Equals(other.assembles);
+        && viscosity == other.viscosity && temperature == other.temperature && motion == other.motion && orbitals.Equals(other.orbitals) && assembles.Equals(other.assembles) && reaction.Equals(other.reaction);
 
     public override bool Equals(object obj) => obj is MovieEntry other && Equals(other);
 
@@ -371,6 +402,7 @@ public struct MovieEntry : INetworkSerializable, IEquatable<MovieEntry>
         motion = ((TunnelContainer.Motion)motion).ToString(),
         orbitals = orbitals.ToString(),
         assembles = assembles.ToString(),
+        reaction = reaction.ToString(),
     };
 }
 

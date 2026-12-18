@@ -46,6 +46,9 @@ MonoBehaviour:
   - name: Hi-res Ribosome
     prefab: {fileID: 971680482346567718, guid: 860a1b72502154768828c3617e5e6bf0, type: 3}
     category: assemblies
+  - name: AChE click
+    prefab: {fileID: 8228217322341061756, guid: 955bd23ec5c13492792c57f33eb263d2, type: 3}
+    category: proteins
   - name: EGFR
     prefab: {fileID: 8241264543411327899, guid: 0016aeb6c8c81417c816b8ab218bbcd0, type: 3}
     category: proteins

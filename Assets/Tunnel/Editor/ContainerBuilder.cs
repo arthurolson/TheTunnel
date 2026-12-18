@@ -209,6 +209,8 @@ static class ContainerBuilder
                 HK97Builder.AddTo(container);
                 // Its Chiral separation movie (Tunnel > Movie > Build Chiral Separation).
                 ChiralBuilder.AddTo(container);
+                // Its Click reaction movie (Tunnel > Movie > Build Click Reaction).
+                ClickBuilder.AddTo(container);
             }
 
             string path = $"{k_Folder}/{container.name}.prefab";

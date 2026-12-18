@@ -463,6 +463,13 @@ public class TunnelMovie : NetworkBehaviour
             Announce($"{movie.name} chosen: the molecule and one of its orbitals are in the container. Choose the orbital and its level on the orbital menu beside it.");
             return;
         }
+        if (movie.clicks)
+        {
+            SetShowSites(true); // copper(I) on: the click reaction as Meldal and Sharpless found it
+            Announce($"{movie.name} chosen: Start puts in {TunnelClick.k_Pairs} azides and {TunnelClick.k_Pairs} alkynes. " +
+                "Copper(I) catalyst is on (the check row); turn it off and heat the container to compare.");
+            return;
+        }
         if (movie.selfAssembly)
         {
             SetShowSites(true); // the charges are what it is about
@@ -894,6 +901,11 @@ public class TunnelMovie : NetworkBehaviour
             StartAssembly(movie);
             return;
         }
+        if (movie.clicks)
+        {
+            StartClick(movie);
+            return;
+        }
         int capsids = CountCapsids();
         if (capsids == 0)
         {
@@ -1216,8 +1228,8 @@ public class TunnelMovie : NetworkBehaviour
     // log shows whether binders reach their sites at all, and why not if they don't.
     void Report()
     {
-        if (!isPlaying || (IsSpawned && !IsServer) || definition.selfAssembly)
-            return; // Poliovirus assembly reports for itself (see PentamerAssembly)
+        if (!isPlaying || (IsSpawned && !IsServer) || definition.selfAssembly || definition.clicks)
+            return; // Poliovirus assembly and the Click reaction report for themselves (see PentamerAssembly, TunnelClick)
         m_PlayedFor += Time.deltaTime;
         if (m_PlayedFor < m_NextReport)
             return;
@@ -1275,10 +1287,48 @@ public class TunnelMovie : NetworkBehaviour
     {
         if (!canPlayAgain || m_Restarting != null)
             return;
+        if (definition.clicks)
+        {
+            // The click reaction starts again at once with fresh azides and alkynes.
+            var click = GetComponent<TunnelClick>();
+            string filled = click != null ? click.Fill() : "";
+            SetState(State.Playing);
+            Announce($"Playing again: {filled}");
+            return;
+        }
         int released = ReleaseAll("Play again");
         SetState(State.Restarting);
         Announce($"Play again: {Binders(released)} let go. Starting again in {Mathf.CeilToInt(m_RestartDelay)} s.");
         m_Restarting = StartCoroutine(Restart());
+    }
+
+    /// <summary>
+    /// Start for the Click reaction: the host (or this headset, not connected) fills the container with azides and
+    /// alkynes (see <see cref="TunnelClick.Fill"/>) and it plays.
+    /// </summary>
+    void StartClick(MovieDefinition movie)
+    {
+        if (IsSpawned && !IsServer)
+        {
+            StartClickRpc();
+            return;
+        }
+        var click = GetComponent<TunnelClick>();
+        if (click == null)
+        {
+            Announce("This container can't play the Click reaction (run Tunnel > Movie > Build Click Reaction).");
+            return;
+        }
+        string filled = click.Fill();
+        SetState(State.Playing);
+        Announce($"{movie.name}: {filled} Watch for the click and the green ring; take one and push it into another.");
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void StartClickRpc()
+    {
+        if (state == State.Ready || state == State.Ended)
+            StartClick(definition);
     }
 
     /// <summary>On the host (or here, not connected): every antibody bound to a virus (and ligand bound to a protein) in the container lets go. Returns how many.</summary>
