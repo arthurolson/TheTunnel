@@ -506,7 +506,7 @@ public class TunnelOrbitals : NetworkBehaviour
         return any.normalized;
     }
 
-    static void Stick(List<Vector3> vertices, List<Vector3> normals, List<Color> colours, List<int> triangles, Vector3 from, Vector3 to, float radius, Color colour)
+    internal static void Stick(List<Vector3> vertices, List<Vector3> normals, List<Color> colours, List<int> triangles, Vector3 from, Vector3 to, float radius, Color colour)
     {
         const int sides = 10;
         var axis = (to - from).normalized;
@@ -541,7 +541,7 @@ public class TunnelOrbitals : NetworkBehaviour
     }
 
     // A unit sphere from an icosahedron split this many times (2: 162 vertices, 320 triangles), facing out.
-    static (List<Vector3>, List<int>) Icosphere(int splits)
+    internal static (List<Vector3>, List<int>) Icosphere(int splits)
     {
         float t = (1f + Mathf.Sqrt(5f)) / 2f;
         var v = new List<Vector3>

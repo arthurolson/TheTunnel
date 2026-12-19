@@ -743,12 +743,14 @@ public class TunnelMoviePanel : MonoBehaviour
                 m_ClickSliders[i].SetValueWithoutNotify(value);
             }
             if (i < m_ClickTexts.Length)
-                SetText(m_ClickTexts[i], ClickLabel(setting, value, click.copper));
+                SetText(m_ClickTexts[i], ClickLabel(setting, value, click.copper, click.dna));
         }
     }
 
-    static string ClickLabel(TunnelClick.Setting setting, int value, bool copper) => setting switch
+    static string ClickLabel(TunnelClick.Setting setting, int value, bool copper, bool dna) => setting switch
     {
+        TunnelClick.Setting.Azides when dna => $"Dye azides: {value}  <color=#AAA>a dye on a tether, the blue end reacts</color>",
+        TunnelClick.Setting.Alkynes when dna => $"DNA: {value}  <color=#AAA>half with an alkyne (orange) in the middle</color>",
         TunnelClick.Setting.Azides => $"Azides: {value}  <color=#AAA>benzyl azide, the blue end reacts</color>",
         TunnelClick.Setting.Alkynes => $"Alkynes: {value}  <color=#AAA>phenylacetylene, the orange end reacts</color>",
         TunnelClick.Setting.CopperPairs => copper

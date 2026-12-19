@@ -467,10 +467,15 @@ public class TunnelMovie : NetworkBehaviour
         {
             SetShowSites(true); // copper(I) on: the click reaction as Meldal and Sharpless found it
             var click = GetComponent<TunnelClick>();
-            int azides = click != null ? click.Get(TunnelClick.Setting.Azides) : TunnelClick.k_Pairs;
-            int alkynes = click != null ? click.Get(TunnelClick.Setting.Alkynes) : TunnelClick.k_Pairs;
-            Announce($"{movie.name} chosen: Start puts in {azides} azides and {alkynes} alkynes (the Click menu beside this one sets how many, " +
-                "the copper and the speed). Copper(I) catalyst is on (the check row); turn it off and heat the container to compare.");
+            click?.UseDefaults(movie.receptors, movie.binders); // each click movie starts with its own counts
+            int azides = click != null ? click.Get(TunnelClick.Setting.Azides) : movie.binders;
+            int alkynes = click != null ? click.Get(TunnelClick.Setting.Alkynes) : movie.receptors;
+            if (movie.reaction == TunnelClick.k_DnaReaction)
+                Announce($"{movie.name} chosen: Start puts in {alkynes} pieces of DNA, half with an alkyne, and {azides} dye azides (the Click menu beside " +
+                    "this one sets how many, the copper and the speed). Watch the DNA with an alkyne take a dye and light up.");
+            else
+                Announce($"{movie.name} chosen: Start puts in {azides} azides and {alkynes} alkynes (the Click menu beside this one sets how many, " +
+                    "the copper and the speed). Copper(I) catalyst is on (the check row); turn it off and heat the container to compare.");
             return;
         }
         if (movie.selfAssembly)
@@ -1306,8 +1311,8 @@ public class TunnelMovie : NetworkBehaviour
     }
 
     /// <summary>
-    /// Start for the Click reaction: the host (or this headset, not connected) fills the container with azides and
-    /// alkynes (see <see cref="TunnelClick.Fill"/>) and it plays.
+    /// Start for the Click reaction (or Click DNA labelling): the host (or this headset, not connected) fills the
+    /// container with azides and alkynes, or DNA and dye azides (see <see cref="TunnelClick.Fill"/>), and it plays.
     /// </summary>
     void StartClick(MovieDefinition movie)
     {
@@ -1324,7 +1329,9 @@ public class TunnelMovie : NetworkBehaviour
         }
         string filled = click.Fill();
         SetState(State.Playing);
-        Announce($"{movie.name}: {filled} Watch for the click and the green ring; take one and push it into another.");
+        Announce(movie.reaction == TunnelClick.k_DnaReaction
+            ? $"{movie.name}: {filled} Watch for the click: the dye lights up on the DNA it clicks onto; DNA without an alkyne stays dark."
+            : $"{movie.name}: {filled} Watch for the click and the green ring.");
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]

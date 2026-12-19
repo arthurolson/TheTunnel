@@ -47,7 +47,7 @@ s['panels'] = [p for p in s['panels'] if p['at']['segment'] != 0] + [slides_view
 s['signs'] = [x for x in s['signs'] if x['at']['segment'] != 0] + [
     sign("Click chemistry\nK. Barry Sharpless, Scripps Research\nNobel Prize in Chemistry 2022, with Morten Meldal and Carolyn Bertozzi",
          P['title'], SL, True, P['titleScale']),
-    sign("The click reaction: press Start,\nthen bring an azide (blue end) to an alkyne\nholding copper and feel them click",
+    sign("The click reaction: press Start and watch.\nAn alkyne (orange end) picks up a pair of coppers;\nan azide (blue end) that meets it snaps on: click!\nThe next movie clicks a glowing dye onto DNA",
          P['boxSign'], SL, False, P['signScale'])]
 old = [c for c in s['containers'] if c['at']['segment'] == 0][0]
 box = copy.deepcopy(old)

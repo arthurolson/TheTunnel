@@ -21,7 +21,7 @@ public enum MovieColourEffect : byte
 /// binding time), how a receptor shows what is bound to it (its colour), the magnification its molecules are made at
 /// (choosing it sets the Molecules list's Magnification to it), and, for a movie someone made with the New movie menu,
 /// how many of each fill the container and the container's medium and heat to start with.
-/// The seven built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly, HK97 assembly, Chiral separation and Click reaction) are always there; the ones people make
+/// The eight built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly, HK97 assembly, Chiral separation, Click reaction and Click DNA labelling) are always there; the ones people make
 /// are stored on the host (see <see cref="MovieLibrary"/>) and shared with everyone.
 /// A movie can instead show a molecule's orbitals (<see cref="orbitals"/>, Atorvastatin orbitals): nothing binds; the
 /// molecule and one of its molecular orbitals are shown in the container, with their own menu (see
@@ -40,6 +40,7 @@ public class MovieDefinition
     public const string k_HK97AssemblyId = "hk97-assembly";
     public const string k_ChiralSeparationId = "chiral-separation";
     public const string k_ClickReactionId = "click-reaction";
+    public const string k_ClickDnaLabellingId = "click-dna-labelling";
 
     [Tooltip("Stays the same for the movie's life: 'antibody-action', 'ligand-binding' or 'user-...'.")]
     public string id;
@@ -212,8 +213,8 @@ public class MovieDefinition
     /// Bertozzi). Ball-and-stick benzyl azides and phenylacetylenes move about in the container; with copper(I) on (the
     /// movie menu's check row), an alkyne picks up a pair of copper atoms and an azide that meets it snaps into the
     /// 1,4-triazole, the ring lighting up green, with a click; with copper off they hardly ever join at room temperature,
-    /// and heated (the container's heat) slowly give a mix of the 1,4 and 1,5 triazoles. A hand can take one molecule
-    /// and push it into another. See <see cref="TunnelClick"/>.
+    /// and heated (the container's heat) slowly give a mix of the 1,4 and 1,5 triazoles. Made to be watched (a hand can
+    /// still take a molecule and move it). See <see cref="TunnelClick"/>.
     /// </summary>
     public static MovieDefinition ClickReaction => new()
     {
@@ -228,12 +229,31 @@ public class MovieDefinition
         colour = new Color(0.35f, 0.82f, 0.6f, 1f),
     };
 
-    /// <summary>The seven built-in movies, in the order the menu lists them.</summary>
-    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly, ChiralSeparation, ClickReaction };
+    /// <summary>
+    /// Click DNA labelling: the click reaction at work in biology. Stiff pieces of DNA two turns long, half of them
+    /// carrying an alkyne (EdU, as cells build it into new DNA), among dye azides and copper(I) pairs; a dye azide that
+    /// meets an alkyne holding copper clicks onto that DNA and lights up, so the labelled DNA stands out from the
+    /// unlabelled. Start puts in 10 pieces of DNA and 8 dye azides (the Click menu sets how many). See <see cref="TunnelClick"/>.
+    /// </summary>
+    public static MovieDefinition ClickDnaLabelling => new()
+    {
+        id = k_ClickDnaLabellingId,
+        name = "Click DNA labelling",
+        builtIn = true,
+        receptor = "",
+        binder = "",
+        reaction = TunnelClick.k_DnaReaction,
+        receptors = TunnelClick.k_DnaPieces,
+        binders = TunnelClick.k_Dyes,
+        colour = new Color(0.5f, 1f, 0.45f, 1f),
+    };
+
+    /// <summary>The eight built-in movies, in the order the menu lists them.</summary>
+    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly, ChiralSeparation, ClickReaction, ClickDnaLabelling };
 
     /// <summary>Whether this id is a built-in movie's (they can't be deleted).</summary>
     public static bool IsBuiltInId(string id) => id == k_AntibodyActionId || id == k_LigandBindingId || id == k_AtorvastatinOrbitalsId || id == k_PoliovirusAssemblyId
-        || id == k_HK97AssemblyId || id == k_ChiralSeparationId || id == k_ClickReactionId;
+        || id == k_HK97AssemblyId || id == k_ChiralSeparationId || id == k_ClickReactionId || id == k_ClickDnaLabellingId;
 
     /// <summary>Whether a molecule with binding sites takes part in this movie as its receptor.</summary>
     public bool Includes(CapsidSites capsid)

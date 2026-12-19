@@ -2,10 +2,11 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// Puts the Click reaction movie (see <see cref="TunnelClick"/> and <see cref="MovieDefinition.ClickReaction"/>) on the
+/// Puts the Click reaction movie and Click DNA labelling (see <see cref="TunnelClick"/> and <see cref="MovieDefinition.ClickReaction"/>) on the
 /// Box and Sphere containers, so it can be chosen on their 3D movie menu. Its molecules are made in code from
 /// ClickMolecules (PubChem 3D conformers) and drawn with the Atorvastatin orbitals' ball-and-stick material; its one
-/// asset is Click Flash.mat, the unlit, additive glow of the flash where two click together (made here).
+/// assets are Click Flash.mat, the unlit, additive glow of the flash where two click together, and Click Dye.mat, the
+/// unlit dyes of Click DNA labelling (both made here).
 /// Runs from Tunnel > Movie > Build Click Reaction; Build Containers adds it too.
 /// </summary>
 static class ClickBuilder
@@ -35,6 +36,23 @@ static class ClickBuilder
         material.SetOverrideTag("RenderType", "Transparent");
         material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
         material.SetColor("_BaseColor", new Color(0.55f, 1f, 0.75f, 1f));
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    const string k_DyeMaterialPath = "Assets/Tunnel/Movie/Click Dye.mat";
+
+    // The dyes' material for Click DNA labelling: URP Unlit, opaque, so a dye glows evenly (its colour, dim or
+    // bright, is set on each dye).
+    static Material DyeMaterial()
+    {
+        var material = AssetDatabase.LoadAssetAtPath<Material>(k_DyeMaterialPath);
+        if (material == null)
+        {
+            material = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "Click Dye" };
+            AssetDatabase.CreateAsset(material, k_DyeMaterialPath);
+        }
+        material.SetColor("_BaseColor", new Color(0.62f, 1f, 0.55f, 1f));
         EditorUtility.SetDirty(material);
         return material;
     }
@@ -76,6 +94,7 @@ static class ClickBuilder
         var so = new SerializedObject(click);
         so.FindProperty("m_Material").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(k_ModelMaterialPath);
         so.FindProperty("m_FlashMaterial").objectReferenceValue = FlashMaterial();
+        so.FindProperty("m_DyeMaterial").objectReferenceValue = DyeMaterial();
         so.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(click);
         return true;
