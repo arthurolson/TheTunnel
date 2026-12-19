@@ -165,7 +165,7 @@ public class ViewerPanel : NetworkBehaviour
     /// The frame, menus and controls are hidden right now: content only, with something on the screen (an empty screen
     /// always keeps its frame and menu, so there's a way to pick something).
     /// </summary>
-    public bool chromeHidden => (contentOnly || hasSlides) && hasContent;
+    public bool chromeHidden => contentOnly && hasContent;
 
     /// <summary>One picture (or video) of a slide set: its kind, its Viewer library name and the heading it has on the set's menu.</summary>
     public struct Slide
@@ -182,8 +182,9 @@ public class ViewerPanel : NetworkBehaviour
     public string slidesText => IsSpawned ? m_Slides.Value.ToString() : m_LocalSlides;
 
     /// <summary>
-    /// This Viewer shows only a set of slides: the picture with a menu of their headings beside it, and nothing else of
-    /// the Viewer (no frame, lists, keyboard or way out of it), for everyone (see <see cref="ViewerSlides"/>).
+    /// This Viewer shows only a set of slides: the picture with a menu of their headings beside it, for everyone (see
+    /// <see cref="ViewerSlides"/>). Its frame can be shown and hidden, so it can be moved and resized like any Viewer,
+    /// but its lists, keyboard and close button stay hidden and it shows nothing outside the set.
     /// </summary>
     public bool hasSlides => IsSpawned ? m_Slides.Value.Length > 0 : m_LocalSlides.Length > 0;
 

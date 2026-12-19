@@ -6,8 +6,11 @@ using UnityEngine.UI;
 /// <summary>
 /// The menu of a Viewer limited to a slide set (see <see cref="ViewerPanel.hasSlides"/>): a column of the slides'
 /// headings beside the picture, on its right, top edges level. Tapping a heading shows that slide in the Viewer, for
-/// everyone; the one showing is marked ► and bold. Nothing else of the Viewer can be reached: its frame, lists,
-/// keyboard and show frame button stay hidden (see <see cref="ViewerContentOnly"/>).
+/// everyone; the one showing is marked ► and bold. Its frame can be hidden and shown like any Viewer's (the menu bar's
+/// "content only" button and the show frame button, see <see cref="ViewerContentOnly"/>), so it can be moved and
+/// resized; while the frame shows, the menu bar keeps only its move handle, content only button and microphone, and
+/// the keyboard stays hidden, so nothing else of the Viewer can be reached (the Viewer also refuses anything outside
+/// the set).
 /// Made at run time from the Viewer's own parts: the Show Frame canvas and the Images button. Log tag [Viewer].
 /// </summary>
 public class ViewerSlides : MonoBehaviour
@@ -23,6 +26,23 @@ public class ViewerSlides : MonoBehaviour
     [SerializeField]
     [Tooltip("A heading button's width, in its canvas units (as tall as the Viewer's Images button).")]
     float m_RowWidth = 380f;
+
+    [SerializeField]
+    [Tooltip("The gap when the frame shows (meters): clear of its right bar and corners.")]
+    float m_FramedGap = 0.07f;
+
+    // What a slide set keeps hidden while the frame shows: everything that reaches other media or closes the Viewer.
+    static readonly string[] k_Kept =
+    {
+        "Menu Bar/Keyboard Button", "Menu Bar/Name Field", "Menu Bar/Close Button", "Menu Bar/Snap Button",
+        "Menu Bar/Images Button", "Menu Bar/Videos Button", "Menu Bar/Spatial Images Button", "Menu Bar/Spatial Videos Button",
+        "Menu Bar/Paste Button", "Menu Bar/Clear Button", "Menu Bar/Previous Button", "Menu Bar/Next Button",
+        "Menu Bar/Media List", "Keyboard",
+    };
+
+    Transform[] m_KeptParts;
+    // The parts this hid, to show again when the set is taken off.
+    readonly List<GameObject> m_Hid = new();
 
     ViewerPanel m_Viewer;
     Transform m_Screen;
@@ -41,6 +61,19 @@ public class ViewerSlides : MonoBehaviour
             foreach (var row in m_Rows)
                 list.Add(row.label != null ? row.label.text : "");
             return list;
+        }
+    }
+
+    /// <summary>For tests: whether any part of the Viewer that reaches other media (or closes it) shows.</summary>
+    public bool anyKeptPartShows
+    {
+        get
+        {
+            Parts();
+            foreach (var part in m_KeptParts)
+                if (part != null && part.gameObject.activeInHierarchy)
+                    return true;
+            return false;
         }
     }
 
@@ -78,8 +111,42 @@ public class ViewerSlides : MonoBehaviour
                     Mark(showing);
             }
         }
+        KeepHidden(m_Viewer.hasSlides);
         if (m_Canvas != null && m_Canvas.gameObject.activeSelf)
             Place();
+    }
+
+    void Parts()
+    {
+        if (m_KeptParts != null)
+            return;
+        m_KeptParts = new Transform[k_Kept.Length];
+        for (int i = 0; i < k_Kept.Length; i++)
+            m_KeptParts[i] = transform.Find(k_Kept[i]);
+    }
+
+    // With a set, the parts that reach other media stay hidden (every frame: the Viewer's own menus may show them);
+    // without one, those this hid come back.
+    void KeepHidden(bool limited)
+    {
+        Parts();
+        if (limited)
+        {
+            foreach (var part in m_KeptParts)
+                if (part != null && part.gameObject.activeSelf)
+                {
+                    part.gameObject.SetActive(false);
+                    if (!m_Hid.Contains(part.gameObject))
+                        m_Hid.Add(part.gameObject);
+                }
+            return;
+        }
+        if (m_Hid.Count == 0)
+            return;
+        foreach (var go in m_Hid)
+            if (go != null && go.name != "Media List") // (the list opens only when asked)
+                go.SetActive(true);
+        m_Hid.Clear();
     }
 
     void Build(string text)
@@ -201,8 +268,9 @@ public class ViewerSlides : MonoBehaviour
         Vector3 right = m_Screen.right, up = m_Screen.up, toViewer = -m_Screen.forward;
         Vector2 half = new Vector2(m_Screen.lossyScale.x, m_Screen.lossyScale.y) * 0.5f;
         Vector2 menuHalf = Vector2.Scale(m_Canvas.rect.size, m_Canvas.lossyScale) * 0.5f;
+        float gap = m_Viewer.chromeHidden ? m_Gap : m_FramedGap;
         m_Canvas.SetPositionAndRotation(
-            m_Screen.position + right * (half.x + m_Gap + menuHalf.x) + up * (half.y - menuHalf.y) + toViewer * 0.005f,
+            m_Screen.position + right * (half.x + gap + menuHalf.x) + up * (half.y - menuHalf.y) + toViewer * 0.005f,
             m_Screen.rotation);
     }
 }

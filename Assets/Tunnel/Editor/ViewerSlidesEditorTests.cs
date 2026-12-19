@@ -10,8 +10,10 @@ using Debug = UnityEngine.Debug;
 /// Checks a Viewer limited to a slide set (see <see cref="ViewerPanel.hasSlides"/> and <see cref="ViewerSlides"/>) in
 /// the Editor, not connected or with this Editor hosting:
 /// <list type="bullet">
-/// <item>given the four click chemistry slides, it shows the first, with its frame, menu bar, keyboard and show frame
-/// button hidden, and a menu of the four headings beside it, the first marked;</item>
+/// <item>given the four click chemistry slides, it shows the first, with a menu of the four headings beside it, the first
+/// marked; its frame shows with only the move handle and content only button on its menu bar (no lists, keyboard,
+/// &lt; and &gt;, or close); content only hides the frame and shows the show frame button, which brings it back, still
+/// without the lists;</item>
 /// <item>tapping the third heading shows the third slide, and the mark moves to it; anything else, or an empty
 /// screen, is refused;</item>
 /// <item>a saved state keeps the set, and putting it back limits the new Viewer to it again;</item>
@@ -75,8 +77,21 @@ static class ViewerSlidesEditorTests
         var menuBar = panel.transform.Find("Menu Bar");
         var showFrame = panel.transform.Find("Show Frame");
         Check(viewer.hasSlides && viewer.slides.Count == 4 && viewer.source == k_Slides[0].name, $"limited to the 4 slides, the first shows ({viewer.source})");
-        Check(viewer.chromeHidden && menuBar != null && !menuBar.gameObject.activeSelf && showFrame != null && !showFrame.gameObject.activeSelf,
-            "its frame, menu bar (lists, keyboard, < and >) and show frame button are hidden");
+        Transform Part(string path) => panel.transform.Find(path);
+        bool Shows(string path) => Part(path) != null && Part(path).gameObject.activeInHierarchy;
+        Check(!viewer.chromeHidden && Shows("Menu Bar") && Shows("Menu Bar/Move Handle") && Shows("Menu Bar/Content Only Button") && Shows("Frame Top")
+            && Shows("Corner Bottom-Right") && !menu.anyKeptPartShows && !Shows("Menu Bar/Images Button") && !Shows("Keyboard") && !Shows("Menu Bar/Close Button"),
+            "its frame shows, to move and resize it, but its menu bar has only the move handle and content only button (no lists, keyboard, < and >, or close)");
+        viewer.SetContentOnly(true);
+        yield return new WaitForSecondsRealtime(0.5f);
+        Check(viewer.chromeHidden && !Shows("Menu Bar") && !Shows("Frame Top") && showFrame != null && showFrame.gameObject.activeSelf,
+            "content only hides the frame and puts out the show frame button");
+        viewer.SetContentOnly(false);
+        yield return new WaitForSecondsRealtime(0.5f);
+        Check(!viewer.chromeHidden && Shows("Frame Top") && Shows("Menu Bar/Move Handle") && !menu.anyKeptPartShows && !showFrame.gameObject.activeSelf,
+            "the show frame button brings the frame back, still without the lists");
+        viewer.SetContentOnly(true);
+        yield return new WaitForSecondsRealtime(0.3f);
         var headings = menu.headings;
         Check(menu.shown && headings.Count == 4 && headings[0].Contains("► ") && headings[0].Contains("The idea") && headings.Skip(1).All(h => !h.Contains("►")),
             $"the menu of headings is out, the first marked: {string.Join(" | ", headings)}");
@@ -106,7 +121,10 @@ static class ViewerSlidesEditorTests
 
         viewer.SetSlides(new List<ViewerPanel.Slide>());
         yield return new WaitForSecondsRealtime(0.5f);
-        Check(!viewer.hasSlides && !viewer.chromeHidden && menuBar.gameObject.activeSelf && !menu.shown, "taking the set off brings the whole Viewer back");
+        viewer.SetContentOnly(false);
+        yield return new WaitForSecondsRealtime(0.5f);
+        Check(!viewer.hasSlides && !viewer.chromeHidden && menuBar.gameObject.activeSelf && Shows("Menu Bar/Images Button") && Shows("Menu Bar/Close Button")
+            && Shows("Keyboard") && !menu.shown, "taking the set off brings the whole Viewer back");
 
         if (panel.TryGetComponent(out Unity.Netcode.NetworkObject spawned) && spawned.IsSpawned)
             spawned.Despawn(true);

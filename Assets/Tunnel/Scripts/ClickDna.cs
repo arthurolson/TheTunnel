@@ -6,10 +6,11 @@ using UnityEngine.Rendering;
 /// The models of the Click DNA labelling movie (see <see cref="TunnelClick"/>), made in code in ångströms with the
 /// helix along x and centred: a stiff piece of B-DNA two turns long (21 base pairs, about 7 nm long and 2 nm wide;
 /// 10.5 base pairs a turn, 3.38 Å apart), drawn simply: each strand's backbone a chain of balls (the phosphates), each
-/// base pair a rung of two colours across the middle. Half of the pieces carry one EdU, the thymidine whose methyl is
-/// swapped for an alkyne (Salic and Mitchison, PNAS 2008): an orange stick in the major groove, drawn bigger than life
-/// so it can be seen. The dye azide is a glowing ball (the dye) on a short tether with a blue azide on its end. Once
-/// they click, the DNA carries the dye on a green triazole ring where the alkyne was.
+/// base pair a rung across the middle, each half its base's colour. The two kinds have different sequences, so they
+/// can be told apart. Half of the pieces carry one EdU, the thymidine whose methyl is swapped for an alkyne (Salic and
+/// Mitchison, PNAS 2008): an orange stick in the major groove, drawn bigger than life so it can be seen. The dye azide
+/// is a ball (the dye, dim until it clicks on) on a short tether with a blue azide on its end. Once they click, the DNA
+/// carries the dye, glowing, on a green triazole ring where the alkyne was.
 /// </summary>
 public static class ClickDna
 {
@@ -38,8 +39,25 @@ public static class ClickDna
     const int k_TagAt = k_BasePairs / 2;
 
     static readonly Color k_Backbone = new(0.74f, 0.78f, 0.88f, 1f);
-    static readonly Color k_BaseWarm = new(0.95f, 0.84f, 0.62f, 1f);
-    static readonly Color k_BaseCool = new(0.74f, 0.64f, 0.9f, 1f);
+
+    // The bases, one colour each (none of them the alkyne's orange, the azide's blue, the dye's green or the flash's
+    // yellow): A deep red, T deep violet, G pale pink, C pale cyan, so A·T-rich DNA looks dark and G·C-rich light.
+    static Color BaseColour(char b) => b switch
+    {
+        'A' => new Color(0.86f, 0.22f, 0.28f, 1f),
+        'T' => new Color(0.46f, 0.3f, 0.88f, 1f),
+        'G' => new Color(1f, 0.8f, 0.93f, 1f),
+        _ => new Color(0.6f, 0.93f, 1f, 1f),
+    };
+
+    static char Pair(char b) => b switch { 'A' => 'T', 'T' => 'A', 'G' => 'C', _ => 'G' };
+
+    /// <summary>
+    /// The two sequences (strand A, 5' to 3'), so the two kinds can be told apart by their colours: the DNA with an alkyne
+    /// is rich in A·T pairs (deep red and violet), the EdU (a T) in its middle; the DNA without one is rich in G·C pairs
+    /// (pale pink and cyan).
+    /// </summary>
+    public const string k_AlkyneSequence = "ATTAGATATCTAATTACATAT", k_PlainSequence = "GCCGTGCGGCAGCCGCAGGCG";
     static readonly Color k_Alkyne = new(1f, 0.7f, 0.28f, 1f); // as the Click reaction's alkyne end
     static readonly Color k_Azide = new(0.35f, 0.55f, 1f, 1f); // as its azide end
     static readonly Color k_Ring = new(0.35f, 0.82f, 0.6f, 1f); // as its triazole ring
@@ -56,6 +74,7 @@ public static class ClickDna
     public static Model Dna(bool alkyne, bool labelled)
     {
         var b = new Builder();
+        string sequence = alkyne || labelled ? k_AlkyneSequence : k_PlainSequence;
         float Angle(int i) => i * k_Twist;
         float X(int i) => (i - (k_BasePairs - 1) * 0.5f) * k_Rise;
         for (int i = 0; i < k_BasePairs; i++)
@@ -73,11 +92,11 @@ public static class ClickDna
             var ca = Radial(Angle(i) + 14f, 5.6f, X(i));
             var cb = Radial(Angle(i) + k_MinorGroove - 14f, 5.6f, X(i));
             var middle = (ca + cb) * 0.5f;
-            bool swap = (i * 7 % 5) < 2; // some pairs one way round, some the other
+            char baseA = sequence[i];
             b.Stick(pa, ca, 0.8f, k_Backbone);
             b.Stick(pb, cb, 0.8f, k_Backbone);
-            b.Stick(ca, middle, 1.5f, swap ? k_BaseCool : k_BaseWarm);
-            b.Stick(middle, cb, 1.5f, swap ? k_BaseWarm : k_BaseCool);
+            b.Stick(ca, middle, 1.5f, BaseColour(baseA));
+            b.Stick(middle, cb, 1.5f, BaseColour(Pair(baseA)));
         }
         var model = new Model();
         // The EdU's alkyne: from strand A's base out into the major groove (the far side from the minor groove).

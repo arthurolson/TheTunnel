@@ -196,6 +196,7 @@ static class ClickEditorTests
         var parts = click.particles;
         int freeCopper = click.Count(TunnelClick.Kind.Copper), azidesNow = click.Count(TunnelClick.Kind.Azide), alkynesNow = click.Count(TunnelClick.Kind.Alkyne);
         int made14Now = click.made14, made15Now = click.made15, heard = click.clicksHeard;
+        int heldNow = click.alkynesWithCopper; // an alkyne may already hold copper from before the pause
         var alkyne = parts.First(p => p.kind == (byte)TunnelClick.Kind.Alkyne && !p.copper);
         var pair = parts.First(p => p.kind == (byte)TunnelClick.Kind.Copper);
         var spot = new Vector3(0.05f, 0.02f, -0.03f);
@@ -209,7 +210,7 @@ static class ClickEditorTests
         click.PutAt(azide.id, spot - Vector3.right * 0.01f, true);
         yield return Frames(3);
         Check(click.made14 == made14Now + 1 && click.made15 == made15Now && click.Count(TunnelClick.Kind.Azide) == azidesNow - 1
-            && click.Count(TunnelClick.Kind.Alkyne) == alkynesNow - 1 && click.Count(TunnelClick.Kind.Copper) + click.alkynesWithCopper == freeCopper,
+            && click.Count(TunnelClick.Kind.Alkyne) == alkynesNow - 1 && click.Count(TunnelClick.Kind.Copper) + click.alkynesWithCopper == freeCopper + heldNow,
             $"an azide pushed onto it clicks into a 1,4 triazole and the copper moves on ({click.status})");
         yield return Frames(3);
         Check(click.shownCount == click.particles.Count, $"what is shown follows ({click.shownCount} shown)");

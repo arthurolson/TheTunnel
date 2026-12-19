@@ -18,7 +18,7 @@ using Random = UnityEngine.Random;
 /// container's heat. The movie menu's check row is "Copper(I) catalyst": with it on, pairs of copper atoms move among
 /// them (copper-coloured; two coppers work together, Worrell, Malik and Fokin, Science 2013); an alkyne that meets a
 /// pair takes it on its end, and an azide that meets that alkyne snaps onto it: the two become one
-/// 1-benzyl-4-phenyl-1,2,3-triazole, its new ring lit green, with a loud click and a flash of light where it happened
+/// 1-benzyl-4-phenyl-1,2,3-triazole, its new ring lit green, with a loud click and a yellow flash of light where it happened
 /// for everyone (and a buzz in the hand of whoever holds one), and the copper pair moves on. A triazole, once made,
 /// stays: nothing in the container takes it apart.
 /// The Click menu's sliders set how many azides, alkynes and copper pairs there are and how fast they move; moved
@@ -1201,7 +1201,8 @@ public class TunnelClick : NetworkBehaviour
         return clip;
     }
 
-    // A flash where two clicked together: a ball of green-white light that swells to twice a triazole's size and fades.
+    // A flash where two clicked together: a ball of yellow-white light that swells to twice a triazole's size and fades
+    // (yellow, so it isn't taken for a dye's green glow).
     struct Flash
     {
         public Vector3 where;
@@ -1212,7 +1213,7 @@ public class TunnelClick : NetworkBehaviour
     static Mesh s_FlashMesh;
     MaterialPropertyBlock m_FlashBlock;
     static readonly int k_BaseColor = Shader.PropertyToID("_BaseColor");
-    static readonly Color k_FlashColour = new(0.55f, 1f, 0.75f, 1f);
+    static readonly Color k_FlashColour = new(1f, 0.92f, 0.35f, 1f);
 
     void ShowFlashes(Transform t, float scale)
     {

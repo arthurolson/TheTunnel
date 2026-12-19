@@ -31,7 +31,7 @@ SLIDES = [("Click 1 - the idea", "The idea"), ("Click 2 - timeline", "Timeline")
 
 def slides_viewer(pos, rot, width):
     first = SLIDES[0][0]
-    return {"at": at(pos, rot), "viewer": True, "width": width, "aspect": 16 / 9, "free": False, "contentOnly": False, "url": "",
+    return {"at": at(pos, rot), "viewer": True, "width": width, "aspect": 16 / 9, "free": False, "contentOnly": True, "url": "",
             "mediaKind": 0, "mediaSource": first, "mediaIsUrl": False, "mediaTitle": first, "playing": True, "loop": False,
             "time": 0.0, "slides": [{"kind": 0, "name": n, "heading": h} for n, h in SLIDES]}
 

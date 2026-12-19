@@ -35,7 +35,7 @@ static class ClickBuilder
         material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         material.SetOverrideTag("RenderType", "Transparent");
         material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-        material.SetColor("_BaseColor", new Color(0.55f, 1f, 0.75f, 1f));
+        material.SetColor("_BaseColor", new Color(1f, 0.92f, 0.35f, 1f)); // yellow (each flash sets its own)
         EditorUtility.SetDirty(material);
         return material;
     }

@@ -31136,7 +31136,7 @@
     "segment": 0,
     "position": {
      "x": -1.3516,
-     "y": 1.7,
+     "y": 1.6,
      "z": -0.55
     },
     "rotation": {
@@ -31155,7 +31155,7 @@
    "width": 1.4,
    "aspect": 1.7777777777777777,
    "free": false,
-   "contentOnly": false,
+   "contentOnly": true,
    "url": "",
    "mediaKind": 0,
    "mediaSource": "Click 1 - the idea",
