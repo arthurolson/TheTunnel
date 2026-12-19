@@ -252,6 +252,8 @@ public class TunnelSaveState : MonoBehaviour
             {
                 placed.viewer = true;
                 placed.contentOnly = viewer.contentOnly;
+                foreach (var slide in viewer.slides)
+                    placed.slides.Add(new PlacedSlide { kind = (int)slide.kind, name = slide.name, heading = slide.heading });
                 if (viewer.hasContent)
                 {
                     placed.mediaKind = (int)viewer.kind;
@@ -576,6 +578,8 @@ public class TunnelSaveState : MonoBehaviour
                     viewer.OpenSaved((ViewerMediaKind)saved.mediaKind, saved.mediaSource, saved.mediaIsUrl, saved.mediaTitle);
                 if (saved.contentOnly)
                     viewer.SetContentOnly(true);
+                if (saved.slides != null && saved.slides.Count > 0)
+                    viewer.SetSlides(saved.slides.Select(x => new ViewerPanel.Slide { kind = (ViewerMediaKind)x.kind, name = x.name, heading = x.heading }));
             }
             else if (saved.contentOnly)
             {

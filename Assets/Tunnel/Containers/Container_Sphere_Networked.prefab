@@ -578,5 +578,7 @@ MonoBehaviour:
   m_Material: {fileID: 2100000, guid: 55cb5215356ad4ae99f05b61407ba27d, type: 2}
   m_ScalePerSide: 0.022
   m_Speed: 0.35
+  m_FlashMaterial: {fileID: 2100000, guid: a2bc349ac110248b5b8742ea69ed0474, type: 2}
+  m_FlashTime: 0.8
   m_CopperChance: 0.7
   m_HotChance: 0.03

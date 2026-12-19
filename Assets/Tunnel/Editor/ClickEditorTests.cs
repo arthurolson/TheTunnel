@@ -10,14 +10,17 @@ using Debug = UnityEngine.Debug;
 /// the Editor, not connected or with this Editor hosting:
 /// <list type="bullet">
 /// <item>it is the seventh built-in movie, and the Box and Sphere containers carry it;</item>
-/// <item>choosing it turns Copper(I) catalyst on and the menu row says so; Start puts in 8 azides, 8 alkynes and 6
-/// copper pairs, all shown, at about 1 cm per ångström in a 45 cm box;</item>
+/// <item>choosing it turns Copper(I) catalyst on and the menu row says so; the Click menu comes out beside the movie
+/// menu with its four sliders, and the movie menu's binding-site and binding-time sliders go; Start puts in 8 azides,
+/// 8 alkynes and 4 copper pairs, all shown, at about 1 cm per ångström in a 45 cm box;</item>
 /// <item>a copper pair put on an alkyne is taken up; an azide pushed onto that alkyne by hand clicks into one 1,4
-/// triazole, and the copper pair moves on;</item>
+/// triazole, with a click and a flash, and the copper pair moves on;</item>
+/// <item>the Click menu's sliders: moving one changes its setting; fewer azides or alkynes take free ones out, more put
+/// them in, the copper pairs follow their slider, and no triazole is ever taken apart (nor by turning copper off);</item>
 /// <item>the chance without copper: about 1 in 2000 at 20 °C, 3 in 100 at 100 °C;</item>
 /// <item>copper off takes the copper pairs out; heated to 100 °C, pushing azides onto alkynes by hand now and then makes
 /// a 1,4 or 1,5 triazole;</item>
-/// <item>20 s with copper on at room temperature: the molecules move, stay inside, and click by themselves;</item>
+/// <item>40 s with copper on at room temperature and the default speed: the molecules move, stay inside, and click by themselves;</item>
 /// <item>Play again starts over with 8 and 8; choosing another movie takes them all away.</item>
 /// </list>
 /// Runs from Tunnel > Movie > Test Click Reaction (in Play mode); logs PASS or FAIL with the tag [Click].
@@ -29,7 +32,7 @@ static class ClickEditorTests
     public static bool running { get; private set; }
 
     /// <summary>Seconds the run on its own lasts (0 to skip it).</summary>
-    public static float runSeconds = 20f;
+    public static float runSeconds = 40f;
 
     [MenuItem("Tunnel/Movie/Test Click Reaction (in Play mode)")]
     public static string Test()
@@ -131,6 +134,14 @@ static class ClickEditorTests
         var panel = movie.panel;
         var labels = panel != null ? string.Join(" | ", panel.GetComponentsInChildren<TMPro.TMP_Text>().Select(t => t.text)) : "";
         Check(labels.Contains("Copper(I) catalyst"), "the movie menu's check row reads Copper(I) catalyst");
+        var clickMenu = panel != null ? panel.transform.Find("Click Menu") : null;
+        var clickSliders = clickMenu != null ? clickMenu.GetComponentsInChildren<UnityEngine.UI.Slider>(true) : new UnityEngine.UI.Slider[0];
+        Check(clickMenu != null && clickMenu.gameObject.activeInHierarchy && clickSliders.Length == 4 && clickSliders.All(x => x.interactable),
+            $"the Click menu is out beside it with {clickSliders.Length} sliders that can be moved");
+        var deadGroups = panel != null ? new[] { "Site Diameter", "Binding Time" }.Select(n => panel.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == n)).ToArray() : new Transform[0];
+        Check(deadGroups.Length == 2 && deadGroups.All(g => g != null && !g.gameObject.activeSelf), "the movie menu's binding-site and binding-time sliders are put away for it");
+        Check(click.Get(TunnelClick.Setting.Azides) == 8 && click.Get(TunnelClick.Setting.Alkynes) == 8 && click.Get(TunnelClick.Setting.CopperPairs) == TunnelClick.k_CopperPairs
+            && click.Get(TunnelClick.Setting.Speed) == TunnelClick.k_DefaultSpeed, $"its settings start at 8, 8, {TunnelClick.k_CopperPairs} pairs and {TunnelClick.k_DefaultSpeed}% speed");
 
         movie.StartMovie();
         yield return Frames(3);
@@ -150,7 +161,7 @@ static class ClickEditorTests
         yield return Frames(2);
         var parts = click.particles;
         int freeCopper = click.Count(TunnelClick.Kind.Copper), azidesNow = click.Count(TunnelClick.Kind.Azide), alkynesNow = click.Count(TunnelClick.Kind.Alkyne);
-        int made14Now = click.made14, made15Now = click.made15;
+        int made14Now = click.made14, made15Now = click.made15, heard = click.clicksHeard;
         var alkyne = parts.First(p => p.kind == (byte)TunnelClick.Kind.Alkyne && !p.copper);
         var pair = parts.First(p => p.kind == (byte)TunnelClick.Kind.Copper);
         var spot = new Vector3(0.05f, 0.02f, -0.03f);
@@ -164,10 +175,47 @@ static class ClickEditorTests
         click.PutAt(azide.id, spot - Vector3.right * 0.01f, true);
         yield return Frames(3);
         Check(click.made14 == made14Now + 1 && click.made15 == made15Now && click.Count(TunnelClick.Kind.Azide) == azidesNow - 1
-            && click.Count(TunnelClick.Kind.Alkyne) == alkynesNow - 1 && click.Count(TunnelClick.Kind.Copper) == freeCopper,
+            && click.Count(TunnelClick.Kind.Alkyne) == alkynesNow - 1 && click.Count(TunnelClick.Kind.Copper) + click.alkynesWithCopper == freeCopper,
             $"an azide pushed onto it clicks into a 1,4 triazole and the copper moves on ({click.status})");
         yield return Frames(3);
         Check(click.shownCount == click.particles.Count, $"what is shown follows ({click.shownCount} shown)");
+        Check(click.clicksHeard == heard + 1 && click.flashesShown >= 1, $"with a click heard and a flash shown here ({click.clicksHeard - heard} click, {click.flashesShown} flash)");
+
+        // The Click menu's sliders, with it paused: no triazole is ever taken apart.
+        int Triazoles() => click.Count(TunnelClick.Kind.Triazole14) + click.Count(TunnelClick.Kind.Triazole15);
+        int CopperInAll() => click.Count(TunnelClick.Kind.Copper) + click.alkynesWithCopper;
+        int triazoles = Triazoles();
+        Check(triazoles == 1, $"the triazole is in the container ({triazoles})");
+        if (clickSliders.Length == 4)
+        {
+            clickSliders[0].value = 3; // azides: 8 → 3, but one has reacted: 7 free become 2
+            yield return Frames(2);
+            Check(click.Get(TunnelClick.Setting.Azides) == 3 && click.Count(TunnelClick.Kind.Azide) == 2,
+                $"the azide slider to 3 takes 5 free azides out ({click.Count(TunnelClick.Kind.Azide)} left)");
+        }
+        click.Set(TunnelClick.Setting.Alkynes, 12);
+        yield return Frames(2);
+        Check(click.Count(TunnelClick.Kind.Alkyne) == 11, $"alkynes to 12 puts 4 more in ({click.Count(TunnelClick.Kind.Alkyne)} free)");
+        click.Set(TunnelClick.Setting.Alkynes, 0);
+        click.Set(TunnelClick.Setting.Azides, 0);
+        yield return Frames(2);
+        Check(click.Count(TunnelClick.Kind.Alkyne) == 0 && click.Count(TunnelClick.Kind.Azide) == 0 && Triazoles() == triazoles,
+            $"none of either: every free one taken out, the triazole kept ({Triazoles()})");
+        click.Set(TunnelClick.Setting.CopperPairs, 9);
+        yield return Frames(2);
+        Check(CopperInAll() == 9, $"copper pairs to 9 ({CopperInAll()} in the container)");
+        click.Set(TunnelClick.Setting.CopperPairs, 2);
+        yield return Frames(2);
+        Check(CopperInAll() == 2, $"copper pairs to 2 ({CopperInAll()})");
+        click.Set(TunnelClick.Setting.Speed, 100);
+        Check(click.Get(TunnelClick.Setting.Speed) == 100, "speed to 100%");
+        click.Set(TunnelClick.Setting.Speed, TunnelClick.k_DefaultSpeed);
+        click.Set(TunnelClick.Setting.CopperPairs, TunnelClick.k_CopperPairs);
+        click.Set(TunnelClick.Setting.Azides, 8);
+        click.Set(TunnelClick.Setting.Alkynes, 8);
+        yield return Frames(2);
+        Check(click.Count(TunnelClick.Kind.Azide) == 8 && click.Count(TunnelClick.Kind.Alkyne) == 8 && Triazoles() == triazoles,
+            $"back to 8 and 8: they are put in again, beside the triazole ({click.status})");
 
         // The odds without copper.
         float room = click.thermalChance;
@@ -179,7 +227,8 @@ static class ClickEditorTests
         // Copper off; hot; azides pushed onto alkynes by hand now and then join.
         movie.SetShowSites(false);
         yield return Frames(3);
-        Check(!click.copper && click.Count(TunnelClick.Kind.Copper) == 0 && click.alkynesWithCopper == 0, "copper off takes the copper pairs out");
+        Check(!click.copper && click.Count(TunnelClick.Kind.Copper) == 0 && click.alkynesWithCopper == 0 && Triazoles() == triazoles,
+            "copper off takes the copper pairs out, and leaves the triazole");
         int before = click.made14 + click.made15;
         int tries = 0;
         for (; tries < 60 && click.made14 + click.made15 == before; tries++)
@@ -222,7 +271,8 @@ static class ClickEditorTests
             }
             float moved = click.particles.Where(p => start.ContainsKey(p.id)).Select(p => (p.position - start[p.id]).magnitude).DefaultIfEmpty(0f).Average();
             Check(moved > 0.02f && inside, $"in {runSeconds:0} s they move (on average {moved * 100f:0} cm from where they began) and stay inside");
-            Check(click.made14 >= 3 && click.made15 == 0, $"with copper they click by themselves, only into 1,4: {click.status} ({frames / runSeconds:0} frames a second here)");
+            Check(click.made14 >= 1 && click.made15 == 0 && Triazoles() == click.made14,
+                $"with copper, slowed to {click.Get(TunnelClick.Setting.Speed)}%, they click by themselves, only into 1,4, and every one stays: {click.status} ({frames / runSeconds:0} frames a second here)");
         }
 
         // Another movie: all taken away.

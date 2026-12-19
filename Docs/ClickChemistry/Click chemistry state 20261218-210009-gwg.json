@@ -2,7 +2,7 @@
  "format": 1,
  "id": "20261218-210009-gwg",
  "name": "Click chemistry",
- "saved": "2026-12-18 13:00",
+ "saved": "2026-12-18 16:00",
  "savedFrom": "",
  "magnification": 20,
  "segments": [
@@ -30741,58 +30741,7 @@
    }
   }
  ],
- "molecules": [
-  {
-   "at": {
-    "segment": 0,
-    "position": {
-     "x": -0.75,
-     "y": 0.85,
-     "z": -0.55
-    },
-    "rotation": {
-     "x": 0.12668,
-     "y": -0.41822,
-     "z": -0.41417,
-     "w": 0.79844
-    },
-    "scale": {
-     "x": 6.0,
-     "y": 6.0,
-     "z": 6.0
-    }
-   },
-   "molecule": {
-    "molecule": "AChE click",
-    "position": {
-     "x": -0.75,
-     "y": 0.85,
-     "z": -0.55
-    },
-    "rotation": {
-     "x": 0.12668,
-     "y": -0.41822,
-     "z": -0.41417,
-     "w": 0.79844
-    },
-    "scale": 6.0,
-    "velocity": {
-     "x": 0,
-     "y": 0,
-     "z": 0
-    },
-    "spin": {
-     "x": 0,
-     "y": 0,
-     "z": 0
-    },
-    "parked": false,
-    "antibodiesBound": 0,
-    "assetId": "",
-    "frozen": true
-   }
-  }
- ],
+ "molecules": [],
  "containers": [
   {
    "at": {
@@ -30942,9 +30891,9 @@
    "at": {
     "segment": 0,
     "position": {
-     "x": 0.6,
+     "x": -0.9,
      "y": 0.95,
-     "z": 0.0
+     "z": 0.95
     },
     "rotation": {
      "x": 0.0,
@@ -31187,8 +31136,8 @@
     "segment": 0,
     "position": {
      "x": -1.3516,
-     "y": 1.6,
-     "z": -0.75
+     "y": 1.7,
+     "z": -0.55
     },
     "rotation": {
      "x": 0.0,
@@ -31206,7 +31155,7 @@
    "width": 1.4,
    "aspect": 1.7777777777777777,
    "free": false,
-   "contentOnly": true,
+   "contentOnly": false,
    "url": "",
    "mediaKind": 0,
    "mediaSource": "Click 1 - the idea",
@@ -31214,109 +31163,29 @@
    "mediaTitle": "Click 1 - the idea",
    "playing": true,
    "loop": false,
-   "time": 0.0
-  },
-  {
-   "at": {
-    "segment": 0,
-    "position": {
-     "x": -1.3516,
-     "y": 1.6,
-     "z": 0.75
+   "time": 0.0,
+   "slides": [
+    {
+     "kind": 0,
+     "name": "Click 1 - the idea",
+     "heading": "The idea"
     },
-    "rotation": {
-     "x": 0.0,
-     "y": -0.7071067,
-     "z": 0.0,
-     "w": 0.7071068
+    {
+     "kind": 0,
+     "name": "Click 2 - timeline",
+     "heading": "Timeline"
     },
-    "scale": {
-     "x": 1.0,
-     "y": 1.0,
-     "z": 1.0
+    {
+     "kind": 0,
+     "name": "Click 3 - the reaction",
+     "heading": "The reaction"
+    },
+    {
+     "kind": 0,
+     "name": "Click 4 - uses",
+     "heading": "Uses"
     }
-   },
-   "viewer": true,
-   "width": 1.4,
-   "aspect": 1.7777777777777777,
-   "free": false,
-   "contentOnly": true,
-   "url": "",
-   "mediaKind": 0,
-   "mediaSource": "Click 2 - timeline",
-   "mediaIsUrl": false,
-   "mediaTitle": "Click 2 - timeline",
-   "playing": true,
-   "loop": false,
-   "time": 0.0
-  },
-  {
-   "at": {
-    "segment": 0,
-    "position": {
-     "x": 1.3516,
-     "y": 1.6,
-     "z": 0.75
-    },
-    "rotation": {
-     "x": 0.0,
-     "y": 0.7071068,
-     "z": 0.0,
-     "w": 0.7071067
-    },
-    "scale": {
-     "x": 1.0,
-     "y": 1.0,
-     "z": 1.0
-    }
-   },
-   "viewer": true,
-   "width": 1.4,
-   "aspect": 1.7777777777777777,
-   "free": false,
-   "contentOnly": true,
-   "url": "",
-   "mediaKind": 0,
-   "mediaSource": "Click 3 - the reaction",
-   "mediaIsUrl": false,
-   "mediaTitle": "Click 3 - the reaction",
-   "playing": true,
-   "loop": false,
-   "time": 0.0
-  },
-  {
-   "at": {
-    "segment": 0,
-    "position": {
-     "x": 1.3516,
-     "y": 1.6,
-     "z": -0.75
-    },
-    "rotation": {
-     "x": 0.0,
-     "y": 0.7071068,
-     "z": 0.0,
-     "w": 0.7071067
-    },
-    "scale": {
-     "x": 1.0,
-     "y": 1.0,
-     "z": 1.0
-    }
-   },
-   "viewer": true,
-   "width": 1.4,
-   "aspect": 1.7777777777777777,
-   "free": false,
-   "contentOnly": true,
-   "url": "",
-   "mediaKind": 0,
-   "mediaSource": "Click 4 - uses",
-   "mediaIsUrl": false,
-   "mediaTitle": "Click 4 - uses",
-   "playing": true,
-   "loop": false,
-   "time": 0.0
+   ]
   }
  ],
  "signs": [
@@ -31325,8 +31194,8 @@
     "segment": 0,
     "position": {
      "x": -1.3616,
-     "y": 2.26,
-     "z": 0.0
+     "y": 2.33,
+     "z": -0.55
     },
     "rotation": {
      "x": 0.0,
@@ -31355,22 +31224,22 @@
     "borderWidth": 0.006,
     "padding": 0.03,
     "scale": 1.0,
-    "saved": "2026-12-18 13:00"
+    "saved": "2026-12-18 16:00"
    }
   },
   {
    "at": {
     "segment": 0,
     "position": {
-     "x": 1.3616,
-     "y": 2.26,
-     "z": 0.0
+     "x": -1.3616,
+     "y": 1.45,
+     "z": 0.95
     },
     "rotation": {
      "x": 0.0,
-     "y": -0.7071068,
+     "y": 0.7071067,
      "z": 0.0,
-     "w": -0.7071067
+     "w": -0.7071068
     },
     "scale": {
      "x": 1.0,
@@ -31393,45 +31262,7 @@
     "borderWidth": 0.006,
     "padding": 0.03,
     "scale": 1.0,
-    "saved": "2026-12-18 13:00"
-   }
-  },
-  {
-   "at": {
-    "segment": 0,
-    "position": {
-     "x": -1.3616,
-     "y": 0.85,
-     "z": 0.6
-    },
-    "rotation": {
-     "x": 0.0,
-     "y": 0.7071067,
-     "z": 0.0,
-     "w": -0.7071068
-    },
-    "scale": {
-     "x": 1.0,
-     "y": 1.0,
-     "z": 1.0
-    }
-   },
-   "record": {
-    "name": "",
-    "text": "Acetylcholinesterase built its own inhibitor:\nwith no copper, the enzyme clicked an azide and\nan alkyne together in its gorge (Lewis et al. 2002)\nStructure: PDB 1Q83 (Bourne et al. 2004)",
-    "font": "Roboto (sans)",
-    "bold": false,
-    "italic": false,
-    "shadow": false,
-    "border": true,
-    "align": "Center",
-    "textColor": "#FFFFFFFF",
-    "borderColor": "#C8D6E6FF",
-    "backgroundColor": "#1C222EDC",
-    "borderWidth": 0.006,
-    "padding": 0.03,
-    "scale": 1.0,
-    "saved": "2026-12-18 13:00"
+    "saved": "2026-12-18 16:00"
    }
   }
  ],

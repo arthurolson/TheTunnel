@@ -8,7 +8,8 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 /// only the picture or video floating where it was, at the same size. (The video controls and the dark backdrop are
 /// hidden by <see cref="ViewerPanel"/> itself.) One small "show frame" button sits just off the media's lower right
 /// corner, always the same size, and follows the corner when the media changes shape; pressing it brings everything
-/// back as it was, the keyboard open again if it was open.
+/// back as it was, the keyboard open again if it was open. A Viewer limited to a slide set (see
+/// <see cref="ViewerSlides"/>) hides the same, and has no show frame button.
 /// </summary>
 public class ViewerContentOnly : MonoBehaviour
 {
@@ -101,18 +102,25 @@ public class ViewerContentOnly : MonoBehaviour
             m_KeyboardWasOpen = false;
         }
 
-        if (m_ShowFrame != null)
-        {
-            m_ShowFrame.gameObject.SetActive(hide);
-            if (hide)
-                Place();
-        }
+        ShowFrameButton();
+    }
+
+    // A Viewer limited to a slide set has no way back to the rest of the Viewer: no show frame button.
+    void ShowFrameButton()
+    {
+        if (m_ShowFrame == null)
+            return;
+        bool show = m_Hidden && !(m_Viewer != null && m_Viewer.hasSlides);
+        if (m_ShowFrame.gameObject.activeSelf != show)
+            m_ShowFrame.gameObject.SetActive(show);
+        if (show)
+            Place();
     }
 
     void LateUpdate()
     {
         if (m_Hidden)
-            Place();
+            ShowFrameButton();
     }
 
     /// <summary>Just outside the media's lower right corner, a little in front of it; the button's size never changes.</summary>

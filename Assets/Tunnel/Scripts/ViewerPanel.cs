@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using TMPro;
 using Unity.Collections;
@@ -102,12 +103,14 @@ public class ViewerPanel : NetworkBehaviour
     readonly NetworkVariable<double> m_Length = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<sbyte> m_OpenList = new(NoList, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<bool> m_ContentOnly = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<FixedString4096Bytes> m_Slides = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
     MediaState m_LocalMedia;
     PlayState m_LocalPlay = new() { rate = 1f };
     double m_LocalLength;
     sbyte m_LocalOpenList = NoList;
     bool m_LocalContentOnly;
+    string m_LocalSlides = string.Empty;
 
     Material m_Material;
     Texture2D m_Image;
@@ -162,7 +165,64 @@ public class ViewerPanel : NetworkBehaviour
     /// The frame, menus and controls are hidden right now: content only, with something on the screen (an empty screen
     /// always keeps its frame and menu, so there's a way to pick something).
     /// </summary>
-    public bool chromeHidden => contentOnly && hasContent;
+    public bool chromeHidden => (contentOnly || hasSlides) && hasContent;
+
+    /// <summary>One picture (or video) of a slide set: its kind, its Viewer library name and the heading it has on the set's menu.</summary>
+    public struct Slide
+    {
+        public ViewerMediaKind kind;
+        public string name;
+        public string heading;
+    }
+
+    /// <summary>
+    /// The slide set this Viewer is limited to, as shared ("" for none): one line per slide, kind, name and heading
+    /// separated by tabs (see <see cref="SetSlides"/>).
+    /// </summary>
+    public string slidesText => IsSpawned ? m_Slides.Value.ToString() : m_LocalSlides;
+
+    /// <summary>
+    /// This Viewer shows only a set of slides: the picture with a menu of their headings beside it, and nothing else of
+    /// the Viewer (no frame, lists, keyboard or way out of it), for everyone (see <see cref="ViewerSlides"/>).
+    /// </summary>
+    public bool hasSlides => IsSpawned ? m_Slides.Value.Length > 0 : m_LocalSlides.Length > 0;
+
+    // While limited to a set, only its slides may be shown (never an empty screen, which would bring the Viewer back).
+    bool AllowedBySlides(string source)
+    {
+        if (!hasSlides)
+            return true;
+        foreach (var slide in slides)
+            if (slide.name == source)
+                return true;
+        Debug.Log($"[Viewer] not shown: \"{source}\" isn't one of this Viewer's slides");
+        return false;
+    }
+
+    /// <summary>The slides of the set, in order (none when it isn't limited to a set).</summary>
+    public List<Slide> slides => ParseSlides(slidesText);
+
+    public static List<Slide> ParseSlides(string text)
+    {
+        var list = new List<Slide>();
+        foreach (var line in (text ?? string.Empty).Split('\n'))
+        {
+            var parts = line.Split('\t');
+            if (parts.Length < 3 || !int.TryParse(parts[0], out int k) || parts[1].Length == 0)
+                continue;
+            list.Add(new Slide { kind = (ViewerMediaKind)k, name = parts[1], heading = parts[2] });
+        }
+        return list;
+    }
+
+    public static string SlidesText(IEnumerable<Slide> list)
+    {
+        var lines = new List<string>();
+        foreach (var slide in list)
+            if (!string.IsNullOrEmpty(slide.name))
+                lines.Add($"{(int)slide.kind}\t{slide.name.Replace('\t', ' ').Replace('\n', ' ')}\t{(slide.heading ?? slide.name).Replace('\t', ' ').Replace('\n', ' ')}");
+        return string.Join("\n", lines);
+    }
 
     /// <summary>Where the video should be now, by the shared clock.</summary>
     public double currentTime => TimeAt(play, clock);
@@ -204,6 +264,9 @@ public class ViewerPanel : NetworkBehaviour
         if (m_Controls != null)
             m_Controls.SetActive(false);
         SetStatus(k_EmptyHint);
+        // The slide set's menu, out only while this Viewer is limited to a set.
+        if (GetComponent<ViewerSlides>() == null)
+            gameObject.AddComponent<ViewerSlides>();
     }
 
     void Start() => StartCoroutine(ViewerLibrary.Refresh());
@@ -215,6 +278,10 @@ public class ViewerPanel : NetworkBehaviour
         m_Play.OnValueChanged += OnPlayChanged;
         m_OpenList.OnValueChanged += OnOpenListChanged;
         m_ContentOnly.OnValueChanged += OnContentOnlyChanged;
+        m_Slides.OnValueChanged += OnSlidesChanged;
+        // A set put on before it was shared (not connected yet) carries over.
+        if (IsServer && m_LocalSlides.Length > 0 && m_Slides.Value.Length == 0)
+            m_Slides.Value = Truncate4096(m_LocalSlides);
         if (m_Media.Value.id != 0)
             StartLoad(m_Media.Value);
         ApplyChrome();
@@ -228,6 +295,7 @@ public class ViewerPanel : NetworkBehaviour
         m_Play.OnValueChanged -= OnPlayChanged;
         m_OpenList.OnValueChanged -= OnOpenListChanged;
         m_ContentOnly.OnValueChanged -= OnContentOnlyChanged;
+        m_Slides.OnValueChanged -= OnSlidesChanged;
     }
 
     public override void OnDestroy()
@@ -260,6 +328,40 @@ public class ViewerPanel : NetworkBehaviour
         ApplyChrome();
         changed?.Invoke();
     }
+
+    void OnSlidesChanged(FixedString4096Bytes previous, FixedString4096Bytes current)
+    {
+        ApplyChrome();
+        changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Limits this Viewer to a set of slides, for everyone (none: the whole Viewer again); with nothing on the screen,
+    /// the first slide shows. Only a saved state puts a set on (see <see cref="TunnelSaveState"/>).
+    /// </summary>
+    public void SetSlides(IEnumerable<Slide> list)
+    {
+        string text = SlidesText(list ?? new List<Slide>());
+        Debug.Log($"[Viewer] slide set {(text.Length > 0 ? $"of {ParseSlides(text).Count}" : "taken off")}");
+        if (IsSpawned)
+        {
+            if (!IsServer)
+                return; // (a saved state is put back by the host)
+            m_Slides.Value = Truncate4096(text);
+        }
+        else
+        {
+            m_LocalSlides = text;
+            ApplyChrome();
+            changed?.Invoke();
+        }
+        var first = ParseSlides(text);
+        if (first.Count > 0 && !hasContent)
+            Request(first[0].kind, first[0].name, false, first[0].name);
+    }
+
+    /// <summary>Shows one of the set's slides, for everyone.</summary>
+    public void ShowSlide(Slide slide) => Request(slide.kind, slide.name, false, slide.name);
 
     #region Choosing what to show
 
@@ -363,6 +465,8 @@ public class ViewerPanel : NetworkBehaviour
 
     void Request(ViewerMediaKind newKind, string source, bool isUrl, string newTitle)
     {
+        if (!AllowedBySlides(source))
+            return;
         var state = new MediaState
         {
             kind = newKind,
@@ -387,6 +491,8 @@ public class ViewerPanel : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     void OpenRpc(MediaState state, RpcParams rpcParams = default)
     {
+        if (!AllowedBySlides(state.source.ToString()))
+            return;
         state.id = m_Media.Value.id + 1;
         state.requester = rpcParams.Receive.SenderClientId;
         m_Length.Value = 0;

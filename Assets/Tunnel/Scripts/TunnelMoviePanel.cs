@@ -135,6 +135,19 @@ public class TunnelMoviePanel : MonoBehaviour
     float m_ChargeLengthShown = -1f, m_MagnetStrengthShown = -1f;
 
     [SerializeField]
+    [Tooltip("The Click reaction's own menu beside this one (shown only for that movie): how many azides, alkynes and copper pairs, and how fast.")]
+    GameObject m_ClickMenu;
+
+    [SerializeField]
+    [Tooltip("The Click menu's sliders and their labels, in the order of TunnelClick.Setting: azides, alkynes, copper pairs, speed.")]
+    Slider[] m_ClickSliders = new Slider[0];
+
+    [SerializeField]
+    TMP_Text[] m_ClickTexts = new TMP_Text[0];
+
+    readonly int[] m_ClickShown = { -1, -1, -1, -1 };
+
+    [SerializeField]
     Slider m_DiameterSlider;
 
     [SerializeField]
@@ -257,6 +270,18 @@ public class TunnelMoviePanel : MonoBehaviour
             m_MagnetStrengthSlider.wholeNumbers = true;
             m_MagnetStrengthSlider.SetValueWithoutNotify(20f);
             m_MagnetStrengthSlider.onValueChanged.AddListener(v => Assembly()?.SetMagnetStrength(v / 20f));
+        }
+        for (int i = 0; i < m_ClickSliders.Length; i++)
+        {
+            var slider = m_ClickSliders[i];
+            if (slider == null)
+                continue;
+            var setting = (TunnelClick.Setting)i;
+            var (min, max) = TunnelClick.Range(setting);
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.wholeNumbers = true;
+            slider.onValueChanged.AddListener(v => Click()?.Set(setting, Mathf.RoundToInt(v)));
         }
         if (m_BindingTimeSlider != null)
         {
@@ -584,6 +609,7 @@ public class TunnelMoviePanel : MonoBehaviour
             ShowBindingTime();
         }
         ShowAssemblyMenu();
+        ShowClickMenu();
         if (m_Movie == null || Time.unscaledTime < m_NextRefresh)
             return;
         m_NextRefresh = Time.unscaledTime + 0.2f;
@@ -623,6 +649,10 @@ public class TunnelMoviePanel : MonoBehaviour
             m_DiameterSlider.interactable = !slidersOff;
         if (m_BindingTimeSlider != null && m_BindingTimeSlider.interactable == slidersOff)
             m_BindingTimeSlider.interactable = !slidersOff;
+        // The Click reaction has neither binding sites nor a binding time: their sliders go (its own are on the Click menu).
+        foreach (var text in new[] { m_DiameterText, m_BindingTimeText })
+            if (text != null && text.transform.parent != null && text.transform.parent != transform && text.transform.parent.gameObject.activeSelf == clicks)
+                text.transform.parent.gameObject.SetActive(!clicks);
         SetRow(m_SaveRow, state == TunnelMovie.State.Ready ? "Save starting state..." : "Save starting state...  <color=#AAA>as it was at the start</color>", m_Saving == null);
 
         string stateText = state switch
@@ -684,6 +714,48 @@ public class TunnelMoviePanel : MonoBehaviour
 
     // The container's assembly for the movie chosen: its Poliovirus assembly or its HK97 assembly (or null).
     PentamerAssembly Assembly() => m_Movie != null ? m_Movie.activeAssembly : null;
+
+    // The container's Click reaction while that movie is chosen (or null).
+    TunnelClick Click() => m_Movie != null && m_Movie.definition.clicks ? m_Movie.GetComponent<TunnelClick>() : null;
+
+    // The Click reaction's menu: out only for that movie, on the side away from the container; its sliders follow a
+    // change made by another player.
+    void ShowClickMenu()
+    {
+        if (m_ClickMenu == null)
+            return;
+        var click = Click();
+        if (m_ClickMenu.activeSelf != (click != null))
+            m_ClickMenu.SetActive(click != null);
+        if (click == null)
+            return;
+        var place = m_ClickMenu.transform.localPosition;
+        float side = Vector3.Dot(awayFromContainer, transform.right) >= 0f ? 1f : -1f;
+        if (!Mathf.Approximately(place.x, side * Mathf.Abs(place.x)))
+            m_ClickMenu.transform.localPosition = new Vector3(side * Mathf.Abs(place.x), place.y, place.z);
+        for (int i = 0; i < m_ClickSliders.Length && i < m_ClickShown.Length; i++)
+        {
+            var setting = (TunnelClick.Setting)i;
+            int value = click.Get(setting);
+            if (m_ClickSliders[i] != null && value != m_ClickShown[i])
+            {
+                m_ClickShown[i] = value;
+                m_ClickSliders[i].SetValueWithoutNotify(value);
+            }
+            if (i < m_ClickTexts.Length)
+                SetText(m_ClickTexts[i], ClickLabel(setting, value, click.copper));
+        }
+    }
+
+    static string ClickLabel(TunnelClick.Setting setting, int value, bool copper) => setting switch
+    {
+        TunnelClick.Setting.Azides => $"Azides: {value}  <color=#AAA>benzyl azide, the blue end reacts</color>",
+        TunnelClick.Setting.Alkynes => $"Alkynes: {value}  <color=#AAA>phenylacetylene, the orange end reacts</color>",
+        TunnelClick.Setting.CopperPairs => copper
+            ? $"Copper(I) pairs: {value}  <color=#AAA>the catalyst, used again and again</color>"
+            : $"Copper(I) pairs: {value}  <color=#AAA>(copper is off: the check row on the movie menu)</color>",
+        _ => $"Speed: {value}%  <color=#AAA>{(value < 40 ? "slowed down to watch each click" : value < 80 ? "faster" : "full thermal speed")}</color>",
+    };
 
     // Poliovirus assembly's menu: out only for that movie; its sliders follow a change made by another player.
     void ShowAssemblyMenu()
@@ -920,6 +992,13 @@ public class TunnelMoviePanel : MonoBehaviour
     }
 
     /// <summary>Set by Tunnel > Movie > Build 3D Movie: the assembly movies' leaderboard under their menu.</summary>
+    public void ConfigureClick(GameObject menu, Slider[] sliders, TMP_Text[] texts)
+    {
+        m_ClickMenu = menu;
+        m_ClickSliders = sliders;
+        m_ClickTexts = texts;
+    }
+
     public void ConfigureLeaderboard(Button header, GameObject body, TMP_Text text)
     {
         m_LeaderboardRow = header;

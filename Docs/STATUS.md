@@ -483,35 +483,45 @@ What has been built, what is in progress, and where each build is. Updated as wo
   crashes; not yet tried in the headset: the 15 of each, Add pentamer's kind, the leaderboard, and a second headset
   seeing the board.
 
-### Click chemistry (segment 1, and the seventh built-in 3D movie, 18.12.2026, in 18.12.2026.1)
-- A saved state, "Click chemistry" (20261218-210009-gwg, kept in Docs/ClickChemistry), is State 8 with its first
-  segment given over to K. Barry Sharpless's click chemistry (Nobel Prize in Chemistry 2022, his second, with Morten
-  Meldal and Carolyn Bertozzi). It is saved in the Editor's own saved states only: not yet in the shared repository or on
-  a headset.
+### Click chemistry (segment 1, and the seventh built-in 3D movie, 18.12.2026, one-wall version in 18.12.2026.2)
+- A saved state, "Click chemistry" (20261218-210009-gwg, kept in Docs/ClickChemistry with make_state.py and
+  layout.json), is State 8 with its first segment given over to K. Barry Sharpless's click chemistry (Nobel Prize in
+  Chemistry 2022, his second, with Morten Meldal and Carolyn Bertozzi), all on the left wall: a title sign, one Viewer
+  with the four click chemistry slides, and the Click reaction box at the far end with its sign above it. The right
+  wall is free. It is saved in the Editor's own saved states only (a copy that reached the shared repository by mistake
+  on 18.12.2026 was deleted at the user's request; it stays in that repository's git history).
 - Four Viewer images of our own (Docs/ClickChemistry/click_images.py, 1920x1080, in StreamingAssets/Viewer/Images): the
-  idea and its criteria and a timeline on the left wall; the reaction (Huisgen's slow 1,4 + 1,5 mixture, copper's fast
-  1,4 only, copper-free strained rings) and its uses on the right. Every fact is from the Nobel Committee's press
-  release, popular information or scientific background, or the papers they cite; each image names its sources. A title
-  sign over the left wall, and a sign over the right wall saying how to use the box.
+  idea and its criteria, a timeline, the reaction (Huisgen's slow 1,4 + 1,5 mixture, copper's fast 1,4 only,
+  copper-free strained rings) and its uses. Every fact is from the Nobel Committee's press release, popular information
+  or scientific background, or the papers they cite; each image names its sources.
+- Slide sets (new, for any Viewer): a Viewer can be limited to a set of slides, each a Viewer library name with a
+  heading (ViewerPanel.SetSlides; saved in a state's panel as "slides"). It shows only the picture, with a menu of the
+  headings on its right (ViewerSlides, made at run time from the Viewer's own parts); tapping a heading shows that slide
+  for everyone, marked ► and bold. The frame, lists, keyboard, < and > and the show frame button stay hidden, and the
+  Viewer refuses anything outside the set (or an empty screen), so nothing else of the Viewer can be reached. Only a
+  saved state puts a set on. Shared from the host; works when not connected.
+  Tunnel > Viewer > Test Slide Set (in Play mode) passes, not connected and as host.
 - Click reaction, the seventh built-in movie (TunnelClick on the Box and Sphere containers; Tunnel > Movie > Build Click
-  Reaction): Start fills the box with 8 benzyl azides and 8 phenylacetylenes (PubChem 3D shapes, ball and stick, 1 cm
-  per angstrom) and copper(I) pairs (the movie menu's "Copper(I) catalyst" row). An alkyne takes up a copper pair; an
-  azide meeting it clicks into the 1,4 triazole with a click sound, a swell and a buzz in the hand that holds either one.
-  Without copper they hardly react at room temperature, and when they do, as 1,4 or 1,5 at even odds (hotter, faster).
-  Grab any molecule to bring it to another. The panel counts the azides, alkynes, copper and each triazole made. Shared
-  from the host; works when not connected. The movie list entry carries a new "reaction" field, so every headset needs
-  this build. Tunnel > Movie > Test Click Reaction (in Play mode) passes, not connected and as host.
+  Reaction): Start fills the box with benzyl azides and phenylacetylenes (PubChem 3D shapes, ball and stick, 1 cm per
+  angstrom) and copper(I) pairs (the movie menu's "Copper(I) catalyst" row). An alkyne takes up a copper pair; an azide
+  meeting it clicks into the 1,4 triazole with a loud click (150 ms, heard across the room), a green flash where it
+  happened (Click Flash.mat, made by the builder), a longer swell, and a buzz in the hand that holds either one. A
+  triazole, once made, stays: the sliders and the copper row never take one apart. Without copper they hardly react at
+  room temperature, and when they do, as 1,4 or 1,5 at even odds (hotter, faster). Grab any molecule to bring it to
+  another. The panel counts the azides, alkynes, copper and each triazole made.
+- The Click menu beside the movie menu (built by Tunnel > Movie > Build Movie Panel; out only for this movie) has four
+  sliders, shared: azides 0 to 20 and alkynes 0 to 20 (8 each to start), copper pairs 1 to 10 (4), and speed 10% to
+  100% of the thermal speed (30%, slowed so each click can be watched: 1 to 4 clicks in 40 s on their own in the
+  Editor; a visitor can push two together, or raise the speed). Moved while it plays, free molecules are put in or taken out at once; the next Start uses them. The movie
+  menu's binding-site and binding-time sliders, which this movie doesn't use (and which were greyed out, so they
+  wouldn't move), are put away for it. Shared from the host; works when not connected. The movie list entry carries a
+  "reaction" field and the Click menu and slide sets add shared state, so every headset needs the same build.
+  Tunnel > Movie > Test Click Reaction (in Play mode) passes, not connected and as host.
 - AChE click (Molecules > Proteins): mouse acetylcholinesterase (PDB 1Q83) with the triazole inhibitor it clicked
-  together in its own gorge (Lewis et al. 2002), spacefill, the enzyme pale and the inhibitor gold and blue; it keeps
-  the model's own colours (MoleculeToyGeometry.k_OwnColourMolecules). In the segment it floats low by the left wall,
-  turned so its gorge faces the aisle, at x6, frozen in place (it can be grabbed and parks where it is let go). Its
-  sign: the enzyme clicked the two together with no copper (Lewis et al. 2002); the structure is Bourne et al. 2004.
-- Left out of the approved plan: a browser panel (the RCSB 3D view of 1Q83 or the Nobel popular information page),
-  because the walls are full; and the optional copper-free (cyclooctyne) mode of the movie, which only the reaction
-  image shows.
-- Not yet tried in a headset: the state, the images' legibility at 1.4 m wide, the movie, and a second headset joining
-  (the Editor tests ran not connected and as host only).
-
+  together in its own gorge (Lewis et al. 2002). Taken out of the segment at the user's request (a still structure
+  doesn't show the reaction); the toy stays in the Molecule Library.
+- Not yet tried in a headset: the one-wall layout, the slide set's menu, the Click menu's sliders, the click's loudness
+  and flash, the speed, and a second headset joining (the Editor tests ran not connected and as host only).
 ### Painting
 - The TS Menu's Paint button places a palette and a marker:
   - the palette has a colour chooser and five colour disks;
@@ -618,7 +628,7 @@ What has been built, what is in progress, and where each build is. Updated as wo
 
 | Where | Version |
 |---|---|
-| Latest build (Builds/TheTunnelDev.apk) | 18.12.2026.1 (click chemistry: the seventh built-in movie, Click reaction, and the AChE click toy; the movie list entry has a new reaction field, so every headset in a session needs this build; clean build, signed with the release key). 16.12.2026.1 (faster assembly-movie magnets, timed in the [FPS] lines; fixed foveated rendering at medium; clean build, signed with the release key). 15.12.2026.3 (the sixth built-in movie, Chiral separation: 15 green and 15 plum pentamers with reversed magnets; a leaderboard for the assembly movies; clean build, signed with the release key). 09.12.2026.2 (capped tubes: round U-turns, thinner; bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu). 08.12.2026.2 (HK97 in the Molecules list and the fifth built-in movie, HK97 assembly, plain and capped). 08.12.2026.1 (Poliovirus assembly: Capped puts in the 10 patterns and two random ones again; a double pinch with the free hand shows the held capsid's panel). 07.12.2026.1: the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
+| Latest build (Builds/TheTunnelDev.apk) | 18.12.2026.2 (click chemistry on one wall: slide sets for the Viewer, the Click menu's sliders, a louder click and a flash; new shared state, so every headset in a session needs this build; clean build, signed with the release key). 18.12.2026.1 (click chemistry: the seventh built-in movie, Click reaction, and the AChE click toy; the movie list entry has a new reaction field, so every headset in a session needs this build; clean build, signed with the release key). 16.12.2026.1 (faster assembly-movie magnets, timed in the [FPS] lines; fixed foveated rendering at medium; clean build, signed with the release key). 15.12.2026.3 (the sixth built-in movie, Chiral separation: 15 green and 15 plum pentamers with reversed magnets; a leaderboard for the assembly movies; clean build, signed with the release key). 09.12.2026.2 (capped tubes: round U-turns, thinner; bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu). 08.12.2026.2 (HK97 in the Molecules list and the fifth built-in movie, HK97 assembly, plain and capped). 08.12.2026.1 (Poliovirus assembly: Capped puts in the 10 patterns and two random ones again; a double pinch with the free hand shows the held capsid's panel). 07.12.2026.1: the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
 | Meta store, ArtDev channel | 15.12.2026.3 (uploaded with Developer Hub on 16.12.2026; the sixth built-in movie, Chiral separation, with 15 green and 15 plum pentamers, and a leaderboard for the assembly movies; not yet started from the store). 09.12.2026.2 (uploaded with Developer Hub on 09.12.2026; HK97 in the Molecules list and the HK97 assembly movie; capped tubes with round U-turns and bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu; the user started it from the store and it runs). 07.12.2026.1 (uploaded with Developer Hub on 07.12.2026; the Poliovirus assembly movie is back in the Tunnel, with a capsid that can be taken out, scaled and inspected; the headset is asked for sustained high speed and [FPS] lines say what was in view; not yet started from the store) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |

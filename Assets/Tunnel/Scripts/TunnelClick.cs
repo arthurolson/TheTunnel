@@ -12,13 +12,17 @@ using Random = UnityEngine.Random;
 /// The Click reaction movie in a container (chosen on the 3D movie menu's picker, see
 /// <see cref="MovieDefinition.ClickReaction"/>): K. Barry Sharpless's click chemistry, the copper-catalysed
 /// azide–alkyne cycloaddition (CuAAC) found by Meldal and by Sharpless and Fokin in 2002.
-/// Start puts 8 benzyl azides and 8 phenylacetylenes in the container as ball-and-stick models (PubChem 3D conformers;
+/// Start puts benzyl azides and phenylacetylenes in the container (8 of each unless the Click menu beside the movie menu
+/// says otherwise) as ball-and-stick models (PubChem 3D conformers;
 /// the azide's three nitrogens bright blue, the alkyne's two triple-bonded carbons orange), moving about by the
 /// container's heat. The movie menu's check row is "Copper(I) catalyst": with it on, pairs of copper atoms move among
 /// them (copper-coloured; two coppers work together, Worrell, Malik and Fokin, Science 2013); an alkyne that meets a
 /// pair takes it on its end, and an azide that meets that alkyne snaps onto it: the two become one
-/// 1-benzyl-4-phenyl-1,2,3-triazole, its new ring lit green, with a click for everyone (and a buzz in the hand of
-/// whoever holds one), and the copper pair moves on. With copper off they hardly ever join at room temperature; heated
+/// 1-benzyl-4-phenyl-1,2,3-triazole, its new ring lit green, with a loud click and a flash of light where it happened
+/// for everyone (and a buzz in the hand of whoever holds one), and the copper pair moves on. A triazole, once made,
+/// stays: nothing in the container takes it apart.
+/// The Click menu's sliders set how many azides, alkynes and copper pairs there are and how fast they move; moved
+/// while it plays, free ones are put in or taken out at once (never a triazole), and the next Start uses them. With copper off they hardly ever join at room temperature; heated
 /// (the container's heat, up to 100 °C) they join now and then, half into the 1,4 and half into the 1,5 triazole, as
 /// in Huisgen's uncatalysed reaction. The speeds and odds are made to be watched, not measured.
 /// A hand (or a laser) that takes a molecule moves it, for everyone, and can push it into another.
@@ -30,11 +34,26 @@ public class TunnelClick : NetworkBehaviour
     /// <summary>The <see cref="MovieDefinition.reaction"/> of the Click reaction movie.</summary>
     public const string k_Reaction = "CuAAC";
 
-    /// <summary>How many azides (and as many alkynes) Start puts in the container.</summary>
+    /// <summary>How many azides (and as many alkynes) Start puts in the container until the Click menu says otherwise.</summary>
     public const int k_Pairs = 8;
 
-    /// <summary>How many pairs of copper atoms move among them while copper is on.</summary>
-    public const int k_CopperPairs = 6;
+    /// <summary>How many pairs of copper atoms move among them while copper is on, until the Click menu says otherwise.</summary>
+    public const int k_CopperPairs = 4;
+
+    /// <summary>The most azides (or alkynes) the Click menu's slider allows: more would hold the headset's frame rate down.</summary>
+    public const int k_MaxEach = 20;
+
+    /// <summary>The most copper pairs the Click menu's slider allows (and the fewest, while copper is on).</summary>
+    public const int k_MaxCopperPairs = 10;
+    public const int k_MinCopperPairs = 1;
+
+    /// <summary>The Click menu's speed: a share (%) of the molecules' thermal speed, slowed so each click can be watched.</summary>
+    public const int k_DefaultSpeed = 30;
+    public const int k_MinSpeed = 10;
+    public const int k_MaxSpeed = 100;
+
+    /// <summary>The Click menu's settings.</summary>
+    public enum Setting : byte { Azides, Alkynes, CopperPairs, Speed }
 
     public enum Kind : byte { Azide, Alkyne, Triazole14, Triazole15, Copper }
 
@@ -47,8 +66,16 @@ public class TunnelClick : NetworkBehaviour
     float m_ScalePerSide = 0.022f;
 
     [SerializeField]
-    [Tooltip("Thermal speed at room temperature, as a share of the container's smallest side per second.")]
+    [Tooltip("Thermal speed at room temperature, as a share of the container's smallest side per second (at the Click menu's 100%).")]
     float m_Speed = 0.5f;
+
+    [SerializeField]
+    [Tooltip("The flash where two click together (an unlit, additive material); none: no flash.")]
+    Material m_FlashMaterial;
+
+    [SerializeField]
+    [Tooltip("How long a click's flash lasts (seconds).")]
+    float m_FlashTime = 0.8f;
 
     [SerializeField]
     [Tooltip("Chance that an azide meeting an alkyne that holds copper clicks.")]
@@ -82,6 +109,12 @@ public class TunnelClick : NetworkBehaviour
     NetworkList<Particle> m_Shared;
     readonly NetworkVariable<int> m_Made14 = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<int> m_Made15 = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<byte> m_Azides = new(k_Pairs, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<byte> m_Alkynes = new(k_Pairs, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<byte> m_CopperCount = new(k_CopperPairs, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<byte> m_SpeedPercent = new(k_DefaultSpeed, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    // The same settings on this headset while not connected.
+    readonly int[] m_LocalSettings = { k_Pairs, k_Pairs, k_CopperPairs, k_DefaultSpeed };
 
     // The host's own state (or this headset's, not connected): every particle, with its velocity and spin.
     class Live
@@ -132,6 +165,80 @@ public class TunnelClick : NetworkBehaviour
     /// <summary>Whether the copper(I) catalyst is on (the movie menu's check row, shared).</summary>
     public bool copper => m_Movie != null && m_Movie.showSites;
 
+    /// <summary>One of the Click menu's settings, as shared (or here, not connected).</summary>
+    public int Get(Setting setting) => !IsSpawned ? m_LocalSettings[(int)setting] : setting switch
+    {
+        Setting.Azides => m_Azides.Value,
+        Setting.Alkynes => m_Alkynes.Value,
+        Setting.CopperPairs => m_CopperCount.Value,
+        _ => m_SpeedPercent.Value,
+    };
+
+    /// <summary>The lowest and highest a setting can be.</summary>
+    public static (int min, int max) Range(Setting setting) => setting switch
+    {
+        Setting.Azides or Setting.Alkynes => (0, k_MaxEach),
+        Setting.CopperPairs => (k_MinCopperPairs, k_MaxCopperPairs),
+        _ => (k_MinSpeed, k_MaxSpeed),
+    };
+
+    /// <summary>
+    /// Changes one of the Click menu's settings, for everyone. While it plays, the azides or alkynes in the container
+    /// follow at once: the difference is put in, or taken out from those still free (a triazole is never taken apart).
+    /// </summary>
+    public void Set(Setting setting, int value)
+    {
+        var (min, max) = Range(setting);
+        value = Mathf.Clamp(value, min, max);
+        if (IsSpawned && !IsServer)
+        {
+            SetRpc((byte)setting, (byte)value);
+            return;
+        }
+        Apply(setting, value);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void SetRpc(byte setting, byte value) => Set((Setting)setting, value);
+
+    // On the host (or here, not connected).
+    void Apply(Setting setting, int value)
+    {
+        int before = Get(setting);
+        if (before == value)
+            return;
+        if (IsSpawned)
+        {
+            var variable = setting switch { Setting.Azides => m_Azides, Setting.Alkynes => m_Alkynes, Setting.CopperPairs => m_CopperCount, _ => m_SpeedPercent };
+            variable.Value = (byte)value;
+        }
+        else
+            m_LocalSettings[(int)setting] = value;
+        if (m_Filled && (setting == Setting.Azides || setting == Setting.Alkynes))
+            Adjust(setting == Setting.Azides ? Kind.Azide : Kind.Alkyne, value - before);
+        Debug.Log($"[Click] {name}: {setting} set to {value}{(setting == Setting.Speed ? "%" : "")}");
+    }
+
+    // Puts in, or takes out of those still free (not held, an alkyne without copper first), as many of a kind as asked.
+    void Adjust(Kind kind, int change)
+    {
+        for (int i = 0; i < change; i++)
+            Add(kind);
+        for (int i = 0; i < -change; i++)
+        {
+            Live gone = null;
+            foreach (var live in m_Live)
+                if (live.p.kind == (byte)kind && Time.unscaledTime >= live.heldUntil && (gone == null || gone.p.copper && !live.p.copper))
+                    gone = live;
+            if (gone == null)
+                break;
+            m_Live.Remove(gone);
+            if (gone.p.copper)
+                Add(Kind.Copper).p.position = gone.p.position; // the copper pair it held stays in the container
+        }
+        Share();
+    }
+
     /// <summary>How many 1,4 and 1,5 triazoles have been made since Start.</summary>
     public int made14 => IsSpawned ? m_Made14.Value : m_LocalMade14;
     public int made15 => IsSpawned ? m_Made15.Value : m_LocalMade15;
@@ -173,7 +280,7 @@ public class TunnelClick : NetworkBehaviour
 
     /// <summary>For the movie menu: a line on what copper does now.</summary>
     public string note => copper
-        ? "Copper(I) on: an alkyne takes a pair of coppers, then an azide snaps on: only the 1,4 triazole. (Speeds made to be watched.)"
+        ? "Copper(I) on: an alkyne takes a pair of coppers, then an azide snaps on: only the 1,4 triazole. (Slowed to be watched: the Click menu sets the speed.)"
         : "No copper: at room temperature they hardly ever join. Heat the container: now and then a 1,4 or a 1,5 triazole, half each.";
 
     /// <summary>The objects shown on this headset, by particle (for tests).</summary>
@@ -188,6 +295,9 @@ public class TunnelClick : NetworkBehaviour
 
     public override void OnDestroy()
     {
+        foreach (var flash in m_Flashes)
+            if (flash.go != null)
+                Destroy(flash.go);
         foreach (var s in m_Shown.Values)
             if (s.go != null)
                 Destroy(s.go);
@@ -199,6 +309,13 @@ public class TunnelClick : NetworkBehaviour
     {
         base.OnNetworkSpawn();
         // What was here before it was shared (not connected) carries over.
+        if (IsServer)
+        {
+            m_Azides.Value = (byte)m_LocalSettings[(int)Setting.Azides];
+            m_Alkynes.Value = (byte)m_LocalSettings[(int)Setting.Alkynes];
+            m_CopperCount.Value = (byte)m_LocalSettings[(int)Setting.CopperPairs];
+            m_SpeedPercent.Value = (byte)m_LocalSettings[(int)Setting.Speed];
+        }
         if (IsServer && m_Live.Count > 0)
         {
             m_Made14.Value = m_LocalMade14;
@@ -225,7 +342,7 @@ public class TunnelClick : NetworkBehaviour
 
     /// <summary>
     /// On the host (or here, not connected): empties the container of the reaction's molecules and puts in
-    /// <see cref="k_Pairs"/> azides and as many alkynes, scattered and moving, and the copper pairs if copper is on.
+    /// as many azides and alkynes as the Click menu says, scattered and moving, and its copper pairs if copper is on.
     /// A container with no heat is brought to room temperature (with none, nothing moves).
     /// </summary>
     public string Fill()
@@ -238,19 +355,22 @@ public class TunnelClick : NetworkBehaviour
         SetMade(0, 0);
         if (m_Container != null && m_Container.temperature <= 0.01f)
             m_Container.SetTemperature(TunnelContainer.k_RoomTemperature);
-        for (int i = 0; i < k_Pairs; i++)
+        int azides = Get(Setting.Azides), alkynes = Get(Setting.Alkynes), pairs = Get(Setting.CopperPairs);
+        for (int i = 0; i < Mathf.Max(azides, alkynes); i++)
         {
-            Add(Kind.Azide);
-            Add(Kind.Alkyne);
+            if (i < azides)
+                Add(Kind.Azide);
+            if (i < alkynes)
+                Add(Kind.Alkyne);
         }
         if (copper)
-            for (int i = 0; i < k_CopperPairs; i++)
+            for (int i = 0; i < pairs; i++)
                 Add(Kind.Copper);
         m_Filled = true;
         Share();
-        Debug.Log($"[Click] {name}: filled with {k_Pairs} azides and {k_Pairs} alkynes{(copper ? $" and {k_CopperPairs} copper pairs" : "")}, " +
-            $"{Scale() * 100f:0.00} cm per Å, heat {TunnelContainer.Kelvin(Heat()) - 273.15f:0} °C");
-        return $"{k_Pairs} benzyl azides and {k_Pairs} phenylacetylenes put in{(copper ? ", with copper(I)" : ", no copper")}.";
+        Debug.Log($"[Click] {name}: filled with {azides} azides and {alkynes} alkynes{(copper ? $" and {pairs} copper pairs" : "")}, " +
+            $"{Scale() * 100f:0.00} cm per Å, heat {TunnelContainer.Kelvin(Heat()) - 273.15f:0} °C, speed {Get(Setting.Speed)}%");
+        return $"{azides} benzyl azide{(azides == 1 ? "" : "s")} and {alkynes} phenylacetylene{(alkynes == 1 ? "" : "s")} put in{(copper ? ", with copper(I)" : ", no copper")}.";
     }
 
     /// <summary>On the host (or here, not connected): takes the reaction's molecules away.</summary>
@@ -304,6 +424,16 @@ public class TunnelClick : NetworkBehaviour
         return live;
     }
 
+    // A place moved in from the walls, if it was beyond them (r: how far the particle reaches).
+    Vector3 Inside(Vector3 position, float r)
+    {
+        var half = HalfExtents();
+        if (m_Container != null && m_Container.shape == TunnelContainer.Shape.Sphere)
+            return Vector3.ClampMagnitude(position, Mathf.Max(0.01f, half.x - r));
+        var room = Vector3.Max(half - Vector3.one * r, Vector3.one * 0.01f);
+        return Vector3.Max(Vector3.Min(position, room), -room);
+    }
+
     Vector3 RandomInside(Vector3 half, float r)
     {
         if (m_Container != null && m_Container.shape == TunnelContainer.Shape.Sphere)
@@ -353,8 +483,11 @@ public class TunnelClick : NetworkBehaviour
         float kelvin = TunnelContainer.Kelvin(Heat());
         float viscosity = m_Container != null ? Mathf.Max(0.2f, m_Container.viscosity) : 1f;
         float mass = kind == Kind.Triazole14 || kind == Kind.Triazole15 ? 2f : 1f;
-        return m_Speed * Side() * Mathf.Sqrt(kelvin / TunnelContainer.k_RoomKelvin / mass) / Mathf.Sqrt(viscosity);
+        return m_Speed * speedShare * Side() * Mathf.Sqrt(kelvin / TunnelContainer.k_RoomKelvin / mass) / Mathf.Sqrt(viscosity);
     }
+
+    // The Click menu's speed, as a share of the thermal speed.
+    float speedShare => Get(Setting.Speed) / 100f;
 
     // The chance that an azide meeting an alkyne without copper joins it: m_HotChance at 100 °C, falling as an
     // Arrhenius law (about 1 in 2000 at 20 °C), none at absolute zero.
@@ -472,14 +605,15 @@ public class TunnelClick : NetworkBehaviour
                     continue;
                 float vT = ThermalSpeed((Kind)live.p.kind);
                 live.velocity = live.velocity * (1f - settle * dt) + Random.insideUnitSphere * (vT * Mathf.Sqrt(2f * settle * dt) * 1.7f);
-                live.spin = live.spin * (1f - settle * dt) + Random.insideUnitSphere * (Mathf.Sqrt(2f * settle * dt) * 2f);
+                live.spin = live.spin * (1f - settle * dt) + Random.insideUnitSphere * (Mathf.Sqrt(2f * settle * dt) * 2f * speedShare);
                 live.p.position += live.velocity * dt;
                 float angle = live.spin.magnitude * dt * Mathf.Rad2Deg;
                 if (angle > 0f)
                     live.p.rotation = Quaternion.AngleAxis(angle, live.spin.normalized) * live.p.rotation;
             }
         }
-        // Inside the walls, bouncing off them.
+        Meet();
+        // Inside the walls, bouncing off them (after they meet, so a bump never leaves one beyond a wall).
         foreach (var live in m_Live)
         {
             float r = Radius(live.p.kind) * 0.8f;
@@ -509,10 +643,10 @@ public class TunnelClick : NetworkBehaviour
                 }
             }
         }
-        Meet();
     }
 
-    // Copper pairs come and go with the menu's check row.
+    // Copper pairs come and go with the menu's check row, and as many as the Click menu says move about (a pair on an
+    // alkyne counts; one too many is taken out once free).
     void CopperFollowsMenu()
     {
         int free = 0, held = 0;
@@ -523,18 +657,35 @@ public class TunnelClick : NetworkBehaviour
             if (live.p.copper)
                 held++;
         }
-        if (copper && free + held == 0)
+        if (!copper)
         {
-            for (int i = 0; i < k_CopperPairs; i++)
-                Add(Kind.Copper);
-            Debug.Log($"[Click] {name}: copper(I) on: {k_CopperPairs} copper pairs put in");
-        }
-        else if (!copper && free + held > 0)
-        {
+            if (free + held == 0)
+                return;
             m_Live.RemoveAll(l => l.p.kind == (byte)Kind.Copper);
             foreach (var live in m_Live)
                 live.p.copper = false;
             Debug.Log($"[Click] {name}: copper off: the copper pairs taken out");
+            Share();
+            return;
+        }
+        int wanted = Get(Setting.CopperPairs);
+        if (free + held < wanted)
+        {
+            for (int i = free + held; i < wanted; i++)
+                Add(Kind.Copper);
+            Debug.Log($"[Click] {name}: copper(I): {wanted - free - held} copper pair{(wanted - free - held == 1 ? "" : "s")} put in ({wanted} in all)");
+            Share();
+        }
+        else if (free + held > wanted && free > 0)
+        {
+            int extra = Mathf.Min(free, free + held - wanted);
+            for (int i = m_Live.Count - 1; i >= 0 && extra > 0; i--)
+                if (m_Live[i].p.kind == (byte)Kind.Copper)
+                {
+                    m_Live.RemoveAt(i);
+                    extra--;
+                }
+            Share();
         }
     }
 
@@ -630,8 +781,11 @@ public class TunnelClick : NetworkBehaviour
         m_Live.Add(made);
         if (hadCopper)
         {
+            // The copper pair moves on, clear of the new triazole, so it doesn't knock it about.
             var pair = Add(Kind.Copper);
-            pair.p.position = made.p.position + Random.onUnitSphere * Radius(made.p.kind);
+            var away = Random.onUnitSphere;
+            pair.p.position = Inside(made.p.position + away * (Radius(made.p.kind) + Radius((byte)Kind.Copper)) * 1.05f, Radius((byte)Kind.Copper) * 0.8f);
+            pair.velocity = away * ThermalSpeed(Kind.Copper);
         }
         if (product == Kind.Triazole14)
             SetMade(made14 + 1, made15);
@@ -641,9 +795,9 @@ public class TunnelClick : NetworkBehaviour
             $"{(held ? ", by hand" : "")}): {made14} × 1,4, {made15} × 1,5 so far");
         Share();
         if (IsSpawned)
-            ClickedRpc(made.p.id, azide.p.id, alk.p.id);
+            ClickedRpc(made.p.id, azide.p.id, alk.p.id, made.p.position);
         else
-            Clicked(made.p.id, azide.p.id, alk.p.id);
+            Clicked(made.p.id, azide.p.id, alk.p.id, made.p.position);
         return true;
     }
 
@@ -674,54 +828,140 @@ public class TunnelClick : NetworkBehaviour
     #region What everyone sees and hears
 
     [Rpc(SendTo.Everyone)]
-    void ClickedRpc(ushort product, ushort azide, ushort alkyne) => Clicked(product, azide, alkyne);
+    void ClickedRpc(ushort product, ushort azide, ushort alkyne, Vector3 where) => Clicked(product, azide, alkyne, where);
 
-    // A click: a sound where it happened, the new triazole swelling for a moment, and a buzz in the hand of whoever
-    // here held one of the two.
-    void Clicked(ushort product, ushort azide, ushort alkyne)
+    // A click, where it happened (in the container's frame): a loud click, a flash of light, the new triazole swelling
+    // for a moment, and a buzz in the hand of whoever here held one of the two.
+    void Clicked(ushort product, ushort azide, ushort alkyne, Vector3 where)
     {
-        Vector3 where = transform.position;
+        var t = m_Container != null ? m_Container.transform : transform;
+        var world = t.position + t.rotation * where;
         foreach (var id in new[] { azide, alkyne })
-            if (m_Shown.TryGetValue(id, out var s) && s.go != null)
-            {
-                where = s.go.transform.position;
-                if (s.heldBy is XRBaseInputInteractor hand)
-                    hand.SendHapticImpulse(0.7f, 0.12f);
-            }
+            if (m_Shown.TryGetValue(id, out var s) && s.go != null && s.heldBy is XRBaseInputInteractor hand)
+                hand.SendHapticImpulse(0.9f, 0.18f);
         m_PulseFor = product;
-        PlayClick(where);
+        m_Flashes.Add(new Flash { where = where, age = 0f });
+        clicksHeard++;
+        PlayClick(world);
     }
 
     ushort m_PulseFor;
 
+    /// <summary>For tests: how many clicks this headset has heard (and seen flash).</summary>
+    public int clicksHeard { get; private set; }
+
+    /// <summary>For tests: how many flashes show now.</summary>
+    public int flashesShown => m_Flashes.Count;
+
+    AudioSource m_ClickSource;
+
+    // Played on an audio source of its own, so it carries: full volume within 2 m, half heard from the room around.
     void PlayClick(Vector3 where)
     {
         if (s_ClickSound == null)
             s_ClickSound = MakeClickSound();
-        AudioSource.PlayClipAtPoint(s_ClickSound, where, 0.8f);
+        if (m_ClickSource == null)
+        {
+            var go = new GameObject("Click Sound");
+            go.transform.SetParent(transform, false);
+            m_ClickSource = go.AddComponent<AudioSource>();
+            m_ClickSource.playOnAwake = false;
+            m_ClickSource.spatialBlend = 0.6f;
+            m_ClickSource.minDistance = 2f;
+            m_ClickSource.maxDistance = 25f;
+            m_ClickSource.rolloffMode = AudioRolloffMode.Logarithmic;
+            m_ClickSource.dopplerLevel = 0f;
+        }
+        m_ClickSource.transform.position = where;
+        m_ClickSource.PlayOneShot(s_ClickSound, 1f);
     }
 
-    // A short, bright click: a sharp tick and a little ring above it, fading in 60 ms.
+    // A loud snap: a hard crack of noise, a woody knock under it and a bright ring over it, gone in 150 ms.
     static AudioClip MakeClickSound()
     {
         const int rate = 44100;
-        int n = rate * 60 / 1000;
+        int n = rate * 150 / 1000;
         var data = new float[n];
         var rng = new System.Random(7);
+        float peak = 0f;
         for (int i = 0; i < n; i++)
         {
             float t = i / (float)rate;
-            float envelope = Mathf.Exp(-t * 90f);
-            float tick = i < rate / 1000 ? (float)(rng.NextDouble() * 2 - 1) : 0f;
-            data[i] = Mathf.Clamp(envelope * (0.6f * Mathf.Sin(2f * Mathf.PI * 2400f * t) + 0.3f * Mathf.Sin(2f * Mathf.PI * 3600f * t)) + tick, -1f, 1f);
+            float crack = (float)(rng.NextDouble() * 2 - 1) * Mathf.Exp(-t * 900f);
+            float knock = Mathf.Sin(2f * Mathf.PI * 850f * t) * Mathf.Exp(-t * 45f);
+            float ring = (0.6f * Mathf.Sin(2f * Mathf.PI * 2600f * t) + 0.3f * Mathf.Sin(2f * Mathf.PI * 3900f * t)) * Mathf.Exp(-t * 70f);
+            data[i] = 1.2f * crack + 0.9f * knock + 0.7f * ring;
+            peak = Mathf.Max(peak, Mathf.Abs(data[i]));
         }
+        for (int i = 0; i < n; i++)
+            data[i] = data[i] / peak * 0.98f;
         var clip = AudioClip.Create("Click", n, 1, rate, false);
         clip.SetData(data, 0);
         return clip;
     }
 
+    // A flash where two clicked together: a ball of green-white light that swells to twice a triazole's size and fades.
+    struct Flash
+    {
+        public Vector3 where;
+        public float age;
+        public GameObject go;
+    }
+    readonly List<Flash> m_Flashes = new();
+    static Mesh s_FlashMesh;
+    MaterialPropertyBlock m_FlashBlock;
+    static readonly int k_BaseColor = Shader.PropertyToID("_BaseColor");
+    static readonly Color k_FlashColour = new(0.55f, 1f, 0.75f, 1f);
+
+    void ShowFlashes(Transform t, float scale)
+    {
+        for (int i = m_Flashes.Count - 1; i >= 0; i--)
+        {
+            var flash = m_Flashes[i];
+            flash.age += Time.deltaTime;
+            float k = flash.age / Mathf.Max(0.05f, m_FlashTime);
+            if (k >= 1f || m_FlashMaterial == null)
+            {
+                if (flash.go != null)
+                    Destroy(flash.go);
+                m_Flashes.RemoveAt(i);
+                continue;
+            }
+            if (flash.go == null)
+            {
+                if (s_FlashMesh == null)
+                {
+                    var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    s_FlashMesh = sphere.GetComponent<MeshFilter>().sharedMesh;
+                    Destroy(sphere);
+                }
+                flash.go = new GameObject("Click Flash");
+                flash.go.AddComponent<MeshFilter>().sharedMesh = s_FlashMesh;
+                var renderer = flash.go.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = m_FlashMaterial;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+            // Fast out to full size, then fading; brightest at the start.
+            float grow = 1f - (1f - k) * (1f - k) * (1f - k);
+            float size = 2f * s_Radius[(int)Kind.Triazole14] * scale * (0.4f + 1.8f * grow);
+            flash.go.transform.SetPositionAndRotation(t.position + t.rotation * flash.where, t.rotation);
+            flash.go.transform.localScale = Vector3.one * size;
+            m_FlashBlock ??= new MaterialPropertyBlock();
+            var colour = k_FlashColour;
+            colour.a = (1f - k) * (1f - k);
+            m_FlashBlock.SetColor(k_BaseColor, colour);
+            flash.go.GetComponent<MeshRenderer>().SetPropertyBlock(m_FlashBlock);
+            m_Flashes[i] = flash;
+        }
+    }
+
     void HideAll()
     {
+        foreach (var flash in m_Flashes)
+            if (flash.go != null)
+                Destroy(flash.go);
+        m_Flashes.Clear();
         if (m_Shown.Count == 0)
             return;
         foreach (var s in m_Shown.Values)
@@ -759,7 +999,7 @@ public class TunnelClick : NetworkBehaviour
                 s.position = Vector3.Lerp(s.position, p.position, k);
                 s.rotation = Quaternion.Slerp(s.rotation, p.rotation, k);
             }
-            s.pulse = Mathf.Max(0f, s.pulse - Time.deltaTime * 3f);
+            s.pulse = Mathf.Max(0f, s.pulse - Time.deltaTime * 1.4f);
             s.go.transform.SetPositionAndRotation(t.position + t.rotation * s.position, t.rotation * s.rotation);
             s.go.transform.localScale = Vector3.one * (scale * (1f + 0.35f * Mathf.Sin(s.pulse * Mathf.PI)));
         }
@@ -770,6 +1010,7 @@ public class TunnelClick : NetworkBehaviour
             m_Shown.Remove(id);
         }
         Holding(t);
+        ShowFlashes(t, scale);
         if (Time.unscaledTime - m_LastLog > 30f && runsHere && m_Live.Count > 0)
         {
             m_LastLog = Time.unscaledTime;

@@ -466,8 +466,11 @@ public class TunnelMovie : NetworkBehaviour
         if (movie.clicks)
         {
             SetShowSites(true); // copper(I) on: the click reaction as Meldal and Sharpless found it
-            Announce($"{movie.name} chosen: Start puts in {TunnelClick.k_Pairs} azides and {TunnelClick.k_Pairs} alkynes. " +
-                "Copper(I) catalyst is on (the check row); turn it off and heat the container to compare.");
+            var click = GetComponent<TunnelClick>();
+            int azides = click != null ? click.Get(TunnelClick.Setting.Azides) : TunnelClick.k_Pairs;
+            int alkynes = click != null ? click.Get(TunnelClick.Setting.Alkynes) : TunnelClick.k_Pairs;
+            Announce($"{movie.name} chosen: Start puts in {azides} azides and {alkynes} alkynes (the Click menu beside this one sets how many, " +
+                "the copper and the speed). Copper(I) catalyst is on (the check row); turn it off and heat the container to compare.");
             return;
         }
         if (movie.selfAssembly)

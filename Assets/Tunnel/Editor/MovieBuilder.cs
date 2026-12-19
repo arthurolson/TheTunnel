@@ -1037,9 +1037,9 @@ static class MovieBuilder
             // The container they assemble in: a box, or a sphere put in its place.
             var boxRow = AssemblyRow("Box Row", new Vector2(-142f, -262f), 276f, "■  Box");
             var sphereRow = AssemblyRow("Sphere Row", new Vector2(142f, -262f), 276f, "□  Sphere");
-            (Slider slider, TMP_Text text) AssemblySlider(string name, float y, float min, float max, float value, int[] tickValues, string unit, float perTick)
+            (Slider slider, TMP_Text text) AssemblySlider(string name, float y, float min, float max, float value, int[] tickValues, string unit, float perTick, RectTransform parent = null)
             {
-                var group = Object.Instantiate(control.Find("Container List/Viscosity").gameObject, assemblyCanvas, false);
+                var group = Object.Instantiate(control.Find("Container List/Viscosity").gameObject, parent != null ? parent : assemblyCanvas, false);
                 group.name = name;
                 var rect = (RectTransform)group.transform;
                 rect.anchoredPosition = new Vector2(0f, y);
@@ -1121,6 +1121,38 @@ static class MovieBuilder
             boardText.raycastTarget = false;
             boardBody.gameObject.SetActive(false);
             component.ConfigureLeaderboard(boardHeader, boardBody.gameObject, boardText);
+
+            // The Click reaction's own menu, in the same place (out only for that movie): how many azides, alkynes and
+            // copper pairs, and how fast they move (see TunnelClick).
+            var clickMenu = new GameObject("Click Menu", typeof(RectTransform));
+            clickMenu.layer = canvasObject.layer;
+            var clickCanvas = (RectTransform)clickMenu.transform;
+            clickCanvas.SetParent(panel.transform, false);
+            foreach (var type in new[] { typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster) })
+            {
+                var source = control.GetComponent(type);
+                if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
+                    UnityEditorInternal.ComponentUtility.PasteComponentAsNew(clickMenu);
+            }
+            var clickSize = new Vector2(k_CanvasSize.x, 680f);
+            clickCanvas.sizeDelta = clickSize;
+            clickCanvas.localScale = Vector3.one * k_CanvasScale;
+            clickCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - clickSize.y) * 0.5f * k_CanvasScale, 0f);
+            clickCanvas.localRotation = Quaternion.identity;
+            var clickBackground = UiObject("Background", clickCanvas, Vector2.zero, clickSize).gameObject.AddComponent<Image>();
+            clickBackground.sprite = menuPanel.sprite;
+            clickBackground.type = menuPanel.type;
+            clickBackground.color = menuPanel.color;
+            var clickTitle = Text(titleTemplate, clickCanvas, "Title", "Click reaction", new Vector2(0f, 290f), new Vector2(560f, 64f));
+            clickTitle.alignment = TextAlignmentOptions.Left;
+            var (azides, azidesText) = AssemblySlider("Azides", 170f, 0f, TunnelClick.k_MaxEach, TunnelClick.k_Pairs, new[] { 0, 5, 10, 15, 20 }, "", 1f, clickCanvas);
+            var (alkynes, alkynesText) = AssemblySlider("Alkynes", 30f, 0f, TunnelClick.k_MaxEach, TunnelClick.k_Pairs, new[] { 0, 5, 10, 15, 20 }, "", 1f, clickCanvas);
+            var (copperPairs, copperText) = AssemblySlider("Copper Pairs", -110f, TunnelClick.k_MinCopperPairs, TunnelClick.k_MaxCopperPairs, TunnelClick.k_CopperPairs,
+                new[] { 1, 4, 7, 10 }, "", 1f, clickCanvas);
+            var (speed, speedText) = AssemblySlider("Speed", -250f, TunnelClick.k_MinSpeed, TunnelClick.k_MaxSpeed, TunnelClick.k_DefaultSpeed,
+                new[] { 10, 30, 50, 75, 100 }, "%", 1f, clickCanvas);
+            clickMenu.SetActive(false);
+            component.ConfigureClick(clickMenu, new[] { azides, alkynes, copperPairs, speed }, new[] { azidesText, alkynesText, copperText, speedText });
 
             assemblyMenu.SetActive(false);
             component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText, boxRow, sphereRow);

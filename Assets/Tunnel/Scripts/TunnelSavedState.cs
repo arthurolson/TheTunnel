@@ -184,6 +184,17 @@ public class PlacedPanel
     public bool playing;
     public bool loop;
     public double time;
+    [Tooltip("A Viewer limited to a slide set: its slides, in order (see ViewerSlides); empty for the whole Viewer.")]
+    public List<PlacedSlide> slides = new();
+}
+
+/// <summary>One slide of a Viewer's slide set: its media kind (ViewerMediaKind), its Viewer library name and its heading.</summary>
+[Serializable]
+public class PlacedSlide
+{
+    public int kind;
+    public string name;
+    public string heading;
 }
 
 /// <summary>A sign: where it is, and its text, style and size (as the Signage list stores signs).</summary>

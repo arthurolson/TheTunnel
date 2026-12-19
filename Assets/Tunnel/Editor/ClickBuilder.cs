@@ -4,13 +4,40 @@ using UnityEngine;
 /// <summary>
 /// Puts the Click reaction movie (see <see cref="TunnelClick"/> and <see cref="MovieDefinition.ClickReaction"/>) on the
 /// Box and Sphere containers, so it can be chosen on their 3D movie menu. Its molecules are made in code from
-/// ClickMolecules (PubChem 3D conformers) and drawn with the Atorvastatin orbitals' ball-and-stick material, so it has
-/// no assets of its own. Runs from Tunnel > Movie > Build Click Reaction; Build Containers adds it too.
+/// ClickMolecules (PubChem 3D conformers) and drawn with the Atorvastatin orbitals' ball-and-stick material; its one
+/// asset is Click Flash.mat, the unlit, additive glow of the flash where two click together (made here).
+/// Runs from Tunnel > Movie > Build Click Reaction; Build Containers adds it too.
 /// </summary>
 static class ClickBuilder
 {
     const string k_ContainerFolder = "Assets/Tunnel/Containers";
     const string k_ModelMaterialPath = "Assets/Tunnel/Movie/Orbitals/Orbital Model.mat";
+    const string k_FlashMaterialPath = "Assets/Tunnel/Movie/Click Flash.mat";
+
+    // The flash's material: URP Unlit, transparent and additive, so it glows over whatever is behind it.
+    static Material FlashMaterial()
+    {
+        var material = AssetDatabase.LoadAssetAtPath<Material>(k_FlashMaterialPath);
+        if (material == null)
+        {
+            material = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "Click Flash" };
+            AssetDatabase.CreateAsset(material, k_FlashMaterialPath);
+        }
+        material.SetFloat("_Surface", 1f);
+        material.SetFloat("_Blend", 2f); // additive
+        material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+        material.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+        material.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+        material.SetFloat("_ZWrite", 0f);
+        material.SetFloat("_Cull", 2f);
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.SetOverrideTag("RenderType", "Transparent");
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        material.SetColor("_BaseColor", new Color(0.55f, 1f, 0.75f, 1f));
+        EditorUtility.SetDirty(material);
+        return material;
+    }
 
     [MenuItem("Tunnel/Movie/Build Click Reaction")]
     public static string Build() => BuilderScratchScene.Run(() =>
@@ -48,6 +75,7 @@ static class ClickBuilder
             click = container.AddComponent<TunnelClick>();
         var so = new SerializedObject(click);
         so.FindProperty("m_Material").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(k_ModelMaterialPath);
+        so.FindProperty("m_FlashMaterial").objectReferenceValue = FlashMaterial();
         so.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(click);
         return true;
