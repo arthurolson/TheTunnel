@@ -163,6 +163,19 @@ public class TunnelMoviePanel : MonoBehaviour
     readonly int[] m_PiezoShown = { -1, -1, -1, -1 };
 
     [SerializeField]
+    [Tooltip("Tafamidis and transthyretin's own menu beside this one (shown only for that movie): how much transthyretin and tafamidis, how easily it falls apart, and how fast.")]
+    GameObject m_TransthyretinMenu;
+
+    [SerializeField]
+    [Tooltip("The Transthyretin menu's sliders and their labels, in the order of TunnelTransthyretin.Setting.")]
+    Slider[] m_TransthyretinSliders = new Slider[0];
+
+    [SerializeField]
+    TMP_Text[] m_TransthyretinTexts = new TMP_Text[0];
+
+    readonly int[] m_TransthyretinShown = { -1, -1, -1, -1 };
+
+    [SerializeField]
     Slider m_DiameterSlider;
 
     [SerializeField]
@@ -315,6 +328,18 @@ public class TunnelMoviePanel : MonoBehaviour
             slider.maxValue = max;
             slider.wholeNumbers = true;
             slider.onValueChanged.AddListener(v => Piezo()?.Set(setting, Mathf.RoundToInt(v)));
+        }
+        for (int i = 0; i < m_TransthyretinSliders.Length; i++)
+        {
+            var slider = m_TransthyretinSliders[i];
+            if (slider == null)
+                continue;
+            var setting = (TunnelTransthyretin.Setting)i;
+            var (min, max) = TunnelTransthyretin.Range(setting);
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.wholeNumbers = true;
+            slider.onValueChanged.AddListener(v => Transthyretin()?.Set(setting, Mathf.RoundToInt(v)));
         }
         if (m_BindingTimeSlider != null)
         {
@@ -644,6 +669,7 @@ public class TunnelMoviePanel : MonoBehaviour
         ShowAssemblyMenu();
         ShowClickMenu();
         ShowPiezoMenu();
+        ShowTransthyretinMenu();
         if (m_Movie == null || Time.unscaledTime < m_NextRefresh)
             return;
         m_NextRefresh = Time.unscaledTime + 0.2f;
@@ -676,16 +702,16 @@ public class TunnelMoviePanel : MonoBehaviour
                 ? "Play again  <color=#AAA>(once it has started)</color>"
                 : "Play again  <color=#AAA>all let go, then from the start</color>",
             m_Movie.canPlayAgain && !orbitals);
-        bool clicks = movie.clicks, piezo = movie.piezo;
-        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (clicks ? "  Copper(I) catalyst" : piezo ? "  Piezo1 present  <color=#AAA>(off: its gene silenced)</color>" : ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
-        bool slidersOff = orbitals || clicks || piezo;
+        bool clicks = movie.clicks, piezo = movie.piezo, ttr = movie.transthyretin;
+        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (clicks ? "  Copper(I) catalyst" : piezo ? "  Piezo1 present  <color=#AAA>(off: its gene silenced)</color>" : ttr ? "  Tafamidis  <color=#AAA>(off: the disease)</color>" : ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
+        bool slidersOff = orbitals || clicks || piezo || ttr;
         if (m_DiameterSlider != null && m_DiameterSlider.interactable == slidersOff)
             m_DiameterSlider.interactable = !slidersOff;
         if (m_BindingTimeSlider != null && m_BindingTimeSlider.interactable == slidersOff)
             m_BindingTimeSlider.interactable = !slidersOff;
-        // The Click reaction and the Piezo channel have neither binding sites nor a binding time: their sliders go (their
-        // own are on the Click menu and the Piezo menu).
-        bool ownMenu = clicks || piezo;
+        // The Click reaction, the Piezo channel and transthyretin have neither binding sites nor a binding time: their
+        // sliders go (their own are on a menu of their own).
+        bool ownMenu = clicks || piezo || ttr;
         foreach (var text in new[] { m_DiameterText, m_BindingTimeText })
             if (text != null && text.transform.parent != null && text.transform.parent != transform && text.transform.parent.gameObject.activeSelf == ownMenu)
                 text.transform.parent.gameObject.SetActive(!ownMenu);
@@ -728,6 +754,15 @@ public class TunnelMoviePanel : MonoBehaviour
         {
             var channel = m_Movie.GetComponent<TunnelPiezo>();
             string text = (channel != null ? $"<color=#AAA>In the container:</color> {channel.status}\n<color=#AAA><size=80%>{channel.note}</size></color>\n"
+                    : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
+                + (m_Note.Length > 0 ? m_Note : m_Movie.message);
+            if (m_Status.text != text)
+                m_Status.text = text;
+        }
+        else if (m_Status != null && ttr)
+        {
+            var shown = m_Movie.GetComponent<TunnelTransthyretin>();
+            string text = (shown != null ? $"<color=#AAA>In the container:</color> {shown.status}\n<color=#AAA><size=80%>{shown.note}</size></color>\n"
                     : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
                 + (m_Note.Length > 0 ? m_Note : m_Movie.message);
             if (m_Status.text != text)
@@ -823,6 +858,48 @@ public class TunnelMoviePanel : MonoBehaviour
                 SetText(m_PiezoTexts[i], PiezoLabel(setting, value, piezo.probePress));
         }
     }
+
+    // The container's Tafamidis and transthyretin while that movie is chosen (or null).
+    TunnelTransthyretin Transthyretin() => m_Movie != null && m_Movie.definition.transthyretin ? m_Movie.GetComponent<TunnelTransthyretin>() : null;
+
+    // Its menu: out only for that movie, on the side away from the container; its sliders follow a change made by
+    // another player.
+    void ShowTransthyretinMenu()
+    {
+        if (m_TransthyretinMenu == null)
+            return;
+        var ttr = Transthyretin();
+        if (m_TransthyretinMenu.activeSelf != (ttr != null))
+            m_TransthyretinMenu.SetActive(ttr != null);
+        if (ttr == null)
+            return;
+        var place = m_TransthyretinMenu.transform.localPosition;
+        float side = Vector3.Dot(awayFromContainer, transform.right) >= 0f ? 1f : -1f;
+        if (!Mathf.Approximately(place.x, side * Mathf.Abs(place.x)))
+            m_TransthyretinMenu.transform.localPosition = new Vector3(side * Mathf.Abs(place.x), place.y, place.z);
+        for (int i = 0; i < m_TransthyretinSliders.Length && i < m_TransthyretinShown.Length; i++)
+        {
+            var setting = (TunnelTransthyretin.Setting)i;
+            int value = ttr.Get(setting);
+            if (m_TransthyretinSliders[i] != null && value != m_TransthyretinShown[i])
+            {
+                m_TransthyretinShown[i] = value;
+                m_TransthyretinSliders[i].SetValueWithoutNotify(value);
+            }
+            if (i < m_TransthyretinTexts.Length)
+                SetText(m_TransthyretinTexts[i], TransthyretinLabel(setting, value, ttr.drugIn));
+        }
+    }
+
+    static string TransthyretinLabel(TunnelTransthyretin.Setting setting, int value, bool drugIn) => setting switch
+    {
+        TunnelTransthyretin.Setting.Transthyretin => $"Transthyretin: {value}  <color=#AAA>four copies each; the liver makes more</color>",
+        TunnelTransthyretin.Setting.Tafamidis => drugIn
+            ? $"Tafamidis: {value}  <color=#AAA>two sites on each transthyretin</color>"
+            : $"Tafamidis: {value}  <color=#AAA>(it is out: the check row lets it in)</color>",
+        TunnelTransthyretin.Setting.Unsteady => $"Falls apart: {value}%  <color=#AAA>{(value < 25 ? "hardly ever" : value <= 55 ? "now and then, as usual" : "easily, as some mutants do")}</color>",
+        _ => $"Speed: {value}%  <color=#AAA>{(value < 40 ? "slower, to watch one" : value <= 60 ? "hours pass in seconds" : "faster")}</color>",
+    };
 
     static string PiezoLabel(TunnelPiezo.Setting setting, int value, float probe) => setting switch
     {
@@ -1112,6 +1189,13 @@ public class TunnelMoviePanel : MonoBehaviour
         m_PiezoMenu = menu;
         m_PiezoSliders = sliders;
         m_PiezoTexts = texts;
+    }
+
+    public void ConfigureTransthyretin(GameObject menu, Slider[] sliders, TMP_Text[] texts)
+    {
+        m_TransthyretinMenu = menu;
+        m_TransthyretinSliders = sliders;
+        m_TransthyretinTexts = texts;
     }
 
     public void ConfigureLeaderboard(Button header, GameObject body, TMP_Text text)

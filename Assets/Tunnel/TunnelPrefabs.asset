@@ -55,6 +55,12 @@ MonoBehaviour:
   - name: IGG
     prefab: {fileID: 5793732862484036846, guid: 0aa5eb9b02b754392ae7e2ccca4efe27, type: 3}
     category: proteins
+  - name: Transthyretin
+    prefab: {fileID: 8504194878943470093, guid: 8a0ab1e13dc8a474cb8e7e50034dabee, type: 3}
+    category: proteins
+  - name: Transthyretin tafamidis
+    prefab: {fileID: 955293845165790112, guid: f8aa9070d391e4c898a5391487838a47, type: 3}
+    category: proteins
   - name: EGFR ligand
     prefab: {fileID: 6954782003093684105, guid: ac23fd1621a4c469fb9ddd3f0df4fdce, type: 3}
     category: ligands

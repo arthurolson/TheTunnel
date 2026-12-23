@@ -213,6 +213,8 @@ static class ContainerBuilder
                 ClickBuilder.AddTo(container);
                 // Its Piezo channel movie (Tunnel > Movie > Build Piezo Channel).
                 PiezoBuilder.AddTo(container);
+                // Its Tafamidis and transthyretin movie (Tunnel > Movie > Build Transthyretin).
+                TransthyretinBuilder.AddTo(container);
             }
 
             string path = $"{k_Folder}/{container.name}.prefab";

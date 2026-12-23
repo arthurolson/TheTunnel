@@ -27,7 +27,7 @@ using UnityEngine.XR.Interaction.Toolkit.AffordanceSystem.Rendering;
 /// A model too detailed for the headset (more than <see cref="k_MaxVertices"/> vertices in all, such as a whole virion)
 /// is simplified first: its vertices are merged on a grid just coarse enough to bring it under that (see
 /// <see cref="MoleculeToyGeometry.Simplify"/>), which keeps a molecular surface's shape down to a few ångströms. Molecules named in
-/// <see cref="k_FullDetail"/> (Hi-res Ribosome) are the exception: they keep every vertex of their model.
+/// <see cref="k_FullDetail"/> (Hi-res Ribosome, and the two transthyretins, whose thin ribbons merging would crumple) are the exception: they keep every vertex of their model.
 /// The new toys are added to the network prefab list and to the molecule list in TunnelPrefabs.asset.
 /// Runs from Tunnel > Molecules > Update Molecule Library, and by itself when a model is added under Assets/Molecules.
 /// </summary>
@@ -61,7 +61,7 @@ static class MoleculeLibraryBuilder
     // Molecules shown with every vertex of their model, never merged on the surface-detail grid or held to the vertex
     // budget: a high-resolution version kept beside its everyday one (Hi-res Ribosome beside E. coli 50S ribosome, the
     // same Gaussian-surface export at about 563k vertices), for looking closely at a few copies at a time.
-    static readonly string[] k_FullDetail = { "Hi-res Ribosome" };
+    static readonly string[] k_FullDetail = { "Hi-res Ribosome", "Transthyretin", "Transthyretin tafamidis" };
 
     // The smallest a toy's collider is across at ×1 (meters in the headset) before it gets a minimum grab size.
     const float k_MinGrabSize = MoleculeToyGeometry.k_MinGrabSize;

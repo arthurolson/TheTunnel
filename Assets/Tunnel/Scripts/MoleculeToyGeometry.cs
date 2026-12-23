@@ -36,9 +36,10 @@ public static class MoleculeToyGeometry
 
     /// <summary>
     /// Surfaces in other categories that keep the model's own colours too, by name: AChE click shows its click-made
-    /// inhibitor (gold carbons, blue nitrogens) in the pale enzyme, which 2PLV's chain blue would hide.
+    /// inhibitor (gold carbons, blue nitrogens) in the pale enzyme, which 2PLV's chain blue would hide. The two
+    /// transthyretins have a colour for each of their four copies, as in the Tafamidis movie, and tafamidis its atoms' own.
     /// </summary>
-    public static readonly string[] k_OwnColourMolecules = { "AChE click" };
+    public static readonly string[] k_OwnColourMolecules = { "AChE click", "Transthyretin", "Transthyretin tafamidis" };
 
     /// <summary>The smallest a toy's collider is across at ×1 (meters in the headset) before it gets a minimum grab size.</summary>
     public const float k_MinGrabSize = 0.02f;

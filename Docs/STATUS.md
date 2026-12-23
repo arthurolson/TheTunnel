@@ -613,6 +613,35 @@ What has been built, what is in progress, and where each build is. Updated as wo
   after other tests in the same Play session; it passes in a fresh one). The cut, the handle and the wall recording
   are not yet tried in a headset: the handle's feel, and a second headset joining.
 
+### Transthyretin and tafamidis (segment 5, and the tenth built-in 3D movie; 23.12.2026, not in a build yet)
+- Jeffery Kelly's work at Scripps Research: how transthyretin turns into amyloid, how the drug tafamidis stops it, and
+  the lab's second generation of such drugs. A saved state, "Transthyretin" (20261223-150000-ttr, kept in
+  Docs/Transthyretin with make_state.py and layout.json), is the Piezo state with a fifth segment at the tunnel's end;
+  nothing in the first four moves. Its left wall is laid out as Piezo's: a title sign, one Viewer with the five slides
+  as a slide set, and the movie's box set into the wall, with its graph and sign above. It is in the Editor's saved
+  states, not on any headset.
+- Tafamidis and transthyretin, the tenth built-in movie (TunnelTransthyretin on the Box and Sphere containers; Tunnel >
+  Movie > Build Transthyretin). Six transthyretins, four copies each, drift about. Now and then one falls apart, into two
+  pairs, then single copies, which lose their shape and join the end of the amyloid; a new transthyretin takes its
+  place. The check row lets tafamidis in: it goes into the two sites between the pairs, by itself or carried there by
+  hand, and a transthyretin holding it falls apart 25 times less often (50 with both sites taken). The amyloid
+  already there stays. A graph above the box shows the amyloid over time, lime while tafamidis is in, with the run before
+  kept faint, to compare with and without. The Transthyretin menu has Transthyretin (1 to 10; 6), Tafamidis (1 to 20;
+  12), Falls apart (10 to 100%; 40) and Speed (10 to 100%; 50). In one side-by-side run of about 65 seconds at these
+  settings the amyloid grew by 36 copies without tafamidis and by 12 with it.
+- The shapes are from the PDB (2QGB, 3TCT, and 9PX6, amyloid from a patient's heart), made by
+  Docs/Transthyretin/make_meshes.py; the misfolded copy is drawn, not a structure, and the rates are for watching. What
+  else is simplified, and the sources, are in Docs/Transthyretin/README.md.
+- Two molecule toys under Proteins: Transthyretin, and Transthyretin tafamidis with the drug in its two sites; ribbons,
+  one colour for each copy (MoleculeToyGeometry.k_OwnColourMolecules, MoleculeLibraryBuilder.k_FullDetail).
+- Five Viewer images of our own (Docs/Transthyretin/ttr_images.py): The disease, The slow step, Tafamidis, In patients
+  and The second generation (an amide of tafamidis that gets into the brains of mice).
+- Every headset in a session needs the next build (a new built-in movie, new shared state and two new toys), and that
+  build a clean build cache (new assets). Tunnel > Movie > Test Transthyretin (in Play mode) passes, not connected and as
+  host; Test Click Reaction, Test Click DNA Labelling and Test Piezo Channel still pass, not connected. Test Molecule
+  Library fails two checks: its built-in list is of nine molecules, and there were already twelve (HK97, Polio pentamer and
+  AChE click aren't in it) before these two. The state was put back in the Editor both ways. Not yet tried: a headset (frame rate, grabbing, reading the menus), and a second headset joining.
+
 ### Painting
 - The TS Menu's Paint button places a palette and a marker:
   - the palette has a colour chooser and five colour disks;

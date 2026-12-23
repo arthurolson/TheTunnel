@@ -492,6 +492,14 @@ public class TunnelMovie : NetworkBehaviour
                 "shows it in cross-section. Piezo1 present is the check row (off: its gene silenced).");
             return;
         }
+        if (movie.transthyretin)
+        {
+            SetShowSites(false); // no tafamidis: the disease first
+            GetComponent<TunnelTransthyretin>()?.UseDefaults();
+            Announce($"{movie.name} chosen. Press Start and watch transthyretin fall apart and its copies join the amyloid; then let tafamidis in " +
+                "with the check row, and watch it hold transthyretin together. The Transthyretin menu beside this one sets how much of each there is.");
+            return;
+        }
         if (movie.selfAssembly)
         {
             SetShowSites(true); // the charges are what it is about
@@ -931,6 +939,11 @@ public class TunnelMovie : NetworkBehaviour
         if (movie.piezo)
         {
             StartPiezo(movie);
+            return;
+        }
+        if (movie.transthyretin)
+        {
+            StartTransthyretin(movie);
             return;
         }
         int capsids = CountCapsids();
@@ -1544,8 +1557,8 @@ public class TunnelMovie : NetworkBehaviour
     // log shows whether binders reach their sites at all, and why not if they don't.
     void Report()
     {
-        if (!isPlaying || (IsSpawned && !IsServer) || definition.selfAssembly || definition.clicks || definition.piezo)
-            return; // Poliovirus assembly, the Click reaction and the Piezo channel report for themselves (see PentamerAssembly, TunnelClick, TunnelPiezo)
+        if (!isPlaying || (IsSpawned && !IsServer) || definition.selfAssembly || definition.clicks || definition.piezo || definition.transthyretin)
+            return; // Poliovirus assembly, the Click reaction, the Piezo channel and transthyretin report for themselves (see PentamerAssembly, TunnelClick, TunnelPiezo, TunnelTransthyretin)
         m_PlayedFor += Time.deltaTime;
         if (m_PlayedFor < m_NextReport)
             return;
@@ -1621,6 +1634,15 @@ public class TunnelMovie : NetworkBehaviour
             Announce($"Playing again: {filled}");
             return;
         }
+        if (definition.transthyretin)
+        {
+            // Transthyretin starts again at once; the run before stays on the graph as a faint line.
+            var ttr = GetComponent<TunnelTransthyretin>();
+            string filled = ttr != null ? ttr.Fill() : "";
+            SetState(State.Playing);
+            Announce($"Playing again: {filled} The faint line on the graph is the run before.");
+            return;
+        }
         int released = ReleaseAll("Play again");
         RemoveCapsidArray();
         SetState(State.Restarting);
@@ -1686,6 +1708,36 @@ public class TunnelMovie : NetworkBehaviour
     {
         if (state == State.Ready || state == State.Ended)
             StartPiezo(definition);
+    }
+
+    /// <summary>
+    /// Start for Tafamidis and transthyretin: the host (or this headset, not connected) puts transthyretin in (see
+    /// <see cref="TunnelTransthyretin.Fill"/>), and it plays.
+    /// </summary>
+    void StartTransthyretin(MovieDefinition movie)
+    {
+        if (IsSpawned && !IsServer)
+        {
+            StartTransthyretinRpc();
+            return;
+        }
+        var ttr = GetComponent<TunnelTransthyretin>();
+        if (ttr == null)
+        {
+            Announce("This container can't play Tafamidis and transthyretin (run Tunnel > Movie > Build Transthyretin).");
+            return;
+        }
+        string filled = ttr.Fill();
+        SetState(State.Playing);
+        Announce($"{movie.name}: {filled} " + (ttr.drugIn ? "Watch tafamidis go in and hold them together."
+            : "Watch them fall apart now and then, and the amyloid grow; then let tafamidis in with the check row."));
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void StartTransthyretinRpc()
+    {
+        if (state == State.Ready || state == State.Ended)
+            StartTransthyretin(definition);
     }
 
     /// <summary>On the host (or here, not connected): every antibody bound to a virus (and ligand bound to a protein) in the container lets go. Returns how many.</summary>

@@ -24,6 +24,7 @@ GameObject:
   - component: {fileID: 1653965004141716694}
   - component: {fileID: 7191274216420154290}
   - component: {fileID: 7174863597490372292}
+  - component: {fileID: 9093547821108628276}
   m_Layer: 0
   m_Name: Container_Box_Networked
   m_TagString: Untagged
@@ -623,3 +624,55 @@ MonoBehaviour:
   m_PatchFill: 0.46
   m_InactivationTime: 1.6
   m_RecoveryTime: 1.2
+--- !u!114 &9093547821108628276
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2873252042790380236}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1acb66956d5134d889213a8e4fdf33e9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TunnelTransthyretin
+  ShowTopMostFoldoutHeaderGroup: 1
+  m_ScalePerSide: 0.0018
+  m_Speed: 0.22
+  m_Material: {fileID: 2100000, guid: 55cb5215356ad4ae99f05b61407ba27d, type: 2}
+  m_FlashMaterial: {fileID: 2100000, guid: a2bc349ac110248b5b8742ea69ed0474, type: 2}
+  m_GraphMaterial: {fileID: 2100000, guid: ed1d5f092044d4bfaae8149f518d29ae, type: 2}
+  m_LineMaterial: {fileID: 2100000, guid: 9197d62df1c5549c6a0ee2f68bacfe39, type: 2}
+  m_Tetramers:
+  - {fileID: -1424136850386342102, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  - {fileID: -7518449076098426242, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  - {fileID: -7046322418385122068, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  - {fileID: -6793860234822610416, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  m_Dimers:
+  - {fileID: 6240927801935059831, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  - {fileID: 8185962171356934293, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  m_Copies:
+  - {fileID: -5991458190627424251, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  - {fileID: 8029462881908088540, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  - {fileID: 1483784489528987160, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  - {fileID: -5699381830467793072, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  m_Misfolded: {fileID: 6727605067467420433, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  m_Drug: {fileID: 7065327729316542291, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  m_Fibril: {fileID: -506871605097455079, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  m_FibrilEnd: {fileID: 3301775524436651255, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  m_SitePlaces:
+  - {x: 10.4368725, y: 0.28997165, z: -0.24430141}
+  - {x: -10.4368725, y: -0.28997165, z: -0.24430141}
+  m_SiteTurns:
+  - {x: -0.17379938, y: 0.039831936, z: 0.06822061, w: 0.98160744}
+  - {x: -0.039831936, y: -0.17379938, z: 0.98160744, w: -0.06822061}
+  m_DimerPlaces:
+  - {x: -0.26919276, y: 15.166668, z: -0.07825841}
+  - {x: -0.008865635, y: -15.297533, z: 0.16910665}
+  m_CopyPlaces:
+  - {x: 8.772939, y: 15.166668, z: 1.0516082}
+  - {x: -9.136521, y: 14.825378, z: -0.81869173}
+  - {x: 8.954862, y: -15.328375, z: -0.79789466}
+  - {x: -9.176215, y: -14.926247, z: 0.8096118}
+  m_Rise: 4.85
+  m_Twist: 1.26

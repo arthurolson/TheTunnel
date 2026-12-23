@@ -1190,6 +1190,39 @@ static class MovieBuilder
             piezoMenu.SetActive(false);
             component.ConfigurePiezo(piezoMenu, new[] { tension, ions, piezoSpeed, piezoCut }, new[] { tensionText, ionsText, piezoSpeedText, piezoCutText });
 
+            // Tafamidis and transthyretin's own menu, in the same place (out only for that movie): how much of each,
+            // how easily transthyretin falls apart, and how fast it goes (see TunnelTransthyretin).
+            var ttrMenu = new GameObject("Transthyretin Menu", typeof(RectTransform));
+            ttrMenu.layer = canvasObject.layer;
+            var ttrCanvas = (RectTransform)ttrMenu.transform;
+            ttrCanvas.SetParent(panel.transform, false);
+            foreach (var type in new[] { typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster) })
+            {
+                var source = control.GetComponent(type);
+                if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
+                    UnityEditorInternal.ComponentUtility.PasteComponentAsNew(ttrMenu);
+            }
+            var ttrSize = new Vector2(k_CanvasSize.x, 680f);
+            ttrCanvas.sizeDelta = ttrSize;
+            ttrCanvas.localScale = Vector3.one * k_CanvasScale;
+            ttrCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - ttrSize.y) * 0.5f * k_CanvasScale, 0f);
+            ttrCanvas.localRotation = Quaternion.identity;
+            var ttrBackground = UiObject("Background", ttrCanvas, Vector2.zero, ttrSize).gameObject.AddComponent<Image>();
+            ttrBackground.sprite = menuPanel.sprite;
+            ttrBackground.type = menuPanel.type;
+            ttrBackground.color = menuPanel.color;
+            var ttrTitle = Text(titleTemplate, ttrCanvas, "Title", "Transthyretin", new Vector2(0f, 290f), new Vector2(560f, 64f));
+            ttrTitle.alignment = TextAlignmentOptions.Left;
+            var (tetramers, tetramersText) = AssemblySlider("Transthyretin", 170f, 1f, TunnelTransthyretin.k_MaxTetramers, TunnelTransthyretin.k_DefaultTetramers,
+                new[] { 1, 4, 7, 10 }, "", 1f, ttrCanvas);
+            var (drugs, drugsText) = AssemblySlider("Tafamidis", 30f, 1f, TunnelTransthyretin.k_MaxDrugs, TunnelTransthyretin.k_DefaultDrugs, new[] { 1, 5, 10, 15, 20 }, "", 1f, ttrCanvas);
+            var (unsteady, unsteadyText) = AssemblySlider("Falls Apart", -110f, TunnelTransthyretin.k_MinPercent, TunnelTransthyretin.k_MaxPercent, TunnelTransthyretin.k_DefaultUnsteady,
+                new[] { 10, 40, 70, 100 }, "%", 1f, ttrCanvas);
+            var (ttrSpeed, ttrSpeedText) = AssemblySlider("Speed", -250f, TunnelTransthyretin.k_MinPercent, TunnelTransthyretin.k_MaxPercent, TunnelTransthyretin.k_DefaultSpeed,
+                new[] { 10, 30, 50, 75, 100 }, "%", 1f, ttrCanvas);
+            ttrMenu.SetActive(false);
+            component.ConfigureTransthyretin(ttrMenu, new[] { tetramers, drugs, unsteady, ttrSpeed }, new[] { tetramersText, drugsText, unsteadyText, ttrSpeedText });
+
             assemblyMenu.SetActive(false);
             component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText, boxRow, sphereRow,
                 capsidArray, tubeRows);

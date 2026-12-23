@@ -21,7 +21,7 @@ public enum MovieColourEffect : byte
 /// binding time), how a receptor shows what is bound to it (its colour), the magnification its molecules are made at
 /// (choosing it sets the Molecules list's Magnification to it), and, for a movie someone made with the New movie menu,
 /// how many of each fill the container and the container's medium and heat to start with.
-/// The nine built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly, HK97 assembly, Chiral separation, Click reaction, Click DNA labelling and Piezo channel) are always there; the ones people make
+/// The ten built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly, HK97 assembly, Chiral separation, Click reaction, Click DNA labelling, Piezo channel and Tafamidis and transthyretin) are always there; the ones people make
 /// are stored on the host (see <see cref="MovieLibrary"/>) and shared with everyone.
 /// A movie can instead show a molecule's orbitals (<see cref="orbitals"/>, Atorvastatin orbitals): nothing binds; the
 /// molecule and one of its molecular orbitals are shown in the container, with their own menu (see
@@ -42,6 +42,7 @@ public class MovieDefinition
     public const string k_ClickReactionId = "click-reaction";
     public const string k_ClickDnaLabellingId = "click-dna-labelling";
     public const string k_PiezoChannelId = "piezo-channel";
+    public const string k_TafamidisTransthyretinId = "tafamidis-transthyretin";
 
     [Tooltip("Stays the same for the movie's life: 'antibody-action', 'ligand-binding' or 'user-...'.")]
     public string id;
@@ -92,7 +93,7 @@ public class MovieDefinition
     /// <summary>Whether pieces assemble in it (see <see cref="PentamerAssembly"/>); nothing binds to sites.</summary>
     public bool selfAssembly => !string.IsNullOrEmpty(assembles);
 
-    [Tooltip("What it shows instead of binding: CuAAC or CuAAC-DNA (the click reaction, see TunnelClick) or Piezo (a Piezo channel opening, see TunnelPiezo); empty for any other movie.")]
+    [Tooltip("What it shows instead of binding: CuAAC or CuAAC-DNA (the click reaction, see TunnelClick), Piezo (a Piezo channel opening, see TunnelPiezo) or TTR (tafamidis holding transthyretin together, see TunnelTransthyretin); empty for any other movie.")]
     public string reaction;
 
     /// <summary>Whether it shows the click reaction (azides and alkynes joining into triazoles, see <see cref="TunnelClick"/>); nothing binds to sites.</summary>
@@ -100,6 +101,9 @@ public class MovieDefinition
 
     /// <summary>Whether it shows a Piezo channel opening as its membrane is stretched (see <see cref="TunnelPiezo"/>); nothing binds to sites.</summary>
     public bool piezo => reaction == TunnelPiezo.k_Reaction;
+
+    /// <summary>Whether it shows transthyretin falling apart into amyloid, and tafamidis holding it together (see <see cref="TunnelTransthyretin"/>); nothing binds to sites.</summary>
+    public bool transthyretin => reaction == TunnelTransthyretin.k_Reaction;
 
     /// <summary>Antibodies (IGG) binding the viruses' sites; each virus shifts toward green as its sites are taken.</summary>
     public static MovieDefinition AntibodyAction => new()
@@ -272,23 +276,43 @@ public class MovieDefinition
         colour = new Color(0.36f, 0.66f, 1f, 1f),
     };
 
-    /// <summary>The nine built-in movies, in the order the menu lists them.</summary>
-    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly, ChiralSeparation, ClickReaction, ClickDnaLabelling, PiezoChannel };
+    /// <summary>
+    /// Tafamidis and transthyretin: how the drug from Jeffery W. Kelly's lab at Scripps Research prevents transthyretin
+    /// amyloidosis. Transthyretin, four copies of a protein, now and then falls apart, and its copies lose their shape and
+    /// join an amyloid fibril; tafamidis goes into its two thyroxine sites and holds the four together (PDB 2QGB, 3TCT,
+    /// 9PX6). The check row is "Tafamidis" (off at first: the disease). Start puts in 6 transthyretins (the
+    /// Transthyretin menu sets how many). See <see cref="TunnelTransthyretin"/>.
+    /// </summary>
+    public static MovieDefinition TafamidisTransthyretin => new()
+    {
+        id = k_TafamidisTransthyretinId,
+        name = "Tafamidis and transthyretin",
+        builtIn = true,
+        receptor = "",
+        binder = "",
+        reaction = TunnelTransthyretin.k_Reaction,
+        receptors = TunnelTransthyretin.k_DefaultTetramers,
+        binders = TunnelTransthyretin.k_DefaultDrugs,
+        colour = new Color(0.75f, 0.96f, 0.24f, 1f),
+    };
+
+    /// <summary>The ten built-in movies, in the order the menu lists them.</summary>
+    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly, ChiralSeparation, ClickReaction, ClickDnaLabelling, PiezoChannel, TafamidisTransthyretin };
 
     /// <summary>Whether this id is a built-in movie's (they can't be deleted).</summary>
     public static bool IsBuiltInId(string id) => id == k_AntibodyActionId || id == k_LigandBindingId || id == k_AtorvastatinOrbitalsId || id == k_PoliovirusAssemblyId
-        || id == k_HK97AssemblyId || id == k_ChiralSeparationId || id == k_ClickReactionId || id == k_ClickDnaLabellingId || id == k_PiezoChannelId;
+        || id == k_HK97AssemblyId || id == k_ChiralSeparationId || id == k_ClickReactionId || id == k_ClickDnaLabellingId || id == k_PiezoChannelId || id == k_TafamidisTransthyretinId;
 
     /// <summary>Whether a molecule with binding sites takes part in this movie as its receptor.</summary>
     public bool Includes(CapsidSites capsid)
     {
-        if (capsid == null || showsOrbitals || selfAssembly || clicks || piezo || capsid.pocket != pocket || !Same(capsid.binds, binder))
+        if (capsid == null || showsOrbitals || selfAssembly || clicks || piezo || transthyretin || capsid.pocket != pocket || !Same(capsid.binds, binder))
             return false;
         return string.IsNullOrEmpty(receptor) || Same(CapsidSites.MoleculeName(capsid.gameObject), receptor);
     }
 
     /// <summary>Whether a molecule is this movie's binder (by its name in the Molecules list).</summary>
-    public bool IsBinder(GameObject molecule) => molecule != null && !showsOrbitals && !selfAssembly && !clicks && !piezo && Same(CapsidSites.MoleculeName(molecule), binder);
+    public bool IsBinder(GameObject molecule) => molecule != null && !showsOrbitals && !selfAssembly && !clicks && !piezo && !transthyretin && Same(CapsidSites.MoleculeName(molecule), binder);
 
     static bool Same(string a, string b) => string.Equals(a ?? "", b ?? "", StringComparison.OrdinalIgnoreCase);
 
