@@ -9,8 +9,8 @@ using Debug = UnityEngine.Debug;
 /// <summary>
 /// Checks the Poliovirus assembly movie (see <see cref="PentamerAssembly"/>) in the Editor, not connected or with this
 /// Editor hosting: the pentamer's 10 charges, + facing − across every edge of the intact capsid, and its neighbours'
-/// places closing into 12; then in a box: choosing the movie and Start puts 12 pentamers in at ×5 and grows the box to
-/// 60 cm; the assembly menu, Charge size, Charge length, Magnet strength, Show charges and Add pentamer; 12 pentamers
+/// places closing into 12; then in a box: choosing the movie and Start puts 12 pentamers in at ×5, opening the box to
+/// 60 cm, and its walls close in to 42 cm with all 12 still inside; the assembly menu, Charge size, Charge length, Magnet strength, Show charges and Add pentamer; 12 pentamers
 /// put where they sit in the capsid are found as 30 edges and a closed capsid, held one after the other; a hold ending
 /// leaves the edge held by its magnets; magnets alone pull a pentamer the right way round into its place and don't take
 /// one turned over; a hard blow knocks an edge apart; Play again and another movie let every edge go; Capped: 12
@@ -412,6 +412,9 @@ static class PentamerEditorTests
         // Room between its tubes, round turns back to the same side, and the plates' bevels (5 sides, 24 corners along each).
         CapsidTubeChecks.Shapes(capsid, 16, CapTubes.k_Diameter, 4f, Check);
         CapsidTubeChecks.Bevels(capsid, CapTubes.k_BevelDepth, 12 * 120 * 8 / 10, Check);
+        // In full detail, as when held (further off it draws simpler loops, and its full tubes' pulses wait).
+        capsid.lods?.ForceLOD(0);
+        yield return null;
         var firstTube = tubes[0].Tube(0);
         var block = new MaterialPropertyBlock();
         firstTube.GetPropertyBlock(block);
@@ -420,6 +423,7 @@ static class PentamerEditorTests
         yield return null;
         firstTube.GetPropertyBlock(block);
         float pulseAfter = block.GetVector("_BaseMap_ST").z;
+        capsid.lods?.ForceLOD(-1);
         var tubeMaterial = firstTube.sharedMaterial;
         Check(tubeMaterial.shader.name == "Universal Render Pipeline/Lit" && tubeMaterial.IsKeywordEnabled("_EMISSION") && !Mathf.Approximately(pulseBefore, pulseAfter),
             $"the pulses run along the loops ({tubeMaterial.shader.name}, emission {(tubeMaterial.IsKeywordEnabled("_EMISSION") ? "on" : "off")}, pulse at {pulseBefore:0.000} then {pulseAfter:0.000})");
@@ -559,7 +563,19 @@ static class PentamerEditorTests
         Check(movie.isPlaying && pieces.Count == PentamerAssembly.k_Count, $"Start in an empty box: {pieces.Count} pentamers, {movie.state} (\"{movie.message}\")");
         Check(container.motion == TunnelContainer.Motion.Ballistic, $"and shakes it: {container.motion} motion at {TunnelContainer.Kelvin(container.temperature) - 273.15f:0} °C");
         var size = box.transform.lossyScale;
-        Check(Mathf.Min(size.x, Mathf.Min(size.y, size.z)) >= 0.6f - 1e-3f, $"the box grew to {size.x * 100f:0} × {size.y * 100f:0} × {size.z * 100f:0} cm");
+        float side = TunnelMovie.k_PoliovirusSidePerMagnification * 5f;
+        Check(Mathf.Min(size.x, Mathf.Min(size.y, size.z)) >= 0.6f - 0.01f && movie.isClosing && Vector3.Distance(movie.settledSize, Vector3.one * side) < 1e-4f,
+            $"the box opened to {size.x * 100f:0} × {size.y * 100f:0} × {size.z * 100f:0} cm to put them in, and its walls are closing in to {side * 100f:0} cm");
+        int steps = 0;
+        while (movie.isClosing && steps < 400)
+        {
+            yield return Fixed(1);
+            steps++;
+        }
+        size = box.transform.lossyScale;
+        Check(!movie.isClosing && Vector3.Distance(size, Vector3.one * side) < 1e-3f && assembly.inside.Count == PentamerAssembly.k_Count,
+            $"they closed in to {size.x * 100f:0} × {size.y * 100f:0} × {size.z * 100f:0} cm in {steps * Time.fixedDeltaTime:0.0} s, {assembly.inside.Count} pentamers still inside");
+        pieces = assembly.inside.ToList();
         if (pieces.Count < 2)
             yield break;
         var p0 = pieces[0];

@@ -414,6 +414,7 @@ MonoBehaviour:
   m_Kind: 0
   m_TwoFolds: []
   m_Family: 
+  m_Reversed: 0
 --- !u!1 &1110692265541589151
 GameObject:
   m_ObjectHideFlags: 0
@@ -708,8 +709,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2428957903188209191}
-  - component: {fileID: 3141396425736707418}
-  - component: {fileID: 352727136545911534}
+  - component: {fileID: 5386968630115385194}
+  - component: {fileID: 5802549948500228453}
   m_Layer: 0
   m_Name: Collider
   m_TagString: Untagged
@@ -732,7 +733,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 7773699863307817249}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!64 &3141396425736707418
+--- !u!64 &5386968630115385194
 MeshCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -754,7 +755,7 @@ MeshCollider:
   m_Convex: 1
   m_CookingOptions: 30
   m_Mesh: {fileID: 4300000, guid: f2f81d6a43e1d456d93d96c4cd50d7d6, type: 2}
---- !u!64 &352727136545911534
+--- !u!64 &5802549948500228453
 MeshCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

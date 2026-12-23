@@ -299,6 +299,9 @@ public class TunnelMovie : NetworkBehaviour
     public override void OnDestroy()
     {
         MovieLibrary.changed -= ShareLibrary;
+        // Its capsid array goes with it (on the host; the others' copies go when the host takes them away).
+        if (Application.isPlaying && m_Array.Count > 0 && (!IsSpawned || IsServer))
+            RemoveCapsidArray();
         if (m_Panel != null)
             Destroy(m_Panel.gameObject);
         base.OnDestroy();
@@ -446,6 +449,8 @@ public class TunnelMovie : NetworkBehaviour
             SetState(State.Ready);
             Debug.Log($"[Movie] {name}: {title} stopped for {movie.name}; {released} let go");
         }
+        if (movie.id != definition?.id)
+            RemoveCapsidArray();
         if (IsSpawned)
             m_Movie.Value = movie.ToEntry();
         else
@@ -476,6 +481,15 @@ public class TunnelMovie : NetworkBehaviour
             else
                 Announce($"{movie.name} chosen: Start puts in {azides} azides and {alkynes} alkynes (the Click menu beside this one sets how many, " +
                     "the copper and the speed). Copper(I) catalyst is on (the check row); turn it off and heat the container to compare.");
+            return;
+        }
+        if (movie.piezo)
+        {
+            SetShowSites(true); // Piezo1 present
+            GetComponent<TunnelPiezo>()?.UseDefaults();
+            Announce($"{movie.name} chosen: one Piezo1 channel in a patch of membrane. Press Start to put ions above it, then take the probe by " +
+                "its handle at the front and press it down into the membrane, or slide Tension on the Piezo menu beside this one; Cut " +
+                "shows it in cross-section. Piezo1 present is the check row (off: its gene silenced).");
             return;
         }
         if (movie.selfAssembly)
@@ -914,6 +928,11 @@ public class TunnelMovie : NetworkBehaviour
             StartClick(movie);
             return;
         }
+        if (movie.piezo)
+        {
+            StartPiezo(movie);
+            return;
+        }
         int capsids = CountCapsids();
         if (capsids == 0)
         {
@@ -1017,7 +1036,8 @@ public class TunnelMovie : NetworkBehaviour
     /// <summary>
     /// Add pentamer (on the assembly menu): one more pentamer in the container, where there is room, at the movie's
     /// magnification, moving off in a random direction: a plain one, or, with Capped, the capped one there are fewest
-    /// of. While it plays it joins in at once.
+    /// of. While it plays it joins in at once. With no room in Poliovirus assembly's container (42 cm with 12 in it), the
+    /// container opens up as at Start to put it in, and its walls close back in.
     /// </summary>
     public void AddAssemblyPiece()
     {
@@ -1040,19 +1060,229 @@ public class TunnelMovie : NetworkBehaviour
         int magnification = movie.sizeToUse;
         int before = CountAssembling(movie);
         int made = Scatter(prefab, 1, magnification, PieceRadius(prefab, magnification), 0.1f, go => PentamerAssembly.Apply(go, piece.tubes));
+        string opened = "";
+        if (made == 0 && movie.id == MovieDefinition.k_PoliovirusAssemblyId && m_Container.transform.parent == null)
+        {
+            var settled = settledSize;
+            var now = m_Container.transform.lossyScale;
+            var wanted = Vector3.Max(now, Vector3.one * (0.12f * magnification * (m_Container.isBox ? 1f : PentamerAssembly.k_SphereForBox)));
+            if (Vector3.Distance(wanted, now) > 1e-4f)
+            {
+                m_Closing = false;
+                m_Container.Resize(wanted);
+                Physics.SyncTransforms();
+                made = Scatter(prefab, 1, magnification, PieceRadius(prefab, magnification), 0.1f, go => PentamerAssembly.Apply(go, piece.tubes));
+                CloseTo(Vector3.Min(settled, wanted));
+                opened = $" The container opened to {wanted.x * 100f:0} cm to find room, and its walls are closing back in to {settled.x * 100f:0} cm.";
+            }
+        }
         string added = assembly.capped ? CapsidSites.MoleculeName(prefab)
             : assembly.twoKinds && prefab.TryGetComponent(out PentamerCharges kind) ? $"a {assembly.KindName(kind.reversed)} pentamer" : "a pentamer";
-        Announce(made > 0 ? $"Added {added}: {before + made} in the container."
+        Announce(made > 0 ? $"Added {added}: {before + made} in the container.{opened}"
             : $"There was no room for another pentamer: {before} in the container (make it bigger).");
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     void AddAssemblyPieceRpc() => AddAssemblyPiece();
 
+    /// <summary>How many capsids Capsid array lays out (5 by 5), and at what magnification (×3: 18 cm across each).</summary>
+    public const int k_ArrayCount = 25, k_ArrayMagnification = 3;
+
+    // The capsids Capsid array laid out (on the host, or here not connected), taken away again by the next Capsid array,
+    // Play again, Original / Capped or another movie.
+    readonly List<PolioCapsid> m_Array = new();
+
+    /// <summary>The capsids Capsid array laid out that are still there (on the host, or here not connected).</summary>
+    public IReadOnlyList<PolioCapsid> capsidArray
+    {
+        get
+        {
+            m_Array.RemoveAll(c => c == null || !c.isActiveAndEnabled);
+            return m_Array;
+        }
+    }
+
+    /// <summary>Whether this movie can lay out a capsid array: Poliovirus assembly, with its capped pentamers built.</summary>
+    public bool canLayOutArray
+    {
+        get
+        {
+            var movie = definition;
+            var assembly = movie != null && movie.id == MovieDefinition.k_PoliovirusAssemblyId ? AssemblyFor(movie) : null;
+            return assembly != null && assembly.capsidPrefab != null && assembly.cappedPrefabs.Count > 0;
+        }
+    }
+
+    /// <summary>
+    /// Capsid array (on the assembly menu): 25 closed capped poliovirus capsids, each its own random layout of the
+    /// capped pentamers (see <see cref="PolioCapsid.MakeRandom"/>), laid out 5 by 5 in front of whoever asks, facing
+    /// them, at ×3, for everyone; each can be taken, carried and scaled like any molecule, and its card says which it
+    /// is. A second Capsid array replaces them; Play again, Original / Capped, another movie or taking the container away
+    /// takes them away. Far off
+    /// they draw themselves simpler, so all 25 can be seen at once.
+    /// </summary>
+    public void LayOutCapsidArray()
+    {
+        var head = Camera.main != null ? Camera.main.transform : null;
+        var eyes = head != null ? new Pose(head.position, head.rotation) : new Pose(transform.position - transform.forward, transform.rotation);
+        if (IsSpawned && !IsServer)
+            LayOutCapsidArrayRpc(eyes.position, eyes.rotation);
+        else
+            LayOutCapsidArray(eyes, k_ArrayCount);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void LayOutCapsidArrayRpc(Vector3 eyes, Quaternion facing) => LayOutCapsidArray(new Pose(eyes, facing), k_ArrayCount);
+
+    /// <summary>
+    /// On the host (or here, not connected): as <see cref="LayOutCapsidArray()"/>, for someone whose eyes are here,
+    /// looking that way: <paramref name="count"/> capsids in rows of up to 5, 1.3 m from them, the middle row a little
+    /// below their eyes; straight ahead, or turned to the side if that would put them in this container, its panel or
+    /// the tunnel's walls (see <see cref="ArrayDirection"/>). They are made a row a frame (one at once would stall every
+    /// headset); <see cref="capsidArray"/> fills as they come. Returns how many it will make.
+    /// </summary>
+    public int LayOutCapsidArray(Pose eyes, int count)
+    {
+        var movie = definition;
+        var assembly = AssemblyFor(movie);
+        if (!canLayOutArray || assembly == null)
+        {
+            Announce("No capped poliovirus capsid to lay out (choose Poliovirus assembly; run Tunnel > Movie > Build Pentamer Assembly).");
+            return 0;
+        }
+        int removed = RemoveCapsidArray();
+        var prefab = assembly.capsidPrefab;
+        // Each capsid's diameter at ×3, and a third more between them.
+        var sphere = prefab.GetComponentInChildren<SphereCollider>(true);
+        float across = sphere != null ? 2f * sphere.radius * Mathf.Abs(sphere.transform.lossyScale.x) * k_ArrayMagnification : 0.18f;
+        float pitch = across * 1.3f;
+        int columns = Mathf.Min(5, Mathf.Max(1, count)), rows = Mathf.CeilToInt(count / (float)columns);
+        var size = new Vector2((columns - 1) * pitch + across, (rows - 1) * pitch + across);
+        var forward = ArrayDirection(eyes, size, out float turned);
+        var right = Vector3.Cross(Vector3.up, forward);
+        var middle = eyes.position + forward * k_ArrayDistance + Vector3.down * 0.15f;
+        var facing = Quaternion.LookRotation(-forward, Vector3.up);
+        var places = new List<Vector3>();
+        for (int i = 0; i < count; i++)
+        {
+            int row = i / columns, column = i % columns;
+            places.Add(middle + right * ((column - (columns - 1) * 0.5f) * pitch) + Vector3.up * (((rows - 1) * 0.5f - row) * pitch));
+        }
+        string where = Mathf.Abs(turned) < 1f ? "straight ahead" : $"turned {Mathf.Abs(turned):0}° to the {(turned > 0f ? "right" : "left")}, clear of the container and walls";
+        Debug.Log($"[Movie] {name}: Capsid array: {count} random capped capsids, {columns} by {rows} at ×{k_ArrayMagnification}, {across * 100f:0} cm across, " +
+            $"{k_ArrayDistance} m from {eyes.position:F2}, {where}{(removed > 0 ? $" (the {removed} before taken away)" : "")}");
+        m_Laying = StartCoroutine(LayOut(prefab, places, facing, columns, count));
+        return count;
+    }
+
+    /// <summary>How far from the eyes Capsid array lays its capsids out (meters).</summary>
+    public const float k_ArrayDistance = 1.3f;
+
+    Coroutine m_Laying;
+
+    // A row a frame, then says how many loops they have.
+    IEnumerator LayOut(GameObject prefab, List<Vector3> places, Quaternion facing, int perFrame, int count)
+    {
+        var random = new System.Random();
+        var made = new List<PolioCapsid>();
+        for (int i = 0; i < places.Count; i++)
+        {
+            if (i > 0 && i % perFrame == 0)
+                yield return null;
+            var capsid = PolioCapsid.MakeRandom(prefab, places[i], facing, k_ArrayMagnification, random, i + 1, count);
+            if (capsid == null)
+                continue;
+            made.Add(capsid);
+            m_Array.Add(capsid);
+        }
+        m_Laying = null;
+        var loops = made.Where(c => c != null).Select(c => c.loops.Count).ToList();
+        string range = loops.Count > 0 ? $"{loops.Min()} to {loops.Max()} loops each" : "";
+        Debug.Log($"[Movie] {name}: Capsid array: {made.Count} laid out; {range}");
+        Announce(made.Count > 0 ? $"Capsid array: {made.Count} capped capsids, each laid out at random ({range}). Take one to look closer; double-click it for its loops."
+            : "No capsid could be laid out.");
+    }
+
+    /// <summary>
+    /// The way (level) to lay out a capsid array of this size from these eyes: straight ahead if the grid there (and a
+    /// little room round it) is clear of this container, its panel and the tunnel's walls, and none of them is between
+    /// the eyes and it; otherwise the nearest turn
+    /// to the side that is (50°, 90°, 130°, then behind), or straight ahead if none is. <paramref name="turned"/>: the
+    /// turn (degrees, + to the right).
+    /// </summary>
+    public Vector3 ArrayDirection(Pose eyes, Vector2 size, out float turned)
+    {
+        var ahead = Vector3.ProjectOnPlane(eyes.rotation * Vector3.forward, Vector3.up);
+        if (ahead.sqrMagnitude < 1e-4f)
+            ahead = Vector3.ProjectOnPlane(eyes.rotation * Vector3.up, Vector3.up);
+        ahead.Normalize();
+        // What it must keep clear of: the container and its panel, a little room round them.
+        var keepClear = new List<Bounds>();
+        if (m_Container != null)
+            foreach (var c in m_Container.GetComponentsInChildren<Collider>())
+                if (c.enabled && !c.isTrigger)
+                    keepClear.Add(c.bounds);
+        if (m_Panel != null)
+            foreach (var r in m_Panel.GetComponentsInChildren<Renderer>())
+                if (r.enabled && r.gameObject.activeInHierarchy)
+                    keepClear.Add(r.bounds);
+        foreach (float angle in new[] { 0f, 50f, -50f, 90f, -90f, 130f, -130f, 180f })
+        {
+            var forward = Quaternion.AngleAxis(angle, Vector3.up) * ahead;
+            var right = Vector3.Cross(Vector3.up, forward);
+            var middle = eyes.position + forward * k_ArrayDistance + Vector3.down * 0.15f;
+            var grid = new Bounds(middle, Vector3.zero);
+            foreach (var corner in new[] { -1f, 1f })
+                foreach (var up in new[] { -1f, 1f })
+                    grid.Encapsulate(middle + right * (corner * size.x * 0.5f) + Vector3.up * (up * size.y * 0.5f));
+            grid.Expand(0.35f); // the capsids' depth, and room round them
+            if (keepClear.Any(b => b.Intersects(grid)))
+                continue;
+            // Seen from the eyes: nothing of the container, its panel or a tunnel segment in the way of the grid's
+            // middle, edges and corners (or just behind them).
+            bool walled = false;
+            for (int i = -1; i <= 1 && !walled; i++)
+                for (int j = -1; j <= 1 && !walled; j++)
+                {
+                    var target = middle + right * (i * size.x * 0.5f) + Vector3.up * (j * size.y * 0.5f) + forward * 0.15f;
+                    var to = target - eyes.position;
+                    var ray = new Ray(eyes.position, to.normalized);
+                    walled = keepClear.Any(k => k.IntersectRay(ray, out float d) && d < to.magnitude);
+                    foreach (var hit in Physics.RaycastAll(ray, to.magnitude, ~0, QueryTriggerInteraction.Ignore))
+                        if (hit.collider.GetComponentInParent<UnityEngine.XR.Templates.MRTTabletopAssets.TunnelSegmentGeometry>() != null)
+                            walled = true;
+                }
+            if (walled)
+                continue;
+            turned = angle;
+            return forward;
+        }
+        turned = 0f;
+        return ahead;
+    }
+
+    /// <summary>On the host (or here, not connected): takes away the capsids Capsid array laid out. Returns how many.</summary>
+    public int RemoveCapsidArray()
+    {
+        if (m_Laying != null)
+        {
+            StopCoroutine(m_Laying);
+            m_Laying = null;
+        }
+        int taken = 0;
+        foreach (var capsid in capsidArray.ToList())
+        {
+            TunnelContainer.RemoveForEveryone(capsid.gameObject);
+            taken++;
+        }
+        m_Array.Clear();
+        return taken;
+    }
+
     /// <summary>
     /// On the host (or here, not connected): every edge lets go, the pentamers in the container and any frozen capsid
-    /// still in it are taken away, and the movie is ready to Start again (Original / Capped on the assembly menu).
-    /// Returns how many were taken away.
+    /// still in it are taken away (and a capsid array, see <see cref="LayOutCapsidArray()"/>), and the movie is ready to
+    /// Start again (Original / Capped on the assembly menu). Returns how many were taken away.
     /// </summary>
     public int EmptyAssembly(string why)
     {
@@ -1062,7 +1292,7 @@ public class TunnelMovie : NetworkBehaviour
             m_Restarting = null;
         }
         ReleaseAll(why);
-        int taken = 0;
+        int taken = RemoveCapsidArray();
         foreach (var p in PentamerCharges.all.ToArray())
             if (p != null && p.isActiveAndEnabled && Inside(p.body))
             {
@@ -1104,6 +1334,7 @@ public class TunnelMovie : NetworkBehaviour
                 TunnelContainer.RemoveForEveryone(other.gameObject);
         int magnification = movie.sizeToUse;
         var t = m_Container.transform;
+        var before = t.lossyScale;
         // At least 12 cm per magnification, and 3.75 pieces wide (the same for the poliovirus pentamers, 16 cm at ×5;
         // HK97's pentamers are twice as wide), for 12 pieces; Chiral separation as much more room as for 24 pieces (its
         // 30 go in that box).
@@ -1150,8 +1381,85 @@ public class TunnelMovie : NetworkBehaviour
             int reversedOnes = pieces.Count(Reversed) - left.Count(Reversed);
             kinds = $" ({made - reversedOnes} {assembly.KindName(false)}, {reversedOnes} {assembly.KindName(true)} with their magnets reversed)";
         }
+        grew += CloseInForAssembly(movie, before, magnification);
         Debug.Log($"[Movie] {name}: {movie.name}: put {made} {kind}pentamers in at ×{magnification}{kinds}{grew}");
         return $"{made} {kind}{Pieces(movie, made)}{kinds} put in at ×{magnification}.{grew}";
+    }
+
+    /// <summary>
+    /// Poliovirus assembly's container at first, after Start opens it up to put the pentamers in: a box 8.4 cm per
+    /// magnification across (42 cm at ×5; a sphere as roomy, 52 cm). Of the sizes tried in Capsid Assembly (36 to 60 cm
+    /// boxes, 52 to 74 cm spheres), its pentamers come together fastest in this one.
+    /// </summary>
+    public const float k_PoliovirusSidePerMagnification = 0.084f;
+
+    /// <summary>
+    /// How fast a container's walls close in after Start opens it up: its size (taken as one vector) moves this many
+    /// meters a second toward where it is going, so each side of a box shortens about 2.9 cm a second and 60 cm closes
+    /// to 42 cm in about 6 s, as in Capsid Assembly's timed runs.
+    /// </summary>
+    public const float k_CloseSpeed = 0.05f;
+
+    // The container's size its walls are closing in to (on the host, or here not connected), and the size they last
+    // made it (if it is any other size, someone has resized it by hand, and they stop).
+    bool m_Closing;
+    Vector3 m_ClosingTo, m_ClosedTo;
+
+    /// <summary>Whether the container's walls are closing in after Start opened it up to put pentamers in.</summary>
+    public bool isClosing => m_Closing;
+
+    /// <summary>The container's size once its walls have closed in (its size now when they aren't closing in).</summary>
+    public Vector3 settledSize => m_Closing ? m_ClosingTo : m_Container != null ? m_Container.transform.lossyScale : Vector3.zero;
+
+    // Poliovirus assembly, after Start opened the container to put the pentamers in: its walls close in to 42 cm (at
+    // ×5; a sphere 52 cm), or to the size it was if that was bigger. Returns what to say ("" when it doesn't).
+    string CloseInForAssembly(MovieDefinition movie, Vector3 before, int magnification)
+    {
+        if (movie.id != MovieDefinition.k_PoliovirusAssemblyId || m_Container == null || m_Container.transform.parent != null)
+            return "";
+        var now = m_Container.transform.lossyScale;
+        float side = k_PoliovirusSidePerMagnification * magnification;
+        var to = m_Container.isBox
+            ? Vector3.Min(now, Vector3.Max(before, Vector3.one * side))
+            : Vector3.one * Mathf.Min(now.x, Mathf.Max(before.x, side * PentamerAssembly.k_SphereForBox));
+        if (Vector3.Distance(to, now) < 1e-4f)
+            return "";
+        CloseTo(to);
+        return m_Container.isBox
+            ? $" Its walls are closing in to {to.x * 100f:0} × {to.y * 100f:0} × {to.z * 100f:0} cm."
+            : $" Its walls are closing in to {to.x * 100f:0} cm across.";
+    }
+
+    void CloseTo(Vector3 size)
+    {
+        m_ClosingTo = size;
+        m_ClosedTo = m_Container != null ? m_Container.transform.lossyScale : size;
+        m_Closing = true;
+    }
+
+    // The container's walls closing in, k_CloseSpeed, pushing the pentamers in ahead of them: slow enough that none is
+    // left outside (each wall about a third of a millimetre a physics step), quick enough to be done in a few seconds.
+    // Not while paused (the pentamers are held still) or counting down to play again. They stop if anyone resizes it
+    // by hand.
+    void FixedUpdate()
+    {
+        if (!m_Closing || (IsSpawned && !IsServer))
+            return;
+        if (m_Container == null || m_Container.transform.parent != null || Vector3.Distance(m_Container.transform.lossyScale, m_ClosedTo) > 1e-3f)
+        {
+            m_Closing = false;
+            Debug.Log($"[Movie] {name}: the container's walls stopped closing in (resized by hand, or gone)");
+            return;
+        }
+        if (state == State.Paused || state == State.Restarting)
+            return;
+        var next = Vector3.MoveTowards(m_Container.transform.lossyScale, m_ClosingTo, k_CloseSpeed * Time.fixedDeltaTime);
+        m_Container.Resize(next, false);
+        m_ClosedTo = m_Container.transform.lossyScale;
+        if (Vector3.Distance(next, m_ClosingTo) > 1e-5f)
+            return;
+        m_Closing = false;
+        Debug.Log($"[Movie] {name}: the container's walls have closed in: {next.x * 100f:0} × {next.y * 100f:0} × {next.z * 100f:0} cm");
     }
 
     // How far a self-assembly piece made from this prefab at this magnification reaches from its middle (meters): its
@@ -1236,8 +1544,8 @@ public class TunnelMovie : NetworkBehaviour
     // log shows whether binders reach their sites at all, and why not if they don't.
     void Report()
     {
-        if (!isPlaying || (IsSpawned && !IsServer) || definition.selfAssembly || definition.clicks)
-            return; // Poliovirus assembly and the Click reaction report for themselves (see PentamerAssembly, TunnelClick)
+        if (!isPlaying || (IsSpawned && !IsServer) || definition.selfAssembly || definition.clicks || definition.piezo)
+            return; // Poliovirus assembly, the Click reaction and the Piezo channel report for themselves (see PentamerAssembly, TunnelClick, TunnelPiezo)
         m_PlayedFor += Time.deltaTime;
         if (m_PlayedFor < m_NextReport)
             return;
@@ -1304,7 +1612,17 @@ public class TunnelMovie : NetworkBehaviour
             Announce($"Playing again: {filled}");
             return;
         }
+        if (definition.piezo)
+        {
+            // The Piezo channel starts again at once: fresh ions, the counts from nothing.
+            var piezo = GetComponent<TunnelPiezo>();
+            string filled = piezo != null ? piezo.Fill() : "";
+            SetState(State.Playing);
+            Announce($"Playing again: {filled}");
+            return;
+        }
         int released = ReleaseAll("Play again");
+        RemoveCapsidArray();
         SetState(State.Restarting);
         Announce($"Play again: {Binders(released)} let go. Starting again in {Mathf.CeilToInt(m_RestartDelay)} s.");
         m_Restarting = StartCoroutine(Restart());
@@ -1339,6 +1657,35 @@ public class TunnelMovie : NetworkBehaviour
     {
         if (state == State.Ready || state == State.Ended)
             StartClick(definition);
+    }
+
+    /// <summary>
+    /// Start for the Piezo channel: the host (or this headset, not connected) puts ions above the membrane (see
+    /// <see cref="TunnelPiezo.Fill"/>), and it plays.
+    /// </summary>
+    void StartPiezo(MovieDefinition movie)
+    {
+        if (IsSpawned && !IsServer)
+        {
+            StartPiezoRpc();
+            return;
+        }
+        var piezo = GetComponent<TunnelPiezo>();
+        if (piezo == null)
+        {
+            Announce("This container can't play the Piezo channel (run Tunnel > Movie > Build Piezo Channel).");
+            return;
+        }
+        string filled = piezo.Fill();
+        SetState(State.Playing);
+        Announce($"{movie.name}: {filled} Press the probe down by its handle (or slide Tension) and watch the channel open.");
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void StartPiezoRpc()
+    {
+        if (state == State.Ready || state == State.Ended)
+            StartPiezo(definition);
     }
 
     /// <summary>On the host (or here, not connected): every antibody bound to a virus (and ligand bound to a protein) in the container lets go. Returns how many.</summary>
@@ -1399,8 +1746,18 @@ public class TunnelMovie : NetworkBehaviour
         if (Enum.TryParse(c.motion, out TunnelContainer.Motion motion))
             m_Container.SetMotion(motion);
 
-        // Kept in the container's own frame, turned with it but not scaled (see Capture).
+        // Kept in the container's own frame, turned with it but not scaled (see Capture). Poliovirus assembly's container
+        // opens up again to its size at Start, so they all go back where they were, and then closes back in.
         var t = m_Container.transform;
+        var settled = settledSize;
+        bool reopened = definition.id == MovieDefinition.k_PoliovirusAssemblyId && t.parent == null
+            && string.Equals(c.shape, m_Container.shape.ToString(), StringComparison.Ordinal) && (c.size.x > settled.x || c.size.y > settled.y || c.size.z > settled.z);
+        if (reopened)
+        {
+            m_Closing = false;
+            m_Container.Resize(Vector3.Max(settled, c.size));
+            Physics.SyncTransforms();
+        }
         int made = 0;
         foreach (var m in snapshot.molecules)
         {
@@ -1418,7 +1775,9 @@ public class TunnelMovie : NetworkBehaviour
                 t.rotation * m.velocity, t.rotation * m.spin, m.parked, go => PentamerAssembly.Apply(go, tubes));
             made++;
         }
-        Debug.Log($"[Movie] {name}: starting state put back, {made} of {snapshot.molecules.Count} molecules");
+        if (reopened)
+            CloseTo(settled);
+        Debug.Log($"[Movie] {name}: starting state put back, {made} of {snapshot.molecules.Count} molecules{(reopened ? ", the container opened up again to its size at Start and closing back in" : "")}");
         return made;
     }
 

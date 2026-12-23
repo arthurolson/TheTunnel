@@ -1005,7 +1005,7 @@ static class MovieBuilder
                 if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
                     UnityEditorInternal.ComponentUtility.PasteComponentAsNew(assemblyMenu);
             }
-            var assemblySize = new Vector2(k_CanvasSize.x, 640f);
+            var assemblySize = new Vector2(k_CanvasSize.x, 705f);
             assemblyCanvas.sizeDelta = assemblySize;
             assemblyCanvas.localScale = Vector3.one * k_CanvasScale;
             assemblyCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - assemblySize.y) * 0.5f * k_CanvasScale, 0f);
@@ -1014,7 +1014,7 @@ static class MovieBuilder
             assemblyBackground.sprite = menuPanel.sprite;
             assemblyBackground.type = menuPanel.type;
             assemblyBackground.color = menuPanel.color;
-            var assemblyTitle = Text(titleTemplate, assemblyCanvas, "Title", "Poliovirus assembly", new Vector2(0f, 268f), new Vector2(560f, 64f));
+            var assemblyTitle = Text(titleTemplate, assemblyCanvas, "Title", "Poliovirus assembly", new Vector2(0f, 300.5f), new Vector2(560f, 64f));
             assemblyTitle.alignment = TextAlignmentOptions.Left;
             Button AssemblyRow(string name, Vector2 position, float width, string text)
             {
@@ -1031,12 +1031,17 @@ static class MovieBuilder
                 label.richText = true;
                 return button;
             }
-            var original = AssemblyRow("Original Row", new Vector2(-142f, 200f), 276f, "■  Original");
-            var cappedRow = AssemblyRow("Capped Row", new Vector2(142f, 200f), 276f, "□  Capped");
-            var addPiece = AssemblyRow("Add Pentamer Row", new Vector2(0f, 135f), 560f, "Add pentamer");
+            var original = AssemblyRow("Original Row", new Vector2(-142f, 232.5f), 276f, "■  Original");
+            var cappedRow = AssemblyRow("Capped Row", new Vector2(142f, 232.5f), 276f, "□  Capped");
+            // How the capped pentamers' tubes are drawn: Pulses, or DNA, RNA or ssRNA models (PentamerTubes.Style, in order).
+            var tubeRows = new[] { "Pulses", "DNA", "RNA", "ssRNA" }.Select((label, i) =>
+                AssemblyRow($"{label} Row", new Vector2(-213f + 142f * i, 167.5f), 133f, $"{(i == 0 ? "■" : "□")}  {label}")).ToArray();
+            var addPiece = AssemblyRow("Add Pentamer Row", new Vector2(-142f, 102.5f), 276f, "Add pentamer");
+            // 25 closed capped capsids, each laid out at random, in front of whoever taps it (Poliovirus assembly only).
+            var capsidArray = AssemblyRow("Capsid Array Row", new Vector2(142f, 102.5f), 276f, "Capsid array");
             // The container they assemble in: a box, or a sphere put in its place.
-            var boxRow = AssemblyRow("Box Row", new Vector2(-142f, -262f), 276f, "■  Box");
-            var sphereRow = AssemblyRow("Sphere Row", new Vector2(142f, -262f), 276f, "□  Sphere");
+            var boxRow = AssemblyRow("Box Row", new Vector2(-142f, -294.5f), 276f, "■  Box");
+            var sphereRow = AssemblyRow("Sphere Row", new Vector2(142f, -294.5f), 276f, "□  Sphere");
             (Slider slider, TMP_Text text) AssemblySlider(string name, float y, float min, float max, float value, int[] tickValues, string unit, float perTick, RectTransform parent = null)
             {
                 var group = Object.Instantiate(control.Find("Container List/Viscosity").gameObject, parent != null ? parent : assemblyCanvas, false);
@@ -1074,9 +1079,9 @@ static class MovieBuilder
                 return (slider, text);
             }
             // The pegs' length, 2% to 40% of a pentamer's width; the magnets' strength, 10% to 150% in steps of 5%.
-            var (chargeLength, chargeLengthText) = AssemblySlider("Charge Length", 10f, PentamerAssembly.k_MinChargeLength * 100f, PentamerAssembly.k_MaxChargeLength * 100f,
+            var (chargeLength, chargeLengthText) = AssemblySlider("Charge Length", -22.5f, PentamerAssembly.k_MinChargeLength * 100f, PentamerAssembly.k_MaxChargeLength * 100f,
                 PentamerCharges.k_DefaultChargeLength * 100f, new[] { 2, 10, 20, 30, 40 }, "%", 1f);
-            var (magnetStrength, magnetStrengthText) = AssemblySlider("Magnet Strength", -130f, PentamerAssembly.k_MinMagnetStrength * 20f, PentamerAssembly.k_MaxMagnetStrength * 20f,
+            var (magnetStrength, magnetStrengthText) = AssemblySlider("Magnet Strength", -162.5f, PentamerAssembly.k_MinMagnetStrength * 20f, PentamerAssembly.k_MaxMagnetStrength * 20f,
                 20f, new[] { 10, 50, 100, 150 }, "%", 0.2f);
             // Its leaderboard, under it (a canvas of its own, so a tap reaches it there): a header row, a tap on which
             // opens or closes the runs under it (see AssemblyLeaderboard).
@@ -1154,8 +1159,40 @@ static class MovieBuilder
             clickMenu.SetActive(false);
             component.ConfigureClick(clickMenu, new[] { azides, alkynes, copperPairs, speed }, new[] { azidesText, alkynesText, copperText, speedText });
 
+            // The Piezo channel's own menu, in the same place (out only for that movie): the membrane's tension, how
+            // many ions, and how fast (see TunnelPiezo).
+            var piezoMenu = new GameObject("Piezo Menu", typeof(RectTransform));
+            piezoMenu.layer = canvasObject.layer;
+            var piezoCanvas = (RectTransform)piezoMenu.transform;
+            piezoCanvas.SetParent(panel.transform, false);
+            foreach (var type in new[] { typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster) })
+            {
+                var source = control.GetComponent(type);
+                if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
+                    UnityEditorInternal.ComponentUtility.PasteComponentAsNew(piezoMenu);
+            }
+            var piezoSize = new Vector2(k_CanvasSize.x, 680f);
+            piezoCanvas.sizeDelta = piezoSize;
+            piezoCanvas.localScale = Vector3.one * k_CanvasScale;
+            piezoCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - piezoSize.y) * 0.5f * k_CanvasScale, 0f);
+            piezoCanvas.localRotation = Quaternion.identity;
+            var piezoBackground = UiObject("Background", piezoCanvas, Vector2.zero, piezoSize).gameObject.AddComponent<Image>();
+            piezoBackground.sprite = menuPanel.sprite;
+            piezoBackground.type = menuPanel.type;
+            piezoBackground.color = menuPanel.color;
+            var piezoTitle = Text(titleTemplate, piezoCanvas, "Title", "Piezo channel", new Vector2(0f, 290f), new Vector2(560f, 64f));
+            piezoTitle.alignment = TextAlignmentOptions.Left;
+            var (tension, tensionText) = AssemblySlider("Tension", 170f, 0f, 100f, 0f, new[] { 0, 25, 50, 75, 100 }, "%", 1f, piezoCanvas);
+            var (ions, ionsText) = AssemblySlider("Ions", 30f, 0f, TunnelPiezo.k_MaxIons, TunnelPiezo.k_DefaultIons, new[] { 0, 10, 20, 30, 40 }, "", 1f, piezoCanvas);
+            var (piezoSpeed, piezoSpeedText) = AssemblySlider("Speed", -110f, TunnelPiezo.k_MinSpeed, TunnelPiezo.k_MaxSpeed, TunnelPiezo.k_DefaultSpeed,
+                new[] { 10, 30, 50, 75, 100 }, "%", 1f, piezoCanvas);
+            var (piezoCut, piezoCutText) = AssemblySlider("Cut", -250f, 0f, 100f, TunnelPiezo.k_DefaultCut, new[] { 0, 25, 50, 75, 100 }, "%", 1f, piezoCanvas);
+            piezoMenu.SetActive(false);
+            component.ConfigurePiezo(piezoMenu, new[] { tension, ions, piezoSpeed, piezoCut }, new[] { tensionText, ionsText, piezoSpeedText, piezoCutText });
+
             assemblyMenu.SetActive(false);
-            component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText, boxRow, sphereRow);
+            component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText, boxRow, sphereRow,
+                capsidArray, tubeRows);
             PrefabUtility.SaveAsPrefabAsset(panel, k_PanelPath);
             Object.DestroyImmediate(panel);
             return $"panel {k_PanelPath}";

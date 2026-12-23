@@ -138,7 +138,7 @@ static class ClickEditorTests
 
     static IEnumerator Body(System.Action<bool, string> Check, System.Action<string> Note, System.Action<GameObject> made, bool shared)
     {
-        Check(MovieDefinition.BuiltIn.Count == 8 && MovieDefinition.BuiltIn[6].clicks && MovieDefinition.IsBuiltInId(MovieDefinition.k_ClickReactionId),
+        Check(MovieDefinition.BuiltIn.Count >= 8 && MovieDefinition.BuiltIn[6].clicks && MovieDefinition.IsBuiltInId(MovieDefinition.k_ClickReactionId),
             "the Click reaction is the seventh built-in movie");
         var registry = AssetDatabase.LoadAssetAtPath<TunnelPrefabRegistry>("Assets/Tunnel/TunnelPrefabs.asset");
         Check(registry.containerBox.GetComponent<TunnelClick>() != null && registry.containerSphere.GetComponent<TunnelClick>() != null,
@@ -318,7 +318,7 @@ static class ClickEditorTests
 
     static IEnumerator DnaBody(System.Action<bool, string> Check, System.Action<string> Note, System.Action<GameObject> made, bool shared)
     {
-        Check(MovieDefinition.BuiltIn.Count == 8 && MovieDefinition.BuiltIn[7].id == MovieDefinition.k_ClickDnaLabellingId && MovieDefinition.BuiltIn[7].clicks
+        Check(MovieDefinition.BuiltIn.Count >= 8 && MovieDefinition.BuiltIn[7].id == MovieDefinition.k_ClickDnaLabellingId && MovieDefinition.BuiltIn[7].clicks
             && MovieDefinition.IsBuiltInId(MovieDefinition.k_ClickDnaLabellingId), "Click DNA labelling is the eighth built-in movie");
         var registry = AssetDatabase.LoadAssetAtPath<TunnelPrefabRegistry>("Assets/Tunnel/TunnelPrefabs.asset");
         var head = Camera.main != null ? Camera.main.transform : null;

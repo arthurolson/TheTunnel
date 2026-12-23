@@ -57,6 +57,11 @@ static class PentamerBuilder
     const int k_MinimumLodTriangles = 2000;
     const int k_MaximumLods = 8;
 
+    // A closed capped capsid's simpler levels (see PentamerLods): sides round each tube and points along it, and the
+    // plate's points along each wall and rings, for the middle and far levels.
+    const int k_MiddleSides = 6, k_MiddleSamples = 20, k_MiddlePerWall = 6, k_MiddleRings = 3;
+    const int k_FarSides = 4, k_FarSamples = 8, k_FarPerWall = 2, k_FarRings = 1;
+
     // How far (Å) above the magnets' holes the capped pentamers are cut.
     const float k_CutAboveHoles = 2f;
 
@@ -250,6 +255,8 @@ static class PentamerBuilder
                 filter.sharedMesh = drawn;
                 foreach (var old in root.GetComponentsInChildren<PentamerTubes>(true))
                     Object.DestroyImmediate(old);
+                foreach (var old in root.GetComponentsInChildren<PentamerLods>(true))
+                    Object.DestroyImmediate(old);
                 foreach (var old in root.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Tube ")).ToList())
                     if (old != null)
                         Object.DestroyImmediate(old.gameObject);
@@ -342,6 +349,17 @@ static class PentamerBuilder
         var (plate, plateNormals, plateTriangles) = CapTubes.Plate(frame, plateRadius,
             CapTubes.k_BevelWidth * MoleculeToyGeometry.k_UnitsPerAngstrom, CapTubes.k_BevelDepth * MoleculeToyGeometry.k_UnitsPerAngstrom);
         var tubeMaterial = TubeMaterial();
+        // The plate alone, simpler, for the capsid seen from further off (the same for every capped pentamer).
+        Mesh PlateMesh(string name, (Vector3[] v, Vector3[] n, int[] t) made)
+        {
+            var m = new Mesh { name = name, vertices = made.v, normals = made.n, triangles = made.t };
+            m.RecalculateBounds();
+            return SaveMesh(m, $"{k_PieceFolder}/{name}.asset");
+        }
+        var plateMiddle = PlateMesh($"{PentamerAssembly.k_Molecule} cap plate_Middle", CapTubes.Plate(frame, plateRadius,
+            CapTubes.k_BevelWidth * MoleculeToyGeometry.k_UnitsPerAngstrom, CapTubes.k_BevelDepth * MoleculeToyGeometry.k_UnitsPerAngstrom, k_MiddlePerWall, k_MiddleRings));
+        var plateFar = PlateMesh($"{PentamerAssembly.k_Molecule} cap plate_Far", CapTubes.Plate(frame, plateRadius, 0f, 0f, k_FarPerWall, k_FarRings));
+        int middleTriangles = 0, farTriangles = 0;
         var hullBase = unthickened.Where(v => (v - centreModel).sqrMagnitude <= cut * cut).Select(v => meshToToy.MultiplyPoint3x4(v)).Concat(plate).ToArray();
         var cappedPrefabs = new List<GameObject>();
         for (int n = 1; n <= k_CapCount; n++)
@@ -368,6 +386,18 @@ static class PentamerBuilder
                 tubeMesh.RecalculateBounds();
                 tubeMeshes.Add(SaveMesh(tubeMesh, $"{k_PieceFolder}/{name}_Tube{t + 1}.asset"));
             }
+            // The tubes simpler, for the capsid seen from further off.
+            Mesh[] Simpler(string level, int sides, int samples) => tubes.Select((full, t) =>
+            {
+                var low = CapTubes.Simplified(frame, full, sides, samples, MoleculeToyGeometry.k_UnitsPerAngstrom);
+                var m = new Mesh { name = $"{name} tube {t + 1} {level}", vertices = low.vertices, normals = low.normals, uv = low.uv, triangles = low.triangles };
+                m.RecalculateBounds();
+                return SaveMesh(m, $"{k_PieceFolder}/{name}_Tube{t + 1}_{level}.asset");
+            }).ToArray();
+            var tubesMiddle = Simpler("Middle", k_MiddleSides, k_MiddleSamples);
+            var tubesFar = Simpler("Far", k_FarSides, k_FarSamples);
+            middleTriangles = tubesMiddle.Sum(m => (int)m.GetIndexCount(0) / 3);
+            farTriangles = tubesFar.Sum(m => (int)m.GetIndexCount(0) / 3);
             var capHull = SaveMesh(ColliderMesh($"{name}_Collider", hullBase.Concat(tubes.SelectMany(t => t.vertices)).ToArray(), middle), $"{k_PieceFolder}/{name}_Collider.asset");
             Make(CapPrefabPath(n), n, capMesh, capHull, root =>
             {
@@ -382,6 +412,7 @@ static class PentamerBuilder
                 }
                 root.AddComponent<PentamerTubes>().Configure(renderers, tubes.Select(t => t.plusWall).ToArray(), tubes.Select(t => t.minusWall).ToArray(),
                     tubes.Select(t => t.length).ToArray(), tubes.Select(t => t.plusEnd).ToArray(), tubes.Select(t => t.minusEnd).ToArray());
+                root.AddComponent<PentamerLods>().Configure(plateMiddle, plateFar, tubesMiddle, tubesFar);
             });
             cappedPrefabs.Add(AssetDatabase.LoadAssetAtPath<GameObject>(CapPrefabPath(n)));
             capped.Add($"cap {n}: pattern {pattern}, tubes {string.Join("/", tubes.Select(t => $"{t.plusWall}→{t.minusWall}"))}, {room}");
@@ -390,7 +421,9 @@ static class PentamerBuilder
         string stale = RemoveStaleCaps();
         string capsid = BuildCapsid(toyPath, plain, cappedPrefabs, vertices, volume);
         string listed = Register(plain, cappedPrefabs.Append(AssetDatabase.LoadAssetAtPath<GameObject>(k_CapsidPath)).ToList());
-        return $"{report}. Capped (cut {cut:0.0} Å from the capsid's centre, just above the holes, the plate {CapTubes.k_BevelDepth:0.#} Å above it with a bevel {CapTubes.k_BevelWidth:0.#} Å wide down to it; tubes {CapTubes.k_Diameter:0} Å wide, a quarter sunk, U-turns half circles): {string.Join("; ", capped)}. {stale}{capsid}. {listed}";
+        string lods = $"simpler levels for a closed capsid: plates of {plateMiddle.GetIndexCount(0) / 3} and {plateFar.GetIndexCount(0) / 3} triangles, " +
+            $"five tubes of {middleTriangles} and {farTriangles} triangles in all ({k_MiddleSides} sides × {k_MiddleSamples} points, {k_FarSides} × {k_FarSamples})";
+        return $"{report}. Capped ({lods}; cut {cut:0.0} Å from the capsid's centre, just above the holes, the plate {CapTubes.k_BevelDepth:0.#} Å above it with a bevel {CapTubes.k_BevelWidth:0.#} Å wide down to it; tubes {CapTubes.k_Diameter:0} Å wide, a quarter sunk, U-turns half circles): {string.Join("; ", capped)}. {stale}{capsid}. {listed}";
     }
 
     /// <summary>

@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Piezo Cut
+  m_Shader: {fileID: 4800000, guid: d703a1d79a33e42579c22d6fd1d8e459, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _HeadBump:
+        m_Texture: {fileID: 2800000, guid: 753a904d867e84ba4a86fc49ada50e52, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _HeadTex:
+        m_Texture: {fileID: 2800000, guid: 7807c59cce0ae4a2db2c61b57967e8c0, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SectionTex:
+        m_Texture: {fileID: 2800000, guid: 6d8f9a004783b409fabf92cfad21401b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Ambient: 0.45
+    - _BumpScale: 1
+    - _CapShade: 0.8
+    - _ColorMask: 15
+    - _Cull: 2
+    - _Highlight: 0.3
+    - _Mode: 0
+    - _OffsetFactor: 0
+    - _OffsetUnits: 0
+    - _Sectors: 0
+    - _Shininess: 40
+    - _StencilComp: 8
+    - _StencilPass: 0
+    - _StencilZFail: 0
+    - _Textured: 0
+    - _ZTest: 4
+    - _ZWrite: 1
+    m_Colors:
+    - _CapColor: {r: 0, g: 0, b: 0, a: 0}
+    - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _CutPlane: {r: 0, g: 0, b: 0, a: 1}
+    - _FaceColor: {r: 0.6, g: 0.6, b: 0.6, a: 1}
+    - _PatchCentre: {r: 0, g: 0, b: 0, a: 0}
+    - _PatchForward: {r: 0, g: 0, b: 1, a: 0}
+    - _PatchRight: {r: 1, g: 0, b: 0, a: 0}
+    - _SectorAngles: {r: 0, g: 2.094, b: 4.189, a: 0}
+    - _SectorColor0: {r: 1, g: 1, b: 1, a: 1}
+    - _SectorColor1: {r: 1, g: 1, b: 1, a: 1}
+    - _SectorColor2: {r: 1, g: 1, b: 1, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

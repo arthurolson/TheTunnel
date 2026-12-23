@@ -23,6 +23,7 @@ GameObject:
   - component: {fileID: 8761333248470935945}
   - component: {fileID: 1653965004141716694}
   - component: {fileID: 7191274216420154290}
+  - component: {fileID: 7174863597490372292}
   m_Layer: 0
   m_Name: Container_Box_Networked
   m_TagString: Untagged
@@ -600,3 +601,25 @@ MonoBehaviour:
   m_FlashTime: 0.8
   m_CopperChance: 0.7
   m_HotChance: 0.03
+--- !u!114 &7174863597490372292
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2873252042790380236}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aeaa2671e794845879ec619f94260b8e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TunnelPiezo
+  ShowTopMostFoldoutHeaderGroup: 1
+  m_ChannelMesh: {fileID: 4300000, guid: 3ba3c012b668d4d63a78ea805c0e4120, type: 2}
+  m_ChannelMaterial: {fileID: 2100000, guid: 55cb5215356ad4ae99f05b61407ba27d, type: 2}
+  m_CutMaterial: {fileID: 2100000, guid: a9e8bf5aab8b245b5a0eb716f2f51b8e, type: 2}
+  m_ProbeMaterial: {fileID: 2100000, guid: 475982b3321e54756a0cd82730e26e2d, type: 2}
+  m_ScopeMaterial: {fileID: 2100000, guid: 68e20673ac9dc48f3be02d1d52829c6b, type: 2}
+  m_TraceMaterial: {fileID: 2100000, guid: d7176d89527cd40efb542a8acec1ba81, type: 2}
+  m_PatchFill: 0.46
+  m_InactivationTime: 1.6
+  m_RecoveryTime: 1.2

@@ -21,6 +21,9 @@ using XRMultiplayer;
 /// the Molecules list). A copy waits while the last one still fills the mouth, so they never start inside each
 /// other. Large models are capped so one spray stays within a triangle budget the headsets can draw (the menu says
 /// "at most N of these"). Pressing the button again while it sprays stops it.
+/// A capsid can be attached too (see <see cref="PolioCapsid"/>): a capped poliovirus capsid sprays new capped capsids,
+/// each its own random layout (see <see cref="PolioCapsid.MakeCopy"/>), counted against the budget at the simpler level
+/// they are drawn at from a little way off; any other capsid sprays copies laid out as it is.
 /// In a session everyone sees the same attached molecule, count, progress and messages (a player who joins later
 /// too), and the same menu in the same place: it faces whoever last took the nozzle in hand or pressed Spawn. Works
 /// locally when not connected.
@@ -120,6 +123,10 @@ public class SpawnNozzle : NetworkBehaviour
     XRGrabInteractable m_Grab;
 
     static readonly Dictionary<GameObject, int> s_Triangles = new();
+
+    // The capsid being sprayed (its copies are made from it, see PolioCapsid.MakeCopy), and their random layouts.
+    PolioCapsid m_SprayingLike;
+    System.Random m_CapsidRandom;
     static readonly Collider[] s_Overlaps = new Collider[32];
 
     /// <summary>How many copies Spawn makes (1 to 100).</summary>
@@ -337,7 +344,9 @@ public class SpawnNozzle : NetworkBehaviour
         var prefab = PrefabOf(molecule);
         int most = MaxCopies(molecule, prefab);
         string limit = most < k_MaxCount ? $" (at most {most} of these: {TrianglesOf(molecule, prefab) / 1000}k triangles each)" : "";
-        ShareMessage($"{NameOf(molecule)} attached{limit}. Set the copies, then Spawn.");
+        ShareMessage(SpraysRandomCapsids(molecule)
+            ? $"A capped capsid attached: each copy is a new capped capsid laid out at random{limit}. Set the copies, then Spawn."
+            : $"{NameOf(molecule)} attached{limit}. Set the copies, then Spawn.");
         Debug.Log($"[Nozzle] {molecule.name} attached at ×{MagnificationOf(molecule):0.#}, {TrianglesOf(molecule, prefab)} triangles, at most {most} copies per spray");
     }
 
@@ -526,6 +535,7 @@ public class SpawnNozzle : NetworkBehaviour
         ShareMessage($"Spawning {n} {NameOf(molecule)}{capped}...");
         SetProgress(0, n);
         string assetId = molecule.TryGetComponent(out RepositoryMolecule repository) ? repository.assetId : null;
+        m_SprayingLike = molecule.GetComponent<PolioCapsid>();
         m_Spraying = StartCoroutine(Spray(prefab, molecule.transform.localScale, TunnelMoleculeMenu.WorldRadius(molecule.gameObject), NameOf(molecule), n, assetId));
     }
 
@@ -580,7 +590,7 @@ public class SpawnNozzle : NetworkBehaviour
                 continue;
             }
             blockedSince = -1f;
-            MakeCopy(prefab, scale, position, SprayDirection(), assetId);
+            MakeCopy(prefab, scale, position, SprayDirection(), assetId, doneSoFar + 1, n);
             doneSoFar++;
             SetProgress(doneSoFar, n);
             next = Time.time + m_Interval;
@@ -619,8 +629,25 @@ public class SpawnNozzle : NetworkBehaviour
     /// One copy, made as the Molecules list makes a molecule: sized and placed before it wakes (its network transform
     /// takes its pose when it's created), then spawned for everyone; it isn't parked, so it flies off.
     /// </summary>
-    GameObject MakeCopy(GameObject prefab, Vector3 scale, Vector3 position, Vector3 direction, string assetId = null)
+    GameObject MakeCopy(GameObject prefab, Vector3 scale, Vector3 position, Vector3 direction, string assetId = null, int index = 1, int of = 1)
     {
+        // A capsid: made as capsids are, knowing its layout before it is shared (a new random one for a capped one).
+        if (prefab != null && prefab.TryGetComponent(out PolioCapsid _))
+        {
+            if (m_SprayingLike == null)
+                return null; // the capsid it copies is gone
+            m_CapsidRandom ??= new System.Random();
+            var capsid = PolioCapsid.MakeCopy(prefab, m_SprayingLike, position, Random.rotation, scale.x, m_CapsidRandom, index, of);
+            if (capsid == null)
+                return null;
+            if (capsid.TryGetComponent(out Rigidbody capsidBody))
+            {
+                capsidBody.constraints = RigidbodyConstraints.None;
+                capsidBody.isKinematic = false;
+                capsidBody.linearVelocity = direction * m_Speed;
+            }
+            return capsid.gameObject;
+        }
         var holder = new GameObject("Nozzle Copy Holder");
         holder.SetActive(false);
         var copy = Instantiate(prefab, holder.transform);
@@ -662,8 +689,13 @@ public class SpawnNozzle : NetworkBehaviour
         foreach (var entry in m_Prefabs.molecules)
             if (entry != null && entry.prefab != null && entry.prefab.TryGetComponent(out NetworkObject prefabObject) && prefabObject.PrefabIdHash == id)
                 return entry.prefab;
-        return null;
+        // A capsid (made by an assembly movie or Capsid array): its own prefab.
+        return molecule.TryGetComponent(out PolioCapsid capsid) ? PolioCapsid.PrefabOf(capsid) : null;
     }
+
+    // Whether this molecule is a capped poliovirus capsid, whose copies are new random ones.
+    bool SpraysRandomCapsids(MoleculeGravity molecule) =>
+        molecule != null && molecule.TryGetComponent(out PolioCapsid capsid) && capsid.capped && PolioCapsid.CanMakeRandom(PrefabOf(molecule));
 
     string NameOf(MoleculeGravity molecule)
     {
@@ -671,6 +703,8 @@ public class SpawnNozzle : NetworkBehaviour
             return "";
         if (molecule.TryGetComponent(out RepositoryMolecule repository))
             return TunnelAssetCatalog.MenuName(TunnelAssetCatalog.Get(repository.assetId)) is { Length: > 0 } menuName ? menuName : repository.assetId;
+        if (molecule.TryGetComponent(out PolioCapsid capsid))
+            return SpraysRandomCapsids(molecule) ? "random capped capsids" : capsid.title;
         var prefab = PrefabOf(molecule);
         if (prefab != null)
             foreach (var entry in m_Prefabs.molecules)
@@ -683,8 +717,23 @@ public class SpawnNozzle : NetworkBehaviour
     /// Triangles drawn for one copy of this molecule: its prefab's, or, for a molecule from the asset repository (whose
     /// one prefab has no parts of its own), its own.
     /// </summary>
-    int TrianglesOf(MoleculeGravity molecule, GameObject prefab) =>
-        molecule != null && molecule.TryGetComponent(out RepositoryMolecule _) ? CountTriangles(molecule.gameObject) : Triangles(prefab);
+    /// A capsid's prefab has no parts of its own either: its own, at its middle level of detail if it has levels (the
+    /// level its copies are drawn at from a little way off), else in full.
+    int TrianglesOf(MoleculeGravity molecule, GameObject prefab)
+    {
+        if (molecule != null && molecule.TryGetComponent(out PolioCapsid capsid))
+        {
+            if (capsid.lods == null)
+                return CountTriangles(molecule.gameObject);
+            long triangles = 0;
+            foreach (var renderer in capsid.LevelRenderers(1))
+                if (renderer != null && renderer.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null)
+                    for (int i = 0; i < filter.sharedMesh.subMeshCount; i++)
+                        triangles += filter.sharedMesh.GetIndexCount(i) / 3;
+            return (int)triangles;
+        }
+        return molecule != null && molecule.TryGetComponent(out RepositoryMolecule _) ? CountTriangles(molecule.gameObject) : Triangles(prefab);
+    }
 
     static int CountTriangles(GameObject thing)
     {

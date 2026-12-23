@@ -924,7 +924,10 @@ public class TunnelContainer : NetworkBehaviour
     /// wall keeps its front where it is, on the wall, and grows or shrinks behind it. Only the player who moves it
     /// (its owner, or anyone when not connected) should call this; the network transform shares the result.
     /// </summary>
-    public void Resize(Vector3 size)
+    public void Resize(Vector3 size) => Resize(size, true);
+
+    /// <summary>As <see cref="Resize(Vector3)"/>, without its log line when log is false (for walls closing in a millimetre a step).</summary>
+    public void Resize(Vector3 size, bool log)
     {
         var position = m_Body != null ? m_Body.position : transform.position;
         if (isSetInWall)
@@ -938,7 +941,8 @@ public class TunnelContainer : NetworkBehaviour
         if (m_Body != null)
             m_Body.position = position;
         FitToScale();
-        Debug.Log($"[Containers] {m_Shape} resized to {size:F2}{(isSetInWall ? ", front kept on the wall" : "")}");
+        if (log)
+            Debug.Log($"[Containers] {m_Shape} resized to {size:F2}{(isSetInWall ? ", front kept on the wall" : "")}");
     }
 
     /// <summary>

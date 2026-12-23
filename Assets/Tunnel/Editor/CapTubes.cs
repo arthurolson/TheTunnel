@@ -73,6 +73,7 @@ public static class CapTubes
         public float length; // Å
         public Vector3 plusEnd, minusEnd; // its centre line's ends, on the walls
         public Vector3[] line; // its centre line, + to −
+        public float[] along; // Å from its + end at each point of its line
     }
 
     /// <summary>
@@ -251,11 +252,12 @@ public static class CapTubes
     /// inside its rim walls, and a bevel from there down to the walls (<paramref name="bevelWidth"/> and
     /// <paramref name="bevelDepth"/> in toy units), facing out.
     /// </summary>
-    public static (Vector3[] vertices, Vector3[] normals, int[] triangles) Plate(Frame f, float radius, float bevelWidth = 0f, float bevelDepth = 0f)
+    public static (Vector3[] vertices, Vector3[] normals, int[] triangles) Plate(Frame f, float radius, float bevelWidth = 0f, float bevelDepth = 0f,
+        int perWall = 24, int rings = 16)
     {
         var order = Enumerable.Range(0, f.corners.Length).OrderBy(i => f.cornerAngles[i]).ToArray();
         var outline = Enumerable.Range(0, order.Length).Select(k => f.corners[order[k]]).ToArray();
-        return BevelledPlate(f.centre, f.axis, f.e1, f.e2, outline, a => f.Edge(a).at, a => f.Inset(a, bevelWidth / radius), radius, bevelDepth);
+        return BevelledPlate(f.centre, f.axis, f.e1, f.e2, outline, a => f.Edge(a).at, a => f.Inset(a, bevelWidth / radius), radius, bevelDepth, perWall, rings);
     }
 
     /// <summary>
@@ -416,8 +418,10 @@ public static class CapTubes
             if (f.slotSigns[from] < 0)
                 (from, to) = (to, from); // from + to −
             var line = f.Line(from, to, k_Samples).Select(d => f.centre + d * lineRadius).ToArray();
-            tubes.Add(Sweep(f, line, r, f.walls[f.slotWalls[from]], f.walls[f.slotWalls[to]], unitsPerAngstrom,
-                f.slotWalls[from], f.slotWalls[to]));
+            var along = new float[line.Length];
+            for (int s = 1; s < line.Length; s++)
+                along[s] = along[s - 1] + (line[s] - line[s - 1]).magnitude / unitsPerAngstrom;
+            tubes.Add(Sweep(f, line, along, r, f.slotWalls[from], f.slotWalls[to], k_Sides, true));
         }
         // Room: centre lines at least a width apart, and clear of the walls but where they end.
         float between = float.MaxValue, walls = float.MaxValue;
@@ -439,13 +443,27 @@ public static class CapTubes
         return tubes;
     }
 
-    // A round tube along a line (+ end first), its ends cut square on the walls, closed by flat discs.
-    static Tube Sweep(Frame f, Vector3[] line, float r, Vector3 plusWall, Vector3 minusWall, float unitsPerAngstrom, int plusIndex, int minusIndex)
+    /// <summary>
+    /// A simpler copy of a tube, for a capsid seen from further off (see <see cref="PentamerLods"/>): this many sides
+    /// round it, and this many points of its centre line (its own, evenly picked, ends kept), with no discs at its ends
+    /// (in a closed capsid each end meets the next tube's). Its u is the same ångströms from its + end, so a loop's pulse
+    /// runs along it as along the full tube.
+    /// </summary>
+    public static Tube Simplified(Frame f, Tube tube, int sides, int samples, float unitsPerAngstrom, float diameter = k_Diameter)
+    {
+        int n = tube.line.Length;
+        samples = Mathf.Clamp(samples, 2, n);
+        var picked = Enumerable.Range(0, samples).Select(i => Mathf.RoundToInt(i * (n - 1) / (samples - 1f))).ToArray();
+        return Sweep(f, picked.Select(i => tube.line[i]).ToArray(), picked.Select(i => tube.along[i]).ToArray(), diameter * unitsPerAngstrom / 2f,
+            tube.plusWall, tube.minusWall, sides, false);
+    }
+
+    // A round tube along a line (+ end first), its ends cut square on the walls, closed by flat discs (if discs).
+    static Tube Sweep(Frame f, Vector3[] line, float[] along, float r, int plusIndex, int minusIndex, int sides, bool discs)
     {
         int n = line.Length;
-        var along = new float[n];
-        for (int i = 1; i < n; i++)
-            along[i] = along[i - 1] + (line[i] - line[i - 1]).magnitude / unitsPerAngstrom;
+        var plusWall = f.walls[plusIndex];
+        var minusWall = f.walls[minusIndex];
         var vertices = new List<Vector3>();
         var normals = new List<Vector3>();
         var uv = new List<Vector2>();
@@ -461,41 +479,41 @@ public static class CapTubes
             var radial = (line[i] - f.centre).normalized;
             var up = (radial - tangents[i] * Vector3.Dot(radial, tangents[i])).normalized;
             rings[i] = (up, Vector3.Cross(tangents[i], up));
-            for (int j = 0; j <= k_Sides; j++)
+            for (int j = 0; j <= sides; j++)
             {
-                float angle = 2f * Mathf.PI * j / k_Sides;
+                float angle = 2f * Mathf.PI * j / sides;
                 var normal = Mathf.Cos(angle) * up + Mathf.Sin(angle) * rings[i].side;
                 vertices.Add(line[i] + normal * r);
                 normals.Add(normal);
-                uv.Add(new Vector2(along[i], j / (float)k_Sides));
+                uv.Add(new Vector2(along[i], j / (float)sides));
             }
         }
         var triangles = new List<int>();
-        int row = k_Sides + 1;
+        int row = sides + 1;
         for (int i = 0; i < n - 1; i++)
-            for (int j = 0; j < k_Sides; j++)
+            for (int j = 0; j < sides; j++)
             {
                 int a = i * row + j, b = (i + 1) * row + j;
                 Add(triangles, vertices, normals, a, b, b + 1);
                 Add(triangles, vertices, normals, a, b + 1, a + 1);
             }
         // The discs at its ends.
-        foreach (var (i, facing) in new[] { (0, -tangents[0]), (n - 1, tangents[n - 1]) })
+        foreach (var (i, facing) in discs ? new[] { (0, -tangents[0]), (n - 1, tangents[n - 1]) } : new (int, Vector3)[0])
         {
             int middle = vertices.Count;
             vertices.Add(line[i]);
             normals.Add(facing);
             uv.Add(new Vector2(along[i], 0f));
             int first = vertices.Count;
-            for (int j = 0; j < k_Sides; j++)
+            for (int j = 0; j < sides; j++)
             {
-                float angle = 2f * Mathf.PI * j / k_Sides;
+                float angle = 2f * Mathf.PI * j / sides;
                 vertices.Add(line[i] + (Mathf.Cos(angle) * rings[i].up + Mathf.Sin(angle) * rings[i].side) * r);
                 normals.Add(facing);
                 uv.Add(new Vector2(along[i], 0f));
             }
-            for (int j = 0; j < k_Sides; j++)
-                Add(triangles, vertices, normals, middle, first + j, first + (j + 1) % k_Sides);
+            for (int j = 0; j < sides; j++)
+                Add(triangles, vertices, normals, middle, first + j, first + (j + 1) % sides);
         }
         return new Tube
         {
@@ -509,6 +527,7 @@ public static class CapTubes
             plusEnd = line[0],
             minusEnd = line[n - 1],
             line = line,
+            along = along,
         };
     }
 

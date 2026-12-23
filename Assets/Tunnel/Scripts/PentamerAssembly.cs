@@ -202,6 +202,7 @@ public class PentamerAssembly : NetworkBehaviour
     readonly NetworkVariable<float> m_SharedChargeLength = new(PentamerCharges.k_DefaultChargeLength, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<float> m_SharedMagnetStrength = new(1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<bool> m_SharedCapped = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<byte> m_SharedTubes = new((byte)PentamerTubes.Style.Pulses, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     float m_LocalChargeLength = PentamerCharges.k_DefaultChargeLength;
     float m_LocalMagnetStrength = 1f;
     bool m_LocalCapped;
@@ -458,6 +459,58 @@ public class PentamerAssembly : NetworkBehaviour
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     void SetCappedRpc(bool value) => SetCapped(value);
+
+    /// <summary>How the capped pentamers' tubes are drawn, for everyone (see <see cref="SetTubes"/>).</summary>
+    public PentamerTubes.Style tubes => PentamerTubes.style;
+
+    /// <summary>
+    /// Draws every capped pentamer's tubes, in the container and in closed capsids (the spawn nozzle's and the capsid
+    /// array's too), for everyone: as pulses, or as DNA, RNA or ssRNA models in their place (see <see cref="PentamerTubes"/>).
+    /// </summary>
+    public void SetTubes(PentamerTubes.Style value)
+    {
+        if (IsSpawned && !IsServer)
+        {
+            SetTubesRpc((byte)value);
+            return;
+        }
+        // Every assembly movie's, so a headset joining later is told the same by each.
+        foreach (var assembly in FindObjectsByType<PentamerAssembly>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (assembly.IsSpawned)
+                assembly.m_SharedTubes.Value = (byte)value;
+        PentamerTubes.SetStyle(value);
+        Debug.Log($"[Movie] {name}: tubes drawn as {TubesName(value)}");
+        m_Movie?.Announce(value == PentamerTubes.Style.Pulses
+            ? "Tubes: a pulse runs round each loop of a closed capsid."
+            : $"Tubes: each capped pentamer's tubes drawn as {TubesName(value)}, light while they assemble and in detail once a capsid closes, the pulse running along them.");
+    }
+
+    static string TubesName(PentamerTubes.Style value) => value switch
+    {
+        PentamerTubes.Style.Dna => "DNA (a B-form double helix)",
+        PentamerTubes.Style.Rna => "RNA (an A-form double helix)",
+        PentamerTubes.Style.SsRna => "single-stranded RNA (one strand of an A-form helix)",
+        _ => "pulses",
+    };
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void SetTubesRpc(byte value) => SetTubes((PentamerTubes.Style)value);
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+        m_SharedTubes.OnValueChanged += OnSharedTubes;
+        if (m_SharedTubes.Value != (byte)PentamerTubes.Style.Pulses)
+            PentamerTubes.SetStyle((PentamerTubes.Style)m_SharedTubes.Value);
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        m_SharedTubes.OnValueChanged -= OnSharedTubes;
+        base.OnNetworkDespawn();
+    }
+
+    void OnSharedTubes(byte before, byte now) => PentamerTubes.SetStyle((PentamerTubes.Style)now);
 
     /// <summary>
     /// Box or Sphere on the assembly menu: puts the movie in a container of that shape in this one's place, for

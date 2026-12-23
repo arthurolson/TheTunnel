@@ -95,6 +95,10 @@ What has been built, what is in progress, and where each build is. Updated as wo
   waiting while the mouth is full); Stop ends a spray. Each spray is capped at 3M triangles ('at most N of these':
   2PLV 50, TBSV 27, Zika 24, SARS-CoV-2 9, IgG 100). Built by Tunnel > Molecules > Build Spawn Nozzle; Editor test
   Tunnel > Molecules > Test Spawn Nozzle (in Play mode); log tag [Nozzle].
+  Since 21.12.2026.2 a capsid can be attached too: a capped poliovirus capsid sprays new capped capsids, each with its
+  own random layout of tube pentamers, and any other capsid sprays copies laid out as it is. Copies are counted against
+  the budget at the simpler level of detail they're drawn at from a little way off (PentamerLods, with _Middle and
+  _Far meshes for each cap pentamer's tubes and plate). Editor test: CapsidArrayEditorTests. Not yet tried in a headset.
 
 ### Signage
 - TS Menu > Signage (under Containers): New sign puts a sign flat on the wall beside the list, with its menu open for
@@ -370,6 +374,14 @@ What has been built, what is in progress, and where each build is. Updated as wo
   capsids in the container then, and for capped ones the loops and the longest loop. With hands, holding it in one
   hand and pinching twice with the other (thumb to index) does the same (08.12.2026.1; works well on yellow-dots).
 - Play again puts the pentamers back where they started in the box, wherever the box has been carried.
+- The container closes in to 42 cm (19.12.2026, not yet built): Start still opens it to at least 60 cm to put the 12 in,
+  then its walls close in over about 6 seconds to a 42 cm box (8.4 cm per magnification; a sphere 52 cm), or to the size
+  it was if that was bigger, pushing the pentamers in ahead of them. Paused or counting down to play again, the walls
+  wait; resized by hand, they stop. Play again opens it to its size at Start and closes it back in, and Add pentamer
+  with no room left opens it the same way. Only Poliovirus
+  assembly does this (HK97 assembly and Chiral separation keep their room). Why 42 cm: in about 700 timed headless runs
+  of Capsid Assembly, a 42 cm cube closed within 4 minutes in 5 of 18 runs against 1 of 18 at 60 cm; 36 cm and 50 cm
+  and up did worse. That was measured in Capsid Assembly, not in the Tunnel.
 - Built by Tunnel > Movie > Build Pentamer Assembly; Tunnel > Movie > Test Pentamer Assembly (Play mode) passes not
   connected and hosting. The movie was developed in its own Unity project, /Users/olson/tunnel/PolioAssembly (the
   Quest app Capsid Assembly, edu.scripps.capsidassembly, debug-signed; private GitHub repo arthurolson/PolioAssembly),
@@ -548,6 +560,59 @@ What has been built, what is in progress, and where each build is. Updated as wo
   slides framed over the title sign). Tested in the Editor, not connected and as host: Test Click Reaction, Test
   Click DNA Labelling and Test Slide Set pass, and a framed and a frameless slide Viewer resized by hand keep the
   heading menu beside the picture. Not yet tried: a second headset joining.
+### Piezo channels (segment 4, and the ninth built-in 3D movie, 21.12.2026.2)
+- Ardem Patapoutian's Piezo channels (Nobel Prize in Physiology or Medicine 2021, with David Julius): how a push
+  becomes a nerve signal. A saved state, "Piezo" (20261221-150000-pzo, kept in Docs/Piezo with make_state.py and
+  layout.json), is the Click chemistry state with segment 4's left wall given to it, laid out as segment 1: a title
+  sign, one Viewer (1.3 m) with the four Piezo slides as a slide set, and the Piezo channel box at the far end, a
+  mixed reality box set into the wall (its front opens the wall), with the recording flat on the wall just above the
+  opening and the box's sign above that. The browser that was on that wall (a Google search) moves across to segment 4's right wall,
+  clear of its TS Menu button. Saved in the Editor's own saved states, and pushed to yellow-dots (token set aside)
+  with 21.12.2026.2 (that build's state had the box free in the tunnel; the new state sets it into the wall).
+- Four Viewer images of our own (Docs/Piezo/piezo_images.py, 1920x1080, in StreamingAssets/Viewer/Images):
+  Feeling a touch (a fingertip, a nerve ending, Julius and Patapoutian), Finding the gene (72 candidate genes
+  silenced one at a time in a cell line that answers a poke; Piezo1, then Piezo2 by its likeness), The propeller (a
+  top view of the real Piezo1 surface, and the curved closed and flattened open shapes side by side) and What it
+  does for us (touch, body position, breathing, blood pressure, bladder, red blood cells, and the two patients of
+  Chesler et al. 2016 who lack Piezo2). Facts are from the Nobel press release and the papers listed in
+  Docs/Piezo/README.md.
+- Piezo channel, the ninth built-in movie (TunnelPiezo on the Box and Sphere containers; Tunnel > Movie > Build Piezo
+  Channel): one mouse Piezo1 in a patch of membrane. The channel is a smooth surface of the cryo-EM structures, curved
+  (PDB 7WLT) with a blend shape to flattened (7WLU; Yang et al., Nature 2022), made by Docs/Piezo/make_mesh.py; each
+  of the three copies one colour all through (purple, orange, green: its blade, its share of the cap and its pore
+  helices, each a closed piece of its own), lit and shaded. The membrane is a solid lipid bilayer that curves into a
+  bowl around the channel and flattens with it, textured: lipid heads packed on its surfaces (with a normal map),
+  and the bilayer seen edge-on (heads, glycerol, two tails each) round its rim. Everything is solid: a cut plane
+  parallel to the box's front (the Cut slider; 50%, through the pore, to start) takes away what is in front of it, and
+  where it passes through something it shows a flat face, as a knife would: each piece of the channel in its copy's
+  colour, the membrane as the bilayer, bent with the dome and the probe's dent. The shader (Tunnel/Piezo Cut) does it
+  with the stencil, one closed piece at a time (surfaces behind the plane flip a bit; a face in the plane is drawn
+  where the bit is set), so the channel, the probe and the ions in front of the cut are never hidden by it. The ions
+  are never cut, so their flow stays in sight. (21.12.2026.3 instead pulled the inside surfaces to the plane: no
+  shading, and the channel hid the ions and probe; and the channel's surface had been inside out since
+  21.12.2026.2, its normals with it, fixed in PiezoBuilder.)
+  The patch turns so that its front is the container's front. Stretching it (the Tension slider on the Piezo menu, or
+  taking the probe by its flat handle, which sticks out of the front, and pressing it down) flattens the channel. The
+  probe is opaque, a rod with a bar forward to the handle; by the handle it moves right and left, in and out (the
+  handle always outside the front) and up and down. It rests behind the cut, in a gap between two blades, so its dent
+  is on the half still drawn; flat enough, its pore
+  opens and sodium and calcium ions above the membrane go in through the gaps under the cap and down the pore, with a
+  tick and a buzz in the hand. Enough of them in a short time make a nerve signal: a pop, the recording above the box
+  flashes red, a buzz (on a box set into a wall, the recording lies flat on the wall above the opening; otherwise
+  it stands above the box, turned to whoever looks). Held stretched, the current fades (inactivation, slowed to about 1.6 s; the real channel takes
+  tens of milliseconds) and comes back once it relaxes.
+  The check row is "Piezo1 present": off, its gene is silenced, the channel goes and stretching does nothing. The
+  Piezo menu beside the movie menu has Tension (0 to 100%), Ions (0 to 40; 24), Speed and Cut (0 to 100%; 50).
+  The Cut setting is new shared state, so every headset needs the build after 21.12.2026.2. Ions move on each headset
+  on its own; the shape, the probe, the opening and the counts are shared. Every headset in a session needs this
+  build (the built-in movie list changed). Tunnel > Movie > Test Piezo Channel (in Play mode) passes (41 checks, the
+  cut, the handle and the four sliders among them), not connected and as host (rerun 21.12.2026 after the solid cut,
+  chain colours and membrane textures; run it in a fresh Play session, without the Piezo state loaded: its
+  "channel is not shown" check looks at every Piezo1 in the scene), and Test Click Reaction and Test Click
+  DNA Labelling still pass both ways (Click DNA Labelling's "dye waits for copper" check failed twice as host when run
+  after other tests in the same Play session; it passes in a fresh one). The cut, the handle and the wall recording
+  are not yet tried in a headset: the handle's feel, and a second headset joining.
+
 ### Painting
 - The TS Menu's Paint button places a palette and a marker:
   - the palette has a colour chooser and five colour disks;
@@ -654,12 +719,12 @@ What has been built, what is in progress, and where each build is. Updated as wo
 
 | Where | Version |
 |---|---|
-| Latest build (Builds/TheTunnelDev.apk) | 19.12.2026.1 (click chemistry: a yellow click flash in both click movies, DNA bases coloured by sequence, the slide Viewer movable and resizable with its frame hidden and shown; older builds keep the slides frameless, so every headset in a session needs this build; clean build, signed with the release key). 18.12.2026.3 (Click DNA labelling, the eighth built-in movie, and the click box's watch-only sign; the built-in movie list changed, so every headset in a session needs this build; clean build, signed with the release key). 18.12.2026.2 (click chemistry on one wall: slide sets for the Viewer, the Click menu's sliders, a louder click and a flash; new shared state, so every headset in a session needs this build; clean build, signed with the release key). 18.12.2026.1 (click chemistry: the seventh built-in movie, Click reaction, and the AChE click toy; the movie list entry has a new reaction field, so every headset in a session needs this build; clean build, signed with the release key). 16.12.2026.1 (faster assembly-movie magnets, timed in the [FPS] lines; fixed foveated rendering at medium; clean build, signed with the release key). 15.12.2026.3 (the sixth built-in movie, Chiral separation: 15 green and 15 plum pentamers with reversed magnets; a leaderboard for the assembly movies; clean build, signed with the release key). 09.12.2026.2 (capped tubes: round U-turns, thinner; bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu). 08.12.2026.2 (HK97 in the Molecules list and the fifth built-in movie, HK97 assembly, plain and capped). 08.12.2026.1 (Poliovirus assembly: Capped puts in the 10 patterns and two random ones again; a double pinch with the free hand shows the held capsid's panel). 07.12.2026.1: the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
+| Latest build (Builds/TheTunnelDev.apk) | 22.12.2026.1 (Piezo rendering: the channel shaded as a solid, no longer inside out, its three chains in three colours (purple, orange, green), and the cut plane cutting it and the membrane as solids, with flat cut faces in each chain's colour; a textured membrane with lipid heads on top and a bilayer pattern on its cut face; ions and the probe are never cut; clean build, signed with the release key). 21.12.2026.3 (Piezo in the wall: the Piezo box set into segment 4's left wall with its recording flat on the wall above the opening, an opaque probe moved by a flat handle out the front, and a Cut slider that moves a cut plane with solid, coloured cut faces; the Cut setting is new shared state, so every headset in a session needs this build; clean build, signed with the release key). 21.12.2026.2 (Piezo channels: the ninth built-in movie, Piezo channel, and its Piezo menu; also the DNA, RNA and ssRNA tube models for Poliovirus assembly, with a new shared variable; the built-in movie list changed, so every headset in a session needs this build; clean build, signed with the release key; 21.12.2026.1 was used up by a build that failed on scripts mid-edit). 19.12.2026.1 (click chemistry: a yellow click flash in both click movies, DNA bases coloured by sequence, the slide Viewer movable and resizable with its frame hidden and shown; older builds keep the slides frameless, so every headset in a session needs this build; clean build, signed with the release key). 18.12.2026.3 (Click DNA labelling, the eighth built-in movie, and the click box's watch-only sign; the built-in movie list changed, so every headset in a session needs this build; clean build, signed with the release key). 18.12.2026.2 (click chemistry on one wall: slide sets for the Viewer, the Click menu's sliders, a louder click and a flash; new shared state, so every headset in a session needs this build; clean build, signed with the release key). 18.12.2026.1 (click chemistry: the seventh built-in movie, Click reaction, and the AChE click toy; the movie list entry has a new reaction field, so every headset in a session needs this build; clean build, signed with the release key). 16.12.2026.1 (faster assembly-movie magnets, timed in the [FPS] lines; fixed foveated rendering at medium; clean build, signed with the release key). 15.12.2026.3 (the sixth built-in movie, Chiral separation: 15 green and 15 plum pentamers with reversed magnets; a leaderboard for the assembly movies; clean build, signed with the release key). 09.12.2026.2 (capped tubes: round U-turns, thinner; bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu). 08.12.2026.2 (HK97 in the Molecules list and the fifth built-in movie, HK97 assembly, plain and capped). 08.12.2026.1 (Poliovirus assembly: Capped puts in the 10 patterns and two random ones again; a double pinch with the free hand shows the held capsid's panel). 07.12.2026.1: the fourth built-in 3D movie, Poliovirus assembly, brought back from the standalone Capsid Assembly project; has the speed request, [FPS] in-view logging and detail levels of 04.12.2026.4; clean build, signed with the release key) |
 | Meta store, ArtDev channel | 15.12.2026.3 (uploaded with Developer Hub on 16.12.2026; the sixth built-in movie, Chiral separation, with 15 green and 15 plum pentamers, and a leaderboard for the assembly movies; not yet started from the store). 09.12.2026.2 (uploaded with Developer Hub on 09.12.2026; HK97 in the Molecules list and the HK97 assembly movie; capped tubes with round U-turns and bevelled plates; "Only the tubes" on the capsid card; Box or Sphere on the assembly menu; the user started it from the store and it runs). 07.12.2026.1 (uploaded with Developer Hub on 07.12.2026; the Poliovirus assembly movie is back in the Tunnel, with a capsid that can be taken out, scaled and inspected; the headset is asked for sustained high speed and [FPS] lines say what was in view; not yet started from the store) |
 | Quest 3S 340YC10GBJ0HBJ | 11.11.2026.2 |
 | Quest 3S 340YC10GBK08KX | 11.11.2026.2 |
-| Quest 3S "magenta" 3497C10HC4041K | 04.12.2026.2 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.71, reads the 7 shared states, logs [FPS] 72 of 72 once loaded; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026); also has the standalone Capsid Assembly app, 7fc8ac9, installed and running 07.12.2026) |
+| Quest 3S "magenta" 3497C10HC4041K | 22.12.2026.1 (installed 22.12.2026 with the current "Piezo" saved state pushed, its GitHub token still set aside; the app process ran without crashes or asset errors after 45 s, but no one had the headset on, so Guardian held it in front and it is not yet tried in the headset). 04.12.2026.2 (launch-tested 04.12.2026: starts, focused, stands on the Space Setup floor at -0.71, reads the 7 shared states, logs [FPS] 72 of 72 once loaded; Space Setup done 23.11.2026; has a GitHub token since 30.11.2026); also has the standalone Capsid Assembly app, 7fc8ac9, installed and running 07.12.2026) |
 | Quest 3S 3497C10HC4004X | 16.11.2026.4 |
-| Quest 3 "home-set" 2G0YC1ZF760BMQ | 19.12.2026.1 (installed 19.12.2026 with the updated Click chemistry state, its GitHub token still set aside; started without crashes after 40 s). 18.12.2026.3 and 18.12.2026.2 (click chemistry, tried in the headset). 15.12.2026.1 (installed 15.12.2026; Chiral separation, 12 of each). 08.12.2026.2 (installed 08.12.2026; started without errors, not yet tried in the headset). 04.12.2026.4 (installed 04.12.2026; it came off USB before its first [FPS] line, so the launch and the speed request are not yet checked) |
+| Quest 3 "home-set" 2G0YC1ZF760BMQ | 22.12.2026.1 (installed 22.12.2026 by adb, APK only: the Piezo saved state on it is unchanged, GitHub token still set aside; the launch waited behind a Guardian dialog, so not yet started or tried in the headset). 21.12.2026.3 (installed 21.12.2026 with the "Piezo" saved state, its box set into the wall, pushed with the GitHub token still set aside; started without crashes after 50 s; not yet tried in the headset). 19.12.2026.1 (installed 19.12.2026 with the updated Click chemistry state, its GitHub token still set aside; started without crashes after 40 s). 18.12.2026.3 and 18.12.2026.2 (click chemistry, tried in the headset). 15.12.2026.1 (installed 15.12.2026; Chiral separation, 12 of each). 08.12.2026.2 (installed 08.12.2026; started without errors, not yet tried in the headset). 04.12.2026.4 (installed 04.12.2026; it came off USB before its first [FPS] line, so the launch and the speed request are not yet checked) |
 | Quest 3 "mb112" 2G0YC1ZF7X0DTC | 18.12.2026.1 (installed 18.12.2026; started without crashes after 40 s; not yet tried in the headset). 03.12.2026.1 (launch-tested: starts, focused, reads the 7 shared states, no errors; no Space Setup floor arrived, as before; has Meta's speech recognizers, com.oculus.systemintelligence, including an on-device one) |
-| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 16.12.2026.1 (installed 16.12.2026; started without crashes, foveation on, 72 of 72 in the empty tunnel; State 8 at 34.5 fps, was 27.6 in 15.12.2026.3). 15.12.2026.3 (installed 16.12.2026; started without crashes after 30 s; not yet tried in the headset). 09.12.2026.2 (installed 09.12.2026; started without errors, 72 of 72 fps at the start; the user says the "Only the tubes" check box and the Sphere container work). 08.12.2026.1 (installed 08.12.2026; the user tried the double pinch on the held capsid and it works well. 07.12.2026.1: the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |
+| Quest 3 "yellow-dots" 2G0YC1ZF8300NP | 22.12.2026.1 (installed 22.12.2026 with the current "Piezo" saved state pushed, its GitHub token still set aside; the app process ran without crashes or asset errors after 45 s, but no one had the headset on, so Guardian held it in front and it is not yet tried in the headset). 21.12.2026.2 (installed 21.12.2026 with the "Piezo" saved state pushed, its GitHub token still set aside; started without crashes after 55 s; not yet tried in the headset). 19.12.2026.1 (installed by adb 21.12.2026). 16.12.2026.1 (installed 16.12.2026; started without crashes, foveation on, 72 of 72 in the empty tunnel; State 8 at 34.5 fps, was 27.6 in 15.12.2026.3). 15.12.2026.3 (installed 16.12.2026; started without crashes after 30 s; not yet tried in the headset). 09.12.2026.2 (installed 09.12.2026; started without errors, 72 of 72 fps at the start; the user says the "Only the tubes" check box and the Sphere container work). 08.12.2026.1 (installed 08.12.2026; the user tried the double pinch on the held capsid and it works well. 07.12.2026.1: the user ran the Poliovirus assembly movie and it works; also has the standalone Capsid Assembly app, 7fc8ac9) |

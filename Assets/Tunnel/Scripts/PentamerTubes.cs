@@ -1,13 +1,31 @@
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
 /// A capped pentamer's five tubes (made by Tunnel > Movie > Build Pentamer Assembly): each runs from the "+" magnet of one rim
 /// wall to the "−" magnet of another, so in the closed capsid they join into loops, each with a direction. Once the
 /// capsid knows its loops (see <see cref="PolioCapsid"/>), each tube takes its loop's colour, with a pulse running along
-/// the loop the way it goes (+ to −), fading to white at its head.
+/// the loop the way it goes (+ to −), fading to white at its head. The Assembly menu's Pulses, DNA, RNA and ssRNA (see
+/// <see cref="style"/>, shared by <see cref="PentamerAssembly"/>) draw the tubes as they are, or put in their place a
+/// Gaussian model of a DNA or an RNA double helix or of single-stranded RNA along each tube's centre line (see
+/// <see cref="HelixModels"/>), a whole number of turns on each tube so they meet at the joins, the pulse running along
+/// them. The models are light while the pentamers assemble and detailed in a closed capsid (made a tube a frame while
+/// they assemble, so they show as soon as it closes); a capsid further off draws its simpler tubes as before. HK97's
+/// capsomers, whose tubes are chosen each Start, keep their tubes.
 /// </summary>
 public class PentamerTubes : MonoBehaviour
 {
+    /// <summary>How the tubes are drawn: with a pulse running along each loop, or as a model of DNA, of RNA or of
+    /// single-stranded RNA in place of the tubes.</summary>
+    public enum Style : byte
+    {
+        Pulses,
+        Dna,
+        Rna,
+        SsRna,
+    }
+
     [SerializeField, Tooltip("The tubes' renderers. Each tube's mesh has u: ångströms along it from its + end.")]
     MeshRenderer[] m_Tubes = new MeshRenderer[0];
 
@@ -30,9 +48,45 @@ public class PentamerTubes : MonoBehaviour
     static readonly int s_EmissionColor = Shader.PropertyToID("_EmissionColor");
     static readonly int s_BaseMapST = Shader.PropertyToID("_BaseMap_ST");
     static MaterialPropertyBlock s_Block;
+    static Style s_Style = Style.Pulses;
+    static readonly List<PentamerTubes> s_Enabled = new();
 
     Color[] m_Colours;
     float[] m_Offsets, m_Periods;
+    Material m_PulseMaterial;
+    MeshFilter[] m_Filters;
+    Mesh[] m_TubeMeshes;
+
+    /// <summary>How every capped pentamer's tubes are drawn here (Pulses at first; see <see cref="PentamerAssembly.SetTubes"/>).</summary>
+    public static Style style => s_Style;
+
+    /// <summary>Draws every capped pentamer's tubes here, now and from now on, as pulses or as DNA, RNA or ssRNA models.</summary>
+    public static void SetStyle(Style value)
+    {
+        if (value == s_Style)
+            return;
+        s_Style = value;
+        foreach (var tubes in s_Enabled.ToArray())
+            tubes.ShowStyle();
+    }
+
+    /// <summary>The model drawn in place of the tubes in this style, if any.</summary>
+    public static HelixModels.Form? ModelOf(Style value) => value switch
+    {
+        Style.Dna => HelixModels.Form.Dna,
+        Style.Rna => HelixModels.Form.Rna,
+        Style.SsRna => HelixModels.Form.SsRna,
+        _ => null,
+    };
+
+    /// <summary>Tube <paramref name="i"/>'s own mesh (the tube, even while a model is drawn in its place).</summary>
+    public Mesh TubeMesh(int i)
+    {
+        Remember();
+        if (m_TubeMeshes != null && i < m_TubeMeshes.Length && m_TubeMeshes[i] != null)
+            return m_TubeMeshes[i];
+        return m_Tubes[i] != null && m_Tubes[i].TryGetComponent<MeshFilter>(out var filter) ? filter.sharedMesh : null;
+    }
 
     public int count => m_Tubes.Length;
     public MeshRenderer Tube(int i) => m_Tubes[i];
@@ -63,7 +117,8 @@ public class PentamerTubes : MonoBehaviour
     /// </summary>
     public void ShowLoop(int i, Color colour, float offset, float period)
     {
-        if (m_Colours == null)
+        bool first = m_Colours == null;
+        if (first)
         {
             m_Colours = new Color[count];
             m_Offsets = new float[count];
@@ -72,15 +127,112 @@ public class PentamerTubes : MonoBehaviour
         m_Colours[i] = colour;
         m_Offsets[i] = offset;
         m_Periods[i] = Mathf.Max(1f, period);
+        // In a closed capsid now: its models, if it shows them, the detailed ones.
+        if (first && ModelOf(s_Style) != null)
+            ShowMeshes();
         Apply(i, Application.isPlaying ? Time.time : 0f);
+    }
+
+    void Awake() => Remember();
+
+    // The tubes' own meshes and material (once it has its tubes: a capsid's copy is given them after it is made).
+    void Remember()
+    {
+        if (m_Filters != null && m_Filters.Length == m_Tubes.Length)
+            return;
+        m_Filters = new MeshFilter[m_Tubes.Length];
+        m_TubeMeshes = new Mesh[m_Tubes.Length];
+        for (int i = 0; i < m_Tubes.Length; i++)
+        {
+            if (m_Tubes[i] == null)
+                continue;
+            if (m_PulseMaterial == null)
+                m_PulseMaterial = m_Tubes[i].sharedMaterial;
+            if (m_Tubes[i].TryGetComponent(out m_Filters[i]))
+                m_TubeMeshes[i] = m_Filters[i].sharedMesh;
+        }
+    }
+
+    void OnEnable()
+    {
+        s_Enabled.Add(this);
+        if (s_Style != Style.Pulses)
+            ShowStyle();
+    }
+
+    void OnDisable() => s_Enabled.Remove(this);
+
+    // Whether its tubes can be drawn as models: not HK97's capsomers (their tubes are chosen each Start).
+    bool modelled => GetComponent<CapsomerTubes>() == null;
+
+    // Tube i's mesh in this form: the tube itself (no form), the light model while the pentamer is loose, the
+    // detailed one once its loops are known (it is in a closed capsid, its tubes meeting its neighbours').
+    Mesh MeshFor(int i, HelixModels.Form? form)
+    {
+        var tube = m_TubeMeshes != null && i < m_TubeMeshes.Length ? m_TubeMeshes[i] : null;
+        if (form is not HelixModels.Form f || !modelled)
+            return tube;
+        return HelixModels.Along(tube, f, PentamerCharges.k_UnitsPerAngstrom, detailed: m_Colours != null) ?? tube;
+    }
+
+    // While the pentamers assemble, their detailed models are made a tube a frame, so a capsid closing shows them at once.
+    IEnumerator MakeDetailed(HelixModels.Form form)
+    {
+        yield return null; // not on the tap that chose the style, which makes the light ones
+        for (int i = 0; i < count; i++)
+        {
+            if (ModelOf(s_Style) != form)
+                yield break;
+            if (m_TubeMeshes != null && i < m_TubeMeshes.Length && m_TubeMeshes[i] != null)
+                HelixModels.Along(m_TubeMeshes[i], form, PentamerCharges.k_UnitsPerAngstrom, detailed: true);
+            yield return null;
+        }
+    }
+
+    // Each tube's mesh (the tube, or a model in its place) and material for the style, and how it shows now.
+    void ShowStyle()
+    {
+        var form = ShowMeshes();
+        if (form is HelixModels.Form made && m_Colours == null && Application.isPlaying && isActiveAndEnabled)
+            StartCoroutine(MakeDetailed(made));
+        if (m_Colours == null)
+            return;
+        float time = Application.isPlaying ? Time.time : 0f;
+        for (int i = 0; i < count; i++)
+            Apply(i, time);
+    }
+
+    // Each tube's mesh and material for the style; returns the model's form, if any.
+    HelixModels.Form? ShowMeshes()
+    {
+        Remember();
+        var form = modelled ? ModelOf(s_Style) : null;
+        var material = form != null ? HelixModels.TwoSided(m_PulseMaterial) : m_PulseMaterial;
+        for (int i = 0; i < count; i++)
+        {
+            var tube = m_Tubes[i];
+            if (tube == null)
+                continue;
+            if (m_Filters != null && i < m_Filters.Length && m_Filters[i] != null)
+            {
+                var mesh = MeshFor(i, form);
+                if (mesh != null && m_Filters[i].sharedMesh != mesh)
+                    m_Filters[i].sharedMesh = mesh;
+            }
+            if (material != null && tube.sharedMaterial != material)
+                tube.sharedMaterial = material;
+        }
+        return form;
     }
 
     void Update()
     {
         if (m_Colours == null)
             return;
+        // Only tubes being drawn (a capsid further off draws simpler ones instead, see PolioCapsid).
         for (int i = 0; i < count; i++)
-            Apply(i, Time.time);
+            if (m_Tubes[i] != null && m_Tubes[i].isVisible)
+                Apply(i, Time.time);
     }
 
     void Apply(int i, float time)
@@ -109,5 +261,8 @@ public class PentamerTubes : MonoBehaviour
         m_Lengths = lengths;
         m_PlusEnds = plusEnds;
         m_MinusEnds = minusEnds;
+        m_Filters = null; // its tubes' own meshes, read again
+        if (Application.isPlaying && isActiveAndEnabled && s_Style != Style.Pulses)
+            ShowStyle();
     }
 }

@@ -185,6 +185,7 @@ GameObject:
   - component: {fileID: 6179585088355307891}
   - component: {fileID: 5969236804999881633}
   - component: {fileID: 3021441328580914982}
+  - component: {fileID: 5656850749510609257}
   m_Layer: 0
   m_Name: Toy_Polio pentamer cap 1_Networked
   m_TagString: Untagged
@@ -587,6 +588,7 @@ MonoBehaviour:
   m_Kind: 1
   m_TwoFolds: []
   m_Family: 
+  m_Reversed: 0
 --- !u!114 &3021441328580914982
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -625,6 +627,32 @@ MonoBehaviour:
   - {x: -0.032284744, y: -0.009626523, z: -0.099522375}
   - {x: -0.09660083, y: -0.009625524, z: -0.0061383024}
   - {x: -0.027661145, y: -0.009628698, z: 0.0838941}
+--- !u!114 &5656850749510609257
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1545389175235338203}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c124620218a54465d812ebb450dfea34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PentamerLods
+  m_PlateMiddle: {fileID: 4300000, guid: 38f88a6a9db6847d1ba9e9c59db42a2c, type: 2}
+  m_PlateFar: {fileID: 4300000, guid: f293c47ca3cda4b589e04aecb3ce79d2, type: 2}
+  m_TubesMiddle:
+  - {fileID: 4300000, guid: a3e92c805a1b84653933910a8b095916, type: 2}
+  - {fileID: 4300000, guid: 01abe1f5a2658463a80f1fb3383b4789, type: 2}
+  - {fileID: 4300000, guid: 2b7b0efa9ddec49f9a45b24207200e89, type: 2}
+  - {fileID: 4300000, guid: f64a4216019bd459fb739ad61ae58348, type: 2}
+  - {fileID: 4300000, guid: 8a551272c12f2495387258b4c7fd86a3, type: 2}
+  m_TubesFar:
+  - {fileID: 4300000, guid: 78a1d78c3a5164647be356d531d038ed, type: 2}
+  - {fileID: 4300000, guid: c20efe8c0fc574da082de848f298b82c, type: 2}
+  - {fileID: 4300000, guid: 53efe12ce15074f0f98318404a1be054, type: 2}
+  - {fileID: 4300000, guid: d5d80beb7d4bd4527b8ae343c2b9a141, type: 2}
+  - {fileID: 4300000, guid: 3bb24f75d6dd2474291e69bb5ac473af, type: 2}
 --- !u!1 &1824399264029447272
 GameObject:
   m_ObjectHideFlags: 0

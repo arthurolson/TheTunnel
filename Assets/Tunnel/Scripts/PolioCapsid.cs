@@ -80,21 +80,27 @@ public struct CapsidTubes : INetworkSerializeByMemcpy, IEquatable<CapsidTubes>
 /// <summary>
 /// When and how a capsid was assembled, set by the host as it freezes and shared with everyone: how long the movie had
 /// played (seconds of movie time), when (UTC, seconds since 1970), and how many frozen capsids were in the container
-/// then, counting this one.
+/// then, counting this one. For a capsid laid out at random in an array instead (see <see cref="PolioCapsid.MakeRandom"/>),
+/// which one it is of how many (both 0 for an assembled one).
 /// </summary>
 public struct CapsidRecord : INetworkSerializeByMemcpy, IEquatable<CapsidRecord>
 {
     public float assemblySeconds;
     public long assembledAtUtc;
     public byte inContainer;
+    public byte arrayIndex, arrayCount;
 
     public DateTime assembledAt => DateTimeOffset.FromUnixTimeSeconds(assembledAtUtc).LocalDateTime;
 
-    public bool Equals(CapsidRecord other) => assemblySeconds == other.assemblySeconds && assembledAtUtc == other.assembledAtUtc && inContainer == other.inContainer;
+    /// <summary>Whether it was laid out at random in an array, not assembled.</summary>
+    public bool inArray => arrayCount > 0;
+
+    public bool Equals(CapsidRecord other) => assemblySeconds == other.assemblySeconds && assembledAtUtc == other.assembledAtUtc && inContainer == other.inContainer
+        && arrayIndex == other.arrayIndex && arrayCount == other.arrayCount;
 
     public override bool Equals(object obj) => obj is CapsidRecord other && Equals(other);
 
-    public override int GetHashCode() => HashCode.Combine(assemblySeconds, assembledAtUtc, inContainer);
+    public override int GetHashCode() => HashCode.Combine(assemblySeconds, assembledAtUtc, inContainer, arrayIndex, arrayCount);
 }
 
 /// <summary>
@@ -115,6 +121,12 @@ public struct CapsidRecord : INetworkSerializeByMemcpy, IEquatable<CapsidRecord>
 /// The HK97 assembly movie's capsid is one too (Toy_HK97 capsid_Networked, made by Tunnel > Movie > Build HK97
 /// Assembly): its pieces are HK97 pentamers (a penton and its five hexons each), and for capped ones each piece's
 /// tubes are drawn from the pattern it had (see <see cref="CapsomerTubes"/>), shared with everyone.
+/// A capped poliovirus capsid can also be made straight from a random layout, with no assembly (see
+/// <see cref="MakeRandom"/>): Capsid array on the assembly menu lays out 25 of them in front of whoever asks.
+/// So that many can be drawn at once on a headset, a capped capsid made of pentamers with simpler shapes (see
+/// <see cref="PentamerLods"/>) draws itself at three levels of detail: in full (its 12 pentamers as they are) while
+/// held here or close up; further off its plates as one mesh and each loop's tubes as one mesh, simpler (a few hundred
+/// triangles a tube); and further still simpler again (a few dozen). Its loops' colours and pulses run at every level.
 /// Log tag [Movie].
 /// </summary>
 public class PolioCapsid : NetworkBehaviour
@@ -167,6 +179,25 @@ public class PolioCapsid : NetworkBehaviour
     readonly List<Transform> m_Pieces = new();
     List<int> m_Loops = new();
 
+    // Its loops as shown: their tubes in order (piece, tube), colour, pulse length (Å) and where each tube starts along it (Å).
+    readonly List<(List<(int piece, int tube)> tubes, Color colour, float period, float[] starts)> m_LoopData = new();
+
+    // Its simpler levels' loops: a material each (shared by both levels, so they draw batched as the Tunnel's other
+    // lit things do), coloured and pulsing as the full tubes are, and the loop's renderers at the two levels.
+    readonly List<(Material material, float period, Renderer middle, Renderer far)> m_LoopMaterials = new();
+    readonly List<Mesh> m_LodMeshes = new();
+    LODGroup m_Lods;
+    static readonly int s_BaseColor = Shader.PropertyToID("_BaseColor");
+    static readonly int s_EmissionColor = Shader.PropertyToID("_EmissionColor");
+    static readonly int s_BaseMapST = Shader.PropertyToID("_BaseMap_ST");
+
+    /// <summary>
+    /// How big on screen (as a fraction of the view's height, after the quality level's LOD bias) it is drawn in full,
+    /// and at the middle level; smaller than that it is drawn at the far level. A capsid at ×3 (18 cm) is in full
+    /// within about 20 cm of the eyes on a Quest, at the middle level within about 90 cm. Held here, it is in full.
+    /// </summary>
+    public const float k_FullDetail = 0.25f, k_MiddleDetail = 0.06f;
+
     /// <summary>Every capsid in the scene.</summary>
     public static readonly List<PolioCapsid> all = new();
 
@@ -210,18 +241,58 @@ public class PolioCapsid : NetworkBehaviour
     /// <summary>"8 loops, of 3, 3, 3, 5, 6, 8, 12 and 20 tubes", or "" with no tubes.</summary>
     public string loopsNote => LoopsNote(m_Loops);
 
+    /// <summary>Its levels of detail (null for a capsid drawn only in full: plain, HK97, or pentamers without simpler shapes).</summary>
+    public LODGroup lods => m_Lods;
+
+    /// <summary>Its simpler levels' renderers: level 1 (middle) or 2 (far); empty without them.</summary>
+    public IReadOnlyList<Renderer> LevelRenderers(int level) => m_Lods != null && level < m_Lods.lodCount ? m_Lods.GetLODs()[level].renderers : Array.Empty<Renderer>();
+
     void OnEnable()
     {
         all.Add(this);
         if (m_Grab != null || TryGetComponent(out m_Grab))
+        {
             m_Grab.activated.AddListener(OnActivated);
+            m_Grab.selectEntered.AddListener(OnHeld);
+            m_Grab.selectExited.AddListener(OnLetGo);
+        }
     }
 
     void OnDisable()
     {
         all.Remove(this);
         if (m_Grab != null)
+        {
             m_Grab.activated.RemoveListener(OnActivated);
+            m_Grab.selectEntered.RemoveListener(OnHeld);
+            m_Grab.selectExited.RemoveListener(OnLetGo);
+        }
+    }
+
+    public override void OnDestroy()
+    {
+        foreach (var mesh in m_LodMeshes)
+            if (mesh != null)
+                Destroy(mesh);
+        m_LodMeshes.Clear();
+        foreach (var loop in m_LoopMaterials)
+            if (loop.material != null)
+                Destroy(loop.material);
+        m_LoopMaterials.Clear();
+        base.OnDestroy();
+    }
+
+    // Held here: drawn in full, however far it is held out; let go: by how big it looks again.
+    void OnHeld(SelectEnterEventArgs args)
+    {
+        if (m_Lods != null)
+            m_Lods.ForceLOD(0);
+    }
+
+    void OnLetGo(SelectExitEventArgs args)
+    {
+        if (m_Lods != null && (m_Grab == null || !m_Grab.isSelected))
+            m_Lods.ForceLOD(-1);
     }
 
     void Start() => Build();
@@ -350,21 +421,36 @@ public class PolioCapsid : NetworkBehaviour
         foreach (var p in pieces)
             TunnelContainer.RemoveForEveryone(p.gameObject);
 
+        var capsid = Make(prefab, capsidCentre, frame, scale, layout, record, chosen, spawned);
+        Debug.Log($"[Movie] {log}: {pieces.Count} pentamers frozen into one capsid at ×{scale / Mathf.Abs(prefab.transform.localScale.x):0.#} " +
+            $"(each moved up to {moved:0.0} Å into its place); {(capsid.loops.Count > 0 ? capsid.loopsNote : "no tubes")}");
+        return capsid;
+    }
+
+    // Made from the prefab here, at this size, knowing its layout, record and tubes from the start (shared with everyone
+    // when spawned, and spawned), still, and drawn.
+    // Unparked (parked false), it flies off when pushed or thrown (as the spawn nozzle's copies do) instead of waiting
+    // where it is made until someone first takes it.
+    static PolioCapsid Make(GameObject prefab, Vector3 position, Quaternion rotation, float scale, CapsidLayout layout, CapsidRecord record,
+        CapsidTubes tubes, bool spawned, bool parked = true)
+    {
         var holder = new GameObject("Polio Capsid Holder");
         holder.SetActive(false);
         var made = Instantiate(prefab, holder.transform);
         made.transform.localScale = Vector3.one * scale;
-        made.transform.SetPositionAndRotation(capsidCentre, frame);
+        made.transform.SetPositionAndRotation(position, rotation);
         var capsid = made.GetComponent<PolioCapsid>();
         capsid.m_LocalLayout = layout;
         capsid.m_LocalRecord = record;
-        capsid.m_LocalTubes = chosen;
+        capsid.m_LocalTubes = tubes;
         if (spawned)
         {
             capsid.m_SharedLayout.Value = layout;
             capsid.m_SharedRecord.Value = record;
-            capsid.m_SharedTubes.Value = chosen;
+            capsid.m_SharedTubes.Value = tubes;
         }
+        if (!parked && made.TryGetComponent(out XRMultiplayer.NetworkPhysicsInteractable networkPhysics))
+            networkPhysics.spawnLocked = false;
         made.transform.SetParent(null, true);
         Destroy(holder);
         if (spawned && made.TryGetComponent(out NetworkObject networkObject))
@@ -375,9 +461,117 @@ public class PolioCapsid : NetworkBehaviour
             body.angularVelocity = Vector3.zero;
         }
         capsid.Build();
-        Debug.Log($"[Movie] {log}: {pieces.Count} pentamers frozen into one capsid at ×{scale / Mathf.Abs(prefab.transform.localScale.x):0.#} " +
-            $"(each moved up to {moved:0.0} Å into its place); {(capsid.loops.Count > 0 ? capsid.loopsNote : "no tubes")}");
         return capsid;
+    }
+
+    /// <summary>
+    /// A random layout of the capped pentamers, as Capped's Start puts them in: each of the <paramref name="cappedKinds"/>
+    /// capped kinds (1 to 10, one for each pattern of tubes) once and two different ones of them again, shuffled over the
+    /// capsid's 12 places, each turned a random one of its 5 ways.
+    /// </summary>
+    public static CapsidLayout RandomLayout(System.Random random, int cappedKinds = 10)
+    {
+        var kinds = Enumerable.Range(1, cappedKinds).ToList();
+        var extras = Enumerable.Range(1, cappedKinds).OrderBy(_ => random.Next()).Take(PentamerAssembly.k_Count - cappedKinds).ToList();
+        kinds.AddRange(extras);
+        while (kinds.Count < PentamerAssembly.k_Count)
+            kinds.Add(1 + random.Next(cappedKinds));
+        kinds = kinds.Take(PentamerAssembly.k_Count).OrderBy(_ => random.Next()).ToList();
+        var layout = new CapsidLayout();
+        for (int place = 0; place < PentamerAssembly.k_Count; place++)
+            layout.Set(place, kinds[place], random.Next(5));
+        return layout;
+    }
+
+    /// <summary>
+    /// On the host (or here, not connected): a closed capped capsid made straight from a random layout (see
+    /// <see cref="RandomLayout"/>), with no assembly, centred here, turned so, at this magnification (×5: 30 cm across),
+    /// for everyone. Parked where it is made until someone takes it or pushes it, as a placed molecule is. Its card
+    /// says which of the array it is. Null if the prefab has no capped pentamers to draw it from.
+    /// </summary>
+    public static PolioCapsid MakeRandom(GameObject prefab, Vector3 position, Quaternion rotation, float magnification, System.Random random,
+        int arrayIndex = 0, int arrayCount = 0)
+    {
+        if (!CanMakeRandom(prefab))
+        {
+            Debug.LogWarning($"[Movie] {(prefab != null && prefab.TryGetComponent(out PolioCapsid kind) ? kind.m_LogName : "Polio capsid")}: " +
+                "no capped pentamers to lay out (run Tunnel > Movie > Build Pentamer Assembly)");
+            return null;
+        }
+        return Make(prefab, position, rotation, Mathf.Abs(prefab.transform.localScale.x) * magnification, RandomLayout(random, CappedKinds(prefab)),
+            RandomRecord(arrayIndex, arrayCount), default, HostHere());
+    }
+
+    /// <summary>
+    /// Whether random capped capsids can be made from this capsid prefab: the poliovirus capsid, whose capped
+    /// pentamers have simpler shapes for far off (see <see cref="PentamerLods"/>) and no tubes chosen piece by piece (as
+    /// HK97's have).
+    /// </summary>
+    public static bool CanMakeRandom(GameObject prefab) => prefab != null && prefab.TryGetComponent(out PolioCapsid kind) && kind.m_Kinds.Length > 1
+        && kind.m_Kinds.Skip(1).All(k => k != null && k.GetComponent<PentamerLods>() != null && k.GetComponent<CapsomerTubes>() == null);
+
+    static int CappedKinds(GameObject prefab) => Mathf.Min(prefab.GetComponent<PolioCapsid>().m_Kinds.Length - 1, 10);
+
+    static bool HostHere()
+    {
+        var manager = NetworkManager.Singleton;
+        return manager != null && manager.IsListening && manager.IsServer;
+    }
+
+    static CapsidRecord RandomRecord(int index, int count) => new()
+    {
+        assembledAtUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        arrayIndex = (byte)Mathf.Clamp(index, 0, 255),
+        arrayCount = (byte)Mathf.Clamp(count, 0, 255),
+    };
+
+    /// <summary>Whether it is made of capped pentamers (with tubes).</summary>
+    public bool capped => Enumerable.Range(0, layout.count).Any(k => layout.Kind(k) > 0);
+
+    /// <summary>
+    /// The prefab a capsid was made from (found among the network prefabs, or the assembly movies' capsids, by its
+    /// network prefab id), or null.
+    /// </summary>
+    public static GameObject PrefabOf(PolioCapsid capsid)
+    {
+        if (capsid == null || !capsid.TryGetComponent(out NetworkObject networkObject))
+            return null;
+        uint id = networkObject.PrefabIdHash;
+        bool Same(GameObject prefab) => prefab != null && prefab.GetComponent<PolioCapsid>() != null
+            && prefab.TryGetComponent(out NetworkObject p) && p.PrefabIdHash == id;
+        var prefabs = NetworkManager.Singleton != null ? NetworkManager.Singleton.NetworkConfig?.Prefabs : null;
+        if (prefabs != null)
+        {
+            foreach (var entry in prefabs.Prefabs)
+                if (Same(entry?.Prefab))
+                    return entry.Prefab;
+            foreach (var list in prefabs.NetworkPrefabsLists)
+                if (list != null)
+                    foreach (var entry in list.PrefabList)
+                        if (Same(entry?.Prefab))
+                            return entry.Prefab;
+        }
+        foreach (var assembly in FindObjectsByType<PentamerAssembly>(FindObjectsInactive.Include))
+            if (Same(assembly.capsidPrefab))
+                return assembly.capsidPrefab;
+        return null;
+    }
+
+    /// <summary>
+    /// On the host (or here, not connected): a copy of <paramref name="like"/> from its prefab, for the spawn nozzle
+    /// (see <see cref="SpawnNozzle"/>): for a capped poliovirus capsid a new random capped capsid (see
+    /// <see cref="RandomLayout"/>), its card saying it is <paramref name="index"/> of <paramref name="count"/> made
+    /// together; for any other capsid one laid out as it is. At this size (its local scale), here, turned so, not
+    /// parked (it flies off as pushed), for everyone.
+    /// </summary>
+    public static PolioCapsid MakeCopy(GameObject prefab, PolioCapsid like, Vector3 position, Quaternion rotation, float scale, System.Random random,
+        int index, int count)
+    {
+        if (prefab == null || like == null)
+            return null;
+        if (like.capped && CanMakeRandom(prefab))
+            return Make(prefab, position, rotation, scale, RandomLayout(random, CappedKinds(prefab)), RandomRecord(index, count), default, HostHere(), false);
+        return Make(prefab, position, rotation, scale, like.layout, like.record, like.tubes, HostHere(), false);
     }
 
     #endregion
@@ -434,7 +628,8 @@ public class PolioCapsid : NetworkBehaviour
         var sphere = GetComponentInChildren<SphereCollider>(true);
         if (sphere != null && reach > 0f)
             sphere.radius = reach / Mathf.Max(1e-6f, Mathf.Abs(sphere.transform.localScale.x));
-        Debug.Log($"[Movie] {m_LogName} {name}: drawn from {m_Pieces.Count} pentamers{(m_Loops.Count > 0 ? $"; {loopsNote}" : "")}" +
+        string levels = MakeLevels(layout, reach);
+        Debug.Log($"[Movie] {m_LogName} {name}: drawn from {m_Pieces.Count} pentamers{(m_Loops.Count > 0 ? $"; {loopsNote}" : "")}{levels}" +
             $"{(sphere != null ? $"; a sphere collider {sphere.radius / Mathf.Abs(m_Kinds[0].transform.localScale.x) / MoleculeToyGeometry.k_UnitsPerAngstrom:0} Å in radius" : "")}");
     }
 
@@ -523,20 +718,136 @@ public class PolioCapsid : NetworkBehaviour
     {
         var loops = Loops().OrderByDescending(l => l.Count).ToList();
         var tubes = m_Pieces.Select(p => p.GetComponent<PentamerTubes>()).ToArray();
+        m_LoopData.Clear();
         for (int l = 0; l < loops.Count; l++)
         {
             var colour = LoopColour(l);
             float length = loops[l].Sum(x => tubes[x.piece].Length(x.tube));
             float period = length / Mathf.Max(1, Mathf.Round(length / PentamerTubes.k_PulseLength));
             float along = 0f;
-            foreach (var (p, t) in loops[l])
+            var starts = new float[loops[l].Count];
+            for (int i = 0; i < loops[l].Count; i++)
             {
+                var (p, t) = loops[l][i];
+                starts[i] = along;
                 tubes[p].ShowLoop(t, colour, along, period);
                 along += tubes[p].Length(t);
             }
+            m_LoopData.Add((loops[l], colour, period, starts));
         }
         return loops.Select(l => l.Count).ToList();
     }
+
+    // Its simpler levels, when every pentamer it is made of has simpler shapes (capped poliovirus ones, see PentamerLods):
+    // for each, its 12 plates as one mesh and each loop's tubes as one mesh (each tube's u moved on by where it starts
+    // along the loop, so one pulse runs along the whole loop), put under an LOD group with its full pentamers. Returns a
+    // note for the log ("" without them).
+    string MakeLevels(CapsidLayout layout, float reach)
+    {
+        var simpler = new PentamerLods[m_Pieces.Count];
+        var frames = new Matrix4x4[m_Pieces.Count];
+        Material tubeMaterial = null, plateMaterial = null;
+        for (int k = 0; k < m_Pieces.Count; k++)
+        {
+            int kind = layout.Kind(k);
+            var prefab = kind < m_Kinds.Length ? m_Kinds[kind] : null;
+            if (prefab == null || !prefab.TryGetComponent(out simpler[k]) || !prefab.TryGetComponent(out PentamerTubes tubes) || tubes.count == 0
+                || !simpler[k].Complete(tubes.count) || tubes.Tube(0) == null)
+                return "";
+            // The simpler shapes are in the pentamer's own frame, as its full tubes are.
+            frames[k] = Matrix4x4.TRS(m_Pieces[k].localPosition, m_Pieces[k].localRotation, m_Pieces[k].localScale)
+                * prefab.transform.worldToLocalMatrix * tubes.Tube(0).transform.localToWorldMatrix;
+            tubeMaterial ??= tubes.Tube(0).sharedMaterial;
+            plateMaterial ??= prefab.GetComponentsInChildren<MeshRenderer>(true).FirstOrDefault(r => r.enabled && r.gameObject.activeSelf
+                && !Enumerable.Range(0, tubes.count).Any(t => tubes.Tube(t) == r))?.sharedMaterial;
+        }
+        if (m_LoopData.Count == 0 || tubeMaterial == null)
+            return "";
+
+        // A material for each loop, its colour and its pulse.
+        var loopRenderers = new Renderer[m_LoopData.Count, PentamerLods.k_Levels];
+        var loopMaterials = m_LoopData.Select((loop, l) =>
+        {
+            var material = new Material(tubeMaterial) { name = $"{tubeMaterial.name} loop {l + 1}" };
+            material.SetColor(s_BaseColor, loop.colour);
+            material.SetColor(s_EmissionColor, (Color.white - loop.colour) * 1.1f);
+            ShowPulse(material, loop.period, Application.isPlaying ? Time.time : 0f);
+            return material;
+        }).ToArray();
+        var levels = new List<Renderer[]>();
+        int[] triangles = new int[PentamerLods.k_Levels + 1];
+        foreach (int level in Enumerable.Range(1, PentamerLods.k_Levels))
+        {
+            var holder = new GameObject(level == 1 ? "Middle Detail" : "Far Detail").transform;
+            holder.SetParent(transform, false);
+            var renderers = new List<Renderer>();
+            MeshRenderer Part(string partName, Mesh mesh, Material material)
+            {
+                var part = new GameObject(partName, typeof(MeshFilter), typeof(MeshRenderer));
+                part.transform.SetParent(holder, false);
+                part.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = part.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderers.Add(renderer);
+                m_LodMeshes.Add(mesh);
+                triangles[level] += (int)(mesh.GetIndexCount(0) / 3);
+                return renderer;
+            }
+
+            var plates = new Mesh { name = $"{m_LogName} plates {level}" };
+            plates.CombineMeshes(Enumerable.Range(0, m_Pieces.Count).Select(k => new CombineInstance { mesh = simpler[k].Plate(level), transform = frames[k] }).ToArray(), true, true);
+            var plateRenderer = Part("Plates", plates, plateMaterial != null ? plateMaterial : tubeMaterial);
+            m_Geometry.Add(plateRenderer);
+
+            for (int l = 0; l < m_LoopData.Count; l++)
+            {
+                var (tubes, colour, period, starts) = m_LoopData[l];
+                var parts = tubes.Select(x => new CombineInstance { mesh = simpler[x.piece].Tube(level, x.tube), transform = frames[x.piece] }).ToArray();
+                var loop = new Mesh { name = $"{m_LogName} loop {l + 1} {level}" };
+                loop.CombineMeshes(parts, true, true);
+                // Each tube's u (Å from its + end) moved on by where it starts along the loop.
+                var uv = loop.uv;
+                int at = 0;
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    int n = parts[i].mesh.vertexCount;
+                    for (int v = at; v < at + n; v++)
+                        uv[v].x += starts[i];
+                    at += n;
+                }
+                loop.uv = uv;
+                loop.UploadMeshData(true);
+                loopRenderers[l, level - 1] = Part($"Loop {l + 1}", loop, loopMaterials[l]);
+            }
+            plates.UploadMeshData(true);
+            levels.Add(renderers.ToArray());
+        }
+
+        for (int l = 0; l < loopMaterials.Length; l++)
+            m_LoopMaterials.Add((loopMaterials[l], m_LoopData[l].period, loopRenderers[l, 0], loopRenderers[l, 1]));
+
+        // Full detail: its pentamers as they are.
+        var full = m_Pieces.SelectMany(p => p.GetComponentsInChildren<Renderer>(true)).ToArray();
+        foreach (var r in m_Pieces.SelectMany(p => p.GetComponentsInChildren<MeshRenderer>(true)))
+            triangles[0] += r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null ? (int)Enumerable.Range(0, f.sharedMesh.subMeshCount).Sum(i => (long)f.sharedMesh.GetIndexCount(i)) / 3 : 0;
+        m_Lods = GetComponent<LODGroup>();
+        if (m_Lods == null)
+            m_Lods = gameObject.AddComponent<LODGroup>();
+        m_Lods.fadeMode = LODFadeMode.None;
+        m_Lods.SetLODs(new[] { new LOD(k_FullDetail, full), new LOD(k_MiddleDetail, levels[0]), new LOD(0f, levels[1]) });
+        m_Lods.localReferencePoint = Vector3.zero;
+        m_Lods.size = 2f * Mathf.Max(reach, 1e-4f);
+        if (m_Grab != null && m_Grab.isSelected)
+            m_Lods.ForceLOD(0);
+        return $"; drawn in full ({triangles[0]} triangles, {full.Length} renderers) up close or held, else {triangles[1]} ({levels[0].Length} renderers) " +
+            $"or far off {triangles[2]} ({levels[1].Length})";
+    }
+
+    // A simpler level's loop: its pulse where it has run to by this time (as PentamerTubes does for a tube; the loop's
+    // u already counts from the loop's start).
+    static void ShowPulse(Material material, float period, float time) =>
+        material.SetVector(s_BaseMapST, new Vector4(1f / period, 1f, Mathf.Repeat(-PentamerTubes.k_PulseSpeed * time / period, 1f), 0f));
 
     /// <summary>Loop <paramref name="i"/>'s colour: hues spread round the colour wheel, none twice.</summary>
     public static Color LoopColour(int i)
@@ -667,7 +978,12 @@ public class PolioCapsid : NetworkBehaviour
     {
         var r = record;
         bool capped = Enumerable.Range(0, layout.count).Any(k => layout.Kind(k) > 0);
-        var lines = new List<string>
+        var lines = r.inArray ? new List<string>
+        {
+            $"<b>{(capped ? m_PatternedTitle : m_Title)}</b>",
+            $"Made at random, not assembled: {r.arrayIndex} of {r.arrayCount} made together",
+            r.assembledAtUtc > 0 ? $"on {r.assembledAt:d MMM yyyy} at {r.assembledAt:HH:mm:ss}" : "",
+        } : new List<string>
         {
             $"<b>{(capped ? m_PatternedTitle : m_Title)}</b>",
             $"Assembled in {Duration(r.assemblySeconds)}",
@@ -683,6 +999,9 @@ public class PolioCapsid : NetworkBehaviour
 
     void LateUpdate()
     {
+        foreach (var (material, period, middle, far) in m_LoopMaterials)
+            if (material != null && ((middle != null && middle.isVisible) || (far != null && far.isVisible)))
+                ShowPulse(material, period, Time.time);
         ShowGeometry();
         bool shown = infoShown && m_Built;
         if (!shown)

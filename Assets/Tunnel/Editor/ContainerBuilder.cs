@@ -211,6 +211,8 @@ static class ContainerBuilder
                 ChiralBuilder.AddTo(container);
                 // Its Click reaction movie (Tunnel > Movie > Build Click Reaction).
                 ClickBuilder.AddTo(container);
+                // Its Piezo channel movie (Tunnel > Movie > Build Piezo Channel).
+                PiezoBuilder.AddTo(container);
             }
 
             string path = $"{k_Folder}/{container.name}.prefab";

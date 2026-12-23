@@ -27,7 +27,8 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 /// With Atorvastatin orbitals chosen, Start, Pause, Play, Play again, the sites and both sliders don't apply and are
 /// greyed; the status says which orbital is shown, chosen on the orbital menu (see <see cref="TunnelOrbitalPanel"/>).
 /// With Poliovirus assembly chosen, the sliders are the charges' size and how long a new edge holds fast, and its own
-/// menu stands beside this one: Original or Capped (12 plain pentamers, or 12 each with its own pattern of tubes), Add
+/// menu stands beside this one: Original or Capped (12 plain pentamers, or 12 each with its own pattern of tubes), with
+/// Capped how their tubes are drawn (Pulses, or DNA, RNA or ssRNA models in their place: see <see cref="PentamerTubes"/>), Add
 /// pentamer, Charge length and Magnet strength, and Box or Sphere (the container they assemble in, changed for a new
 /// one in its place; see <see cref="PentamerAssembly"/>). HK97 assembly and Chiral separation have the same menu. Under
 /// it is the movie's leaderboard (see <see cref="AssemblyLeaderboard"/>): its header shows the best time, Original or
@@ -105,7 +106,8 @@ public class TunnelMoviePanel : MonoBehaviour
     GameObject m_AssemblyMenu;
 
     [SerializeField]
-    Button m_OriginalRow, m_CappedRow, m_AddPieceRow;
+    Button m_OriginalRow, m_CappedRow, m_AddPieceRow, m_CapsidArrayRow;
+    Button[] m_TubeRows = new Button[0]; // Pulses, DNA, RNA, ssRNA (PentamerTubes.Style, in order)
 
     [SerializeField]
     Button m_BoxRow, m_SphereRow;
@@ -146,6 +148,19 @@ public class TunnelMoviePanel : MonoBehaviour
     TMP_Text[] m_ClickTexts = new TMP_Text[0];
 
     readonly int[] m_ClickShown = { -1, -1, -1, -1 };
+
+    [SerializeField]
+    [Tooltip("The Piezo channel's own menu beside this one (shown only for that movie): the membrane's tension, how many ions, how fast, and where the cut is.")]
+    GameObject m_PiezoMenu;
+
+    [SerializeField]
+    [Tooltip("The Piezo menu's sliders and their labels, in the order of TunnelPiezo.Setting: tension, ions, speed, cut.")]
+    Slider[] m_PiezoSliders = new Slider[0];
+
+    [SerializeField]
+    TMP_Text[] m_PiezoTexts = new TMP_Text[0];
+
+    readonly int[] m_PiezoShown = { -1, -1, -1, -1 };
 
     [SerializeField]
     Slider m_DiameterSlider;
@@ -249,7 +264,13 @@ public class TunnelMoviePanel : MonoBehaviour
         m_PlayAgainRow?.onClick.AddListener(() => m_Movie?.PlayAgain());
         m_OriginalRow?.onClick.AddListener(() => Assembly()?.SetCapped(false));
         m_CappedRow?.onClick.AddListener(() => Assembly()?.SetCapped(true));
+        for (int i = 0; i < m_TubeRows.Length; i++)
+        {
+            var value = (PentamerTubes.Style)i;
+            m_TubeRows[i]?.onClick.AddListener(() => Assembly()?.SetTubes(value));
+        }
         m_AddPieceRow?.onClick.AddListener(() => m_Movie?.AddAssemblyPiece());
+        m_CapsidArrayRow?.onClick.AddListener(() => m_Movie?.LayOutCapsidArray());
         m_BoxRow?.onClick.AddListener(() => Assembly()?.SetContainerShape(TunnelContainer.Shape.Box));
         m_SphereRow?.onClick.AddListener(() => Assembly()?.SetContainerShape(TunnelContainer.Shape.Sphere));
         m_LeaderboardRow?.onClick.AddListener(() => m_LeaderboardOpen = !m_LeaderboardOpen);
@@ -282,6 +303,18 @@ public class TunnelMoviePanel : MonoBehaviour
             slider.maxValue = max;
             slider.wholeNumbers = true;
             slider.onValueChanged.AddListener(v => Click()?.Set(setting, Mathf.RoundToInt(v)));
+        }
+        for (int i = 0; i < m_PiezoSliders.Length; i++)
+        {
+            var slider = m_PiezoSliders[i];
+            if (slider == null)
+                continue;
+            var setting = (TunnelPiezo.Setting)i;
+            var (min, max) = TunnelPiezo.Range(setting);
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.wholeNumbers = true;
+            slider.onValueChanged.AddListener(v => Piezo()?.Set(setting, Mathf.RoundToInt(v)));
         }
         if (m_BindingTimeSlider != null)
         {
@@ -610,6 +643,7 @@ public class TunnelMoviePanel : MonoBehaviour
         }
         ShowAssemblyMenu();
         ShowClickMenu();
+        ShowPiezoMenu();
         if (m_Movie == null || Time.unscaledTime < m_NextRefresh)
             return;
         m_NextRefresh = Time.unscaledTime + 0.2f;
@@ -642,17 +676,19 @@ public class TunnelMoviePanel : MonoBehaviour
                 ? "Play again  <color=#AAA>(once it has started)</color>"
                 : "Play again  <color=#AAA>all let go, then from the start</color>",
             m_Movie.canPlayAgain && !orbitals);
-        bool clicks = movie.clicks;
-        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (clicks ? "  Copper(I) catalyst" : ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
-        bool slidersOff = orbitals || clicks;
+        bool clicks = movie.clicks, piezo = movie.piezo;
+        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (clicks ? "  Copper(I) catalyst" : piezo ? "  Piezo1 present  <color=#AAA>(off: its gene silenced)</color>" : ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
+        bool slidersOff = orbitals || clicks || piezo;
         if (m_DiameterSlider != null && m_DiameterSlider.interactable == slidersOff)
             m_DiameterSlider.interactable = !slidersOff;
         if (m_BindingTimeSlider != null && m_BindingTimeSlider.interactable == slidersOff)
             m_BindingTimeSlider.interactable = !slidersOff;
-        // The Click reaction has neither binding sites nor a binding time: their sliders go (its own are on the Click menu).
+        // The Click reaction and the Piezo channel have neither binding sites nor a binding time: their sliders go (their
+        // own are on the Click menu and the Piezo menu).
+        bool ownMenu = clicks || piezo;
         foreach (var text in new[] { m_DiameterText, m_BindingTimeText })
-            if (text != null && text.transform.parent != null && text.transform.parent != transform && text.transform.parent.gameObject.activeSelf == clicks)
-                text.transform.parent.gameObject.SetActive(!clicks);
+            if (text != null && text.transform.parent != null && text.transform.parent != transform && text.transform.parent.gameObject.activeSelf == ownMenu)
+                text.transform.parent.gameObject.SetActive(!ownMenu);
         SetRow(m_SaveRow, state == TunnelMovie.State.Ready ? "Save starting state..." : "Save starting state...  <color=#AAA>as it was at the start</color>", m_Saving == null);
 
         string stateText = state switch
@@ -683,6 +719,15 @@ public class TunnelMoviePanel : MonoBehaviour
         {
             var click = m_Movie.GetComponent<TunnelClick>();
             string text = (click != null ? $"<color=#AAA>In the container:</color> {click.status}\n<color=#AAA><size=80%>{click.note}</size></color>\n"
+                    : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
+                + (m_Note.Length > 0 ? m_Note : m_Movie.message);
+            if (m_Status.text != text)
+                m_Status.text = text;
+        }
+        else if (m_Status != null && piezo)
+        {
+            var channel = m_Movie.GetComponent<TunnelPiezo>();
+            string text = (channel != null ? $"<color=#AAA>In the container:</color> {channel.status}\n<color=#AAA><size=80%>{channel.note}</size></color>\n"
                     : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
                 + (m_Note.Length > 0 ? m_Note : m_Movie.message);
             if (m_Status.text != text)
@@ -747,6 +792,48 @@ public class TunnelMoviePanel : MonoBehaviour
         }
     }
 
+    // The container's Piezo channel while that movie is chosen (or null).
+    TunnelPiezo Piezo() => m_Movie != null && m_Movie.definition.piezo ? m_Movie.GetComponent<TunnelPiezo>() : null;
+
+    // The Piezo channel's menu: out only for that movie, on the side away from the container; its sliders follow a
+    // change made by another player.
+    void ShowPiezoMenu()
+    {
+        if (m_PiezoMenu == null)
+            return;
+        var piezo = Piezo();
+        if (m_PiezoMenu.activeSelf != (piezo != null))
+            m_PiezoMenu.SetActive(piezo != null);
+        if (piezo == null)
+            return;
+        var place = m_PiezoMenu.transform.localPosition;
+        float side = Vector3.Dot(awayFromContainer, transform.right) >= 0f ? 1f : -1f;
+        if (!Mathf.Approximately(place.x, side * Mathf.Abs(place.x)))
+            m_PiezoMenu.transform.localPosition = new Vector3(side * Mathf.Abs(place.x), place.y, place.z);
+        for (int i = 0; i < m_PiezoSliders.Length && i < m_PiezoShown.Length; i++)
+        {
+            var setting = (TunnelPiezo.Setting)i;
+            int value = piezo.Get(setting);
+            if (m_PiezoSliders[i] != null && value != m_PiezoShown[i])
+            {
+                m_PiezoShown[i] = value;
+                m_PiezoSliders[i].SetValueWithoutNotify(value);
+            }
+            if (i < m_PiezoTexts.Length)
+                SetText(m_PiezoTexts[i], PiezoLabel(setting, value, piezo.probePress));
+        }
+    }
+
+    static string PiezoLabel(TunnelPiezo.Setting setting, int value, float probe) => setting switch
+    {
+        TunnelPiezo.Setting.Tension => probe > 0.02f
+            ? $"Tension: {value}%  <color=#AAA>(the probe adds {probe * 100f:0}%)</color>"
+            : $"Tension: {value}%  <color=#AAA>{(value < 40 ? "relaxed: the dome stays curved" : value < 75 ? "stretching" : "stretched flat")}</color>",
+        TunnelPiezo.Setting.Ions => $"Ions: {value}  <color=#AAA>sodium (yellow), calcium (green)</color>",
+        TunnelPiezo.Setting.Cut => $"Cut: {value}%  <color=#AAA>{(value <= 0 ? "whole, nothing cut away" : value < 40 ? "the front cut away" : value <= 60 ? "through the pore" : "the back half only")}</color>",
+        _ => $"Speed: {value}%  <color=#AAA>{(value < 40 ? "slowed down to watch" : value < 80 ? "faster" : "fastest")}</color>",
+    };
+
     static string ClickLabel(TunnelClick.Setting setting, int value, bool copper, bool dna) => setting switch
     {
         TunnelClick.Setting.Azides when dna => $"Dye azides: {value}  <color=#AAA>a dye on a tether, the blue end reacts</color>",
@@ -798,7 +885,21 @@ public class TunnelMoviePanel : MonoBehaviour
         string count = pieces.twoKinds ? $"{PentamerAssembly.k_ChiralEach} {pieces.KindName(false)} + {PentamerAssembly.k_ChiralEach} {pieces.KindName(true)}" : "12";
         SetRow(m_OriginalRow, (pieces.capped ? "□" : "■") + $"  Original  <color=#AAA>{count} plain</color>", true);
         SetRow(m_CappedRow, (pieces.capped ? "■" : "□") + $"  Capped  <color=#AAA>{count} with tubes</color>", pieces.cappedPrefabs.Count > 0);
-        SetRow(m_AddPieceRow, ready ? "Add pentamer  <color=#AAA>one more; Start plays</color>" : "Add pentamer  <color=#AAA>one more, joining in</color>", true);
+        // How the capped pentamers' tubes are drawn (not HK97's, whose tubes are chosen each Start).
+        bool tubeStyles = pieces.capped && !pieces.chosenTubes;
+        for (int i = 0; i < m_TubeRows.Length; i++)
+        {
+            var value = (PentamerTubes.Style)i;
+            string label = value switch { PentamerTubes.Style.Dna => "DNA", PentamerTubes.Style.Rna => "RNA", PentamerTubes.Style.SsRna => "ssRNA", _ => "Pulses" };
+            SetRow(m_TubeRows[i], $"{(pieces.tubes == value ? "■" : "□")}  {label}", tubeStyles);
+        }
+        SetRow(m_AddPieceRow, m_CapsidArrayRow != null ? "Add pentamer" : ready ? "Add pentamer  <color=#AAA>one more; Start plays</color>" : "Add pentamer  <color=#AAA>one more, joining in</color>", true);
+        if (m_CapsidArrayRow != null)
+        {
+            bool canArray = m_Movie.canLayOutArray;
+            m_CapsidArrayRow.gameObject.SetActive(canArray);
+            SetRow(m_CapsidArrayRow, $"Capsid array  <color=#AAA>{TunnelMovie.k_ArrayCount} random</color>", canArray);
+        }
         var container = m_Movie.container;
         bool sphere = container != null && container.shape == TunnelContainer.Shape.Sphere;
         bool canChange = container != null && container.shape != TunnelContainer.Shape.SplatBox && m_Movie.prefabs != null;
@@ -977,10 +1078,15 @@ public class TunnelMoviePanel : MonoBehaviour
         m_Height = height;
     }
 
-    /// <summary>Set by Tunnel > Movie > Build 3D Movie: Poliovirus assembly's menu beside this one.</summary>
+    /// <summary>
+    /// Set by Tunnel > Movie > Build 3D Movie: Poliovirus assembly's menu beside this one (with its Capsid array row,
+    /// shown for Poliovirus assembly only: see <see cref="TunnelMovie.LayOutCapsidArray()"/>).
+    /// </summary>
     public void ConfigureAssembly(GameObject menu, Button original, Button cappedRow, Button add, Slider chargeLength, TMP_Text chargeLengthText,
-        Slider magnetStrength, TMP_Text magnetStrengthText, Button box = null, Button sphere = null)
+        Slider magnetStrength, TMP_Text magnetStrengthText, Button box = null, Button sphere = null, Button capsidArray = null, Button[] tubeRows = null)
     {
+        m_TubeRows = tubeRows ?? new Button[0];
+        m_CapsidArrayRow = capsidArray;
         m_BoxRow = box;
         m_SphereRow = sphere;
         m_AssemblyMenu = menu;
@@ -999,6 +1105,13 @@ public class TunnelMoviePanel : MonoBehaviour
         m_ClickMenu = menu;
         m_ClickSliders = sliders;
         m_ClickTexts = texts;
+    }
+
+    public void ConfigurePiezo(GameObject menu, Slider[] sliders, TMP_Text[] texts)
+    {
+        m_PiezoMenu = menu;
+        m_PiezoSliders = sliders;
+        m_PiezoTexts = texts;
     }
 
     public void ConfigureLeaderboard(Button header, GameObject body, TMP_Text text)

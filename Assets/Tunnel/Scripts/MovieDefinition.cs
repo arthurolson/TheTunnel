@@ -21,7 +21,7 @@ public enum MovieColourEffect : byte
 /// binding time), how a receptor shows what is bound to it (its colour), the magnification its molecules are made at
 /// (choosing it sets the Molecules list's Magnification to it), and, for a movie someone made with the New movie menu,
 /// how many of each fill the container and the container's medium and heat to start with.
-/// The eight built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly, HK97 assembly, Chiral separation, Click reaction and Click DNA labelling) are always there; the ones people make
+/// The nine built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly, HK97 assembly, Chiral separation, Click reaction, Click DNA labelling and Piezo channel) are always there; the ones people make
 /// are stored on the host (see <see cref="MovieLibrary"/>) and shared with everyone.
 /// A movie can instead show a molecule's orbitals (<see cref="orbitals"/>, Atorvastatin orbitals): nothing binds; the
 /// molecule and one of its molecular orbitals are shown in the container, with their own menu (see
@@ -41,6 +41,7 @@ public class MovieDefinition
     public const string k_ChiralSeparationId = "chiral-separation";
     public const string k_ClickReactionId = "click-reaction";
     public const string k_ClickDnaLabellingId = "click-dna-labelling";
+    public const string k_PiezoChannelId = "piezo-channel";
 
     [Tooltip("Stays the same for the movie's life: 'antibody-action', 'ligand-binding' or 'user-...'.")]
     public string id;
@@ -91,11 +92,14 @@ public class MovieDefinition
     /// <summary>Whether pieces assemble in it (see <see cref="PentamerAssembly"/>); nothing binds to sites.</summary>
     public bool selfAssembly => !string.IsNullOrEmpty(assembles);
 
-    [Tooltip("A chemical reaction it shows instead of binding (CuAAC: the click reaction, see TunnelClick); empty for any other movie.")]
+    [Tooltip("What it shows instead of binding: CuAAC or CuAAC-DNA (the click reaction, see TunnelClick) or Piezo (a Piezo channel opening, see TunnelPiezo); empty for any other movie.")]
     public string reaction;
 
     /// <summary>Whether it shows the click reaction (azides and alkynes joining into triazoles, see <see cref="TunnelClick"/>); nothing binds to sites.</summary>
-    public bool clicks => !string.IsNullOrEmpty(reaction);
+    public bool clicks => !string.IsNullOrEmpty(reaction) && reaction.StartsWith(TunnelClick.k_Reaction, StringComparison.Ordinal);
+
+    /// <summary>Whether it shows a Piezo channel opening as its membrane is stretched (see <see cref="TunnelPiezo"/>); nothing binds to sites.</summary>
+    public bool piezo => reaction == TunnelPiezo.k_Reaction;
 
     /// <summary>Antibodies (IGG) binding the viruses' sites; each virus shifts toward green as its sites are taken.</summary>
     public static MovieDefinition AntibodyAction => new()
@@ -147,8 +151,8 @@ public class MovieDefinition
     /// Poliovirus capsid pentamers in the container, moved by its heat (or shaken), coming together into the intact
     /// 12-pentamer capsid by the magnets in their rim walls: "+" and "−" attract, like charges repel, and two pentamers
     /// that meet the right way round stay together for the hold time (the second slider), then only their magnets hold
-    /// them. The first slider is the charges' size. Start puts 12 in an empty container. At ×5 a pentamer is 16 cm
-    /// across and the capsid 30 cm.
+    /// them. The first slider is the charges' size. Start puts 12 in an empty container (opened to 60 cm to find room,
+    /// then closing in to 42 cm, where they come together fastest). At ×5 a pentamer is 16 cm across and the capsid 30 cm.
     /// </summary>
     public static MovieDefinition PoliovirusAssembly => new()
     {
@@ -248,23 +252,43 @@ public class MovieDefinition
         colour = new Color(0.5f, 1f, 0.45f, 1f),
     };
 
-    /// <summary>The eight built-in movies, in the order the menu lists them.</summary>
-    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly, ChiralSeparation, ClickReaction, ClickDnaLabelling };
+    /// <summary>
+    /// Piezo channel: Ardem Patapoutian's touch sensor (Nobel Prize in Physiology or Medicine 2021). One mouse Piezo1 in a
+    /// patch of membrane; stretching the membrane (the Tension slider, or pushing the glass probe into it) flattens the
+    /// channel from its curved to its flattened structure (PDB 7WLT, 7WLU), its pore opens, sodium and calcium ions come
+    /// in, and enough of them make a nerve signal. The check row is "Piezo1 present" (off: the gene silenced). Start
+    /// puts 24 ions above the membrane (the Piezo menu sets how many). See <see cref="TunnelPiezo"/>.
+    /// </summary>
+    public static MovieDefinition PiezoChannel => new()
+    {
+        id = k_PiezoChannelId,
+        name = "Piezo channel",
+        builtIn = true,
+        receptor = "",
+        binder = "",
+        reaction = TunnelPiezo.k_Reaction,
+        receptors = 1,
+        binders = TunnelPiezo.k_DefaultIons,
+        colour = new Color(0.36f, 0.66f, 1f, 1f),
+    };
+
+    /// <summary>The nine built-in movies, in the order the menu lists them.</summary>
+    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly, ChiralSeparation, ClickReaction, ClickDnaLabelling, PiezoChannel };
 
     /// <summary>Whether this id is a built-in movie's (they can't be deleted).</summary>
     public static bool IsBuiltInId(string id) => id == k_AntibodyActionId || id == k_LigandBindingId || id == k_AtorvastatinOrbitalsId || id == k_PoliovirusAssemblyId
-        || id == k_HK97AssemblyId || id == k_ChiralSeparationId || id == k_ClickReactionId || id == k_ClickDnaLabellingId;
+        || id == k_HK97AssemblyId || id == k_ChiralSeparationId || id == k_ClickReactionId || id == k_ClickDnaLabellingId || id == k_PiezoChannelId;
 
     /// <summary>Whether a molecule with binding sites takes part in this movie as its receptor.</summary>
     public bool Includes(CapsidSites capsid)
     {
-        if (capsid == null || showsOrbitals || selfAssembly || clicks || capsid.pocket != pocket || !Same(capsid.binds, binder))
+        if (capsid == null || showsOrbitals || selfAssembly || clicks || piezo || capsid.pocket != pocket || !Same(capsid.binds, binder))
             return false;
         return string.IsNullOrEmpty(receptor) || Same(CapsidSites.MoleculeName(capsid.gameObject), receptor);
     }
 
     /// <summary>Whether a molecule is this movie's binder (by its name in the Molecules list).</summary>
-    public bool IsBinder(GameObject molecule) => molecule != null && !showsOrbitals && !selfAssembly && !clicks && Same(CapsidSites.MoleculeName(molecule), binder);
+    public bool IsBinder(GameObject molecule) => molecule != null && !showsOrbitals && !selfAssembly && !clicks && !piezo && Same(CapsidSites.MoleculeName(molecule), binder);
 
     static bool Same(string a, string b) => string.Equals(a ?? "", b ?? "", StringComparison.OrdinalIgnoreCase);
 
