@@ -6,16 +6,32 @@ Our own diagrams; nothing is copied from a paper or a web page. The facts and wh
 """
 import json, math, os, struct, subprocess, sys
 import numpy as np
+from make_meshes import COLOUR
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOYS = os.path.join(HERE, "../../Assets/Molecules/proteins")
 W, H = 1920, 1080
 BG, FG, DIM, CARD = "#0e1726", "#f2f4f8", "#9aa7bd", "#152238"
-BLUE, TEAL = "#7cacf0", "#70cec8"            # folded transthyretin
+WHOLE, PAIR, SINGLE = "#faba3a", "#f89c2c", "#f38024"   # folded transthyretin, as in the movie (TunnelTransthyretin's
+                                             # k_Whole, k_Pair, k_Single): more orange as its copies part
 ORANGE = "#f0681c"                           # misfolded, amyloid
+BLUE = "#7cacf0"                             # the brain's side of the wall
 LIME = "#bef53c"                             # tafamidis
 GOLD = "#ffd76a"
 FONT = "Helvetica Neue, Helvetica, Arial, sans-serif"
+
+
+def linear(c):
+    c = np.asarray(c, float) / 255
+    return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+
+
+def srgb(c):
+    return np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 0) ** (1 / 2.4) - .055) * 255
+
+
+def rgb(colour):
+    return [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
 
 
 def esc(s):
@@ -127,8 +143,18 @@ def ribbon(path):
         v = doc["bufferViews"][a["bufferView"]]
         return np.frombuffer(data, dtype, a["count"] * k, v["byteOffset"]).reshape(-1, k)
     c = get(2, "u1", 4)[:, :3] / 255
-    c = np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055) * 255
+    c = srgb(c)
+    for copy in COLOUR.values():                  # the toys have a colour for each copy; here all are the movie's
+        c[np.abs(c - copy).max(1) < 4] = rgb(WHOLE)
     return get(0, "<f4", 3), get(1, "<f4", 3), c, get(3, "<u4", 1).reshape(-1, 3)
+
+
+def tinted(name, colour):
+    """One of the movie's folded shapes turned from whole to another colour, as the movie does it."""
+    P, N, C, T = M[name]
+    C = C.copy()
+    C[:, :3] = srgb(linear(C[:, :3]) * linear(rgb(colour)) / linear(rgb(WHOLE))).clip(0, 255)
+    return P, N, C, T
 
 
 def moved(part, by=(0, 0, 0), turn=None):
@@ -153,9 +179,9 @@ def fibril(layers):
 def disease():
     s = Svg("When a good protein goes wrong", "Transthyretin (TTR) and the amyloid diseases",
             "shapes: PDB 2QGB (transthyretin), 9PX6 (amyloid from a patient's heart, 2026) · Kelly lab, Scripps Research")
-    s.rect(80, 240, 850, 400, CARD, BLUE)
+    s.rect(80, 240, 850, 400, CARD, WHOLE)
     s.model([M["Tetramer"]], rot(12, 25, 0), 250, 440, 3.6)
-    s.text(430, 305, "Transthyretin", 44, BLUE, "bold")
+    s.text(430, 305, "Transthyretin", 44, WHOLE, "bold")
     s.lines(430, 360, ["Four copies of one protein,", "held together. Made mostly", "by the liver, it carries", "vitamin A (with a partner", "protein) and some thyroid", "hormone in our blood."], 32)
     s.rect(990, 240, 850, 400, CARD, ORANGE)
     s.model(fibril(30), rot(14, 38, 0), 1182, 440, 1.75)
@@ -180,17 +206,17 @@ def slow_step():
     y = 400
     v = rot(12, 25, 0)
     s.model([M["Tetramer"]], v, 250, y, 3.0)
-    s.model([M["Dimer 0"]], v, 690, y - 75, 3.0)
-    s.model([M["Dimer 1"]], v, 690, y + 75, 3.0)
+    s.model([tinted("Dimer 0", PAIR)], v, 690, y - 75, 3.0)
+    s.model([tinted("Dimer 1", PAIR)], v, 690, y + 75, 3.0)
     for i, (dx, dy) in enumerate(((-52, -70), (52, -70), (-52, 70), (52, 70))):
-        s.model([M[f"Copy {i}"]], v, 1010 + dx, y + dy, 2.6)
+        s.model([tinted(f"Copy {i}", SINGLE)], v, 1010 + dx, y + dy, 2.6)
     s.model([M["Misfolded"]], rot(10, 20, 0), 1290, y, 3.0)
     s.model(fibril(34), rot(14, 38, 0), 1665, y, 1.9)
     s.arrow(400, y, 565, y, GOLD, 14, 44)
     s.text(482, y - 62, "SLOW", 40, GOLD, "bold", "middle")
     for a, b in ((810, 885), (1130, 1205), (1372, 1447)):
         s.arrow(a, y, b, y, FG, 6, 24)
-    for x, a, b, c in ((250, "four together", "safe", BLUE), (690, "two pairs", "", FG), (1010, "single copies", "", FG), (1290, "misfolded", "drawn, not a structure", ORANGE), (1665, "amyloid", "", ORANGE)):
+    for x, a, b, c in ((250, "four together", "safe", WHOLE), (690, "two pairs", "", PAIR), (1010, "single copies", "", SINGLE), (1290, "misfolded", "drawn, not a structure", ORANGE), (1665, "amyloid", "", ORANGE)):
         s.text(x, 590, a, 32, c, "bold", "middle")
         s.text(x, 626, b, 26, DIM, "normal", "middle")
     s.rect(80, 670, 850, 310, CARD, GOLD)
@@ -252,8 +278,8 @@ def tafamidis():
             "structure: PDB 3TCT · Bulawa et al., PNAS 109:9629 (2012) · Kelly lab, scripps.edu/kelly · Berk et al., JAMA 310:2658 (2013)")
     s.rect(80, 230, 850, 500, CARD)
     s.model([R["tafamidis"]], rot(0, 0, 0), 505, 482, 6.3)
-    s.text(110, 290, "one pair", 32, BLUE, "bold")
-    s.text(110, 700, "the other pair", 32, TEAL, "bold")
+    s.text(110, 290, "one pair", 32, WHOLE, "bold")
+    s.text(110, 700, "the other pair", 32, WHOLE, "bold")
     s.text(900, 700, "tafamidis, in both sites", 32, LIME, "bold", "end")
     s.rect(990, 230, 850, 500, CARD)
     s.text(1020, 290, "The drug: a small, flat molecule", 36, LIME, "bold")
