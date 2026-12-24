@@ -18,6 +18,7 @@ stabilizers".
   Copy the result to ~/Library/Application Support/MGL/TheTunnel/Saved States/<id>.json, with <id>.txt holding its name
   and summary. Never adb-push a state to a headset whose app folder has github-token.txt: it would publish it to the
   public TheTunnelAsset repository.
+- `add_to_state.py`: adds that fifth segment to another saved state; it made "State 9 + transthyretin" from State 9.
 
 All the drawings are our own; no image or text is copied from a paper or a web page.
 
