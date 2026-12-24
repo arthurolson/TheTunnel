@@ -505,7 +505,12 @@ What has been built, what is in progress, and where each build is. Updated as wo
 - "State 9" (20261221-205413-9pu, kept in Docs/ClickChemistry): the user's own save of the tunnel on yellow-dots, 21.12.2026,
   from 19.12.2026.1. Four segments with the click slides, Click reaction, Click DNA labelling and the atorvastatin orbitals;
   it was saved before Piezo and transthyretin, so it has neither. "State 9 + transthyretin" (20261224-113000-s9t, in
-  Docs/Transthyretin with add_to_state.py) is the same with the transthyretin wall in a fifth segment; put back in the Editor.
+  Docs/Transthyretin with add_to_state.py) is the same with the transthyretin wall in a fifth segment; put back in the Editor. "State 10"
+  (20261224-181601-y4p, in Docs/Transthyretin) is the user's own save on home-set, 24.12.2026, from 23.12.2026.3: the
+  Transthyretin state with Click DNA labelling added. In it the four signs of segments 4 and 5 stand 1.3 to 2 m outside
+  their wall, turned 7.55 degrees about the tunnel's start: it looks as if they came off it while the tunnel was being
+  turned (the boxes, slides and first segment's signs kept to theirs). Likely a bug in how signs ride with a wall
+  (TunnelSign.RideWithWall reads the smoothed transform, which lags); not yet reproduced or fixed.
 - Four Viewer images of our own (Docs/ClickChemistry/click_images.py, 1920x1080, in StreamingAssets/Viewer/Images): the
   idea and its criteria, a timeline, the reaction (Huisgen's slow 1,4 + 1,5 mixture, copper's fast 1,4 only,
   copper-free strained rings) and its uses. Every fact is from the Nobel Committee's press release, popular information
