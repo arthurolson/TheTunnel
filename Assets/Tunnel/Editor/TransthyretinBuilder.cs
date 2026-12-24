@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -8,8 +9,8 @@ using UnityEngine;
 /// <see cref="MovieDefinition.TafamidisTransthyretin"/>) on the Box and Sphere containers, so it can be chosen on their
 /// 3D movie menu. Its shapes come from Docs/Transthyretin/ttr_meshes.bin (made by Docs/Transthyretin/make_meshes.py from
 /// PDB 2QGB, 3TCT and 9PX6) and go into Assets/Tunnel/Movie/Transthyretin/Transthyretin Meshes.asset, with a whole
-/// amyloid fibril built up from its one layer. Drawn with the Atorvastatin orbitals' vertex-colour material; the graph's
-/// background and lines are two unlit materials made here, the flash is Click Flash.mat.
+/// amyloid fibril built up from its one layer. Drawn with the Atorvastatin orbitals' vertex-colour material, and
+/// Transthyretin Fade.mat (Tunnel/Model Fade) for a shape fading into another; the graph's background and lines are two unlit materials made here, the flash is Click Flash.mat.
 /// Runs from Tunnel > Movie > Build Transthyretin; Build Containers adds it too.
 /// </summary>
 static class TransthyretinBuilder
@@ -68,7 +69,7 @@ static class TransthyretinBuilder
         if (made == null)
             return false;
         var meshes = LoadMeshes();
-        if (meshes.Count == 0)
+        if (made.Keys.Any(name => !meshes.ContainsKey(name)))
         {
             SaveMeshes(made);
             meshes = LoadMeshes();
@@ -79,6 +80,8 @@ static class TransthyretinBuilder
         var so = new SerializedObject(ttr);
         so.FindProperty("m_Material").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(k_ModelMaterialPath);
         so.FindProperty("m_FlashMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(k_FlashMaterialPath);
+        so.FindProperty("m_FadeMaterial").objectReferenceValue = FadeMaterial();
+        so.FindProperty("m_ScalePerSide").floatValue = TunnelTransthyretin.k_ScalePerSide;
         so.FindProperty("m_GraphMaterial").objectReferenceValue = UnlitMaterial("Amyloid Graph", new Color(0.05f, 0.08f, 0.12f, 1f));
         so.FindProperty("m_LineMaterial").objectReferenceValue = UnlitMaterial("Amyloid Line", new Color(1f, 0.54f, 0.24f, 1f));
         void Meshes(string property, params string[] names)
@@ -95,6 +98,7 @@ static class TransthyretinBuilder
         so.FindProperty("m_Drug").objectReferenceValue = meshes["Tafamidis"];
         so.FindProperty("m_Fibril").objectReferenceValue = meshes["Fibril"];
         so.FindProperty("m_FibrilEnd").objectReferenceValue = meshes["Fibril end"];
+        so.FindProperty("m_FibrilLayer").objectReferenceValue = meshes["Fibril layer"];
         void Vectors(string property, Vector3[] values)
         {
             var list = so.FindProperty(property);
@@ -175,7 +179,6 @@ static class TransthyretinBuilder
         places.rise = reader.ReadSingle();
         places.twist = reader.ReadSingle();
         meshes["Fibril"] = Fibril(meshes["Fibril layer"], places.rise, places.twist);
-        meshes.Remove("Fibril layer");
         return (meshes, places);
     }
 
@@ -270,6 +273,26 @@ static class TransthyretinBuilder
             old.SetTriangles(mesh.GetTriangles(i), i);
         old.RecalculateBounds();
         old.UploadMeshData(false);
+    }
+
+    // The molecules' own look (Orbital Model.mat's settings), see-through by its tint's alpha.
+    static Material FadeMaterial()
+    {
+        EnsureFolder();
+        string path = $"{k_Folder}/Transthyretin Fade.mat";
+        var shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Tunnel/Shaders/ModelFade.shader");
+        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            material = new Material(shader) { name = "Transthyretin Fade" };
+            AssetDatabase.CreateAsset(material, path);
+        }
+        material.shader = shader;
+        var model = AssetDatabase.LoadAssetAtPath<Material>(k_ModelMaterialPath);
+        foreach (string setting in new[] { "_Ambient", "_Highlight", "_Shininess" })
+            material.SetFloat(setting, model.GetFloat(setting));
+        EditorUtility.SetDirty(material);
+        return material;
     }
 
     // URP Unlit, opaque, seen from both sides (each line sets its own colour).

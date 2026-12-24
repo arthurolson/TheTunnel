@@ -637,10 +637,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TunnelTransthyretin
   ShowTopMostFoldoutHeaderGroup: 1
-  m_ScalePerSide: 0.0018
+  m_ScalePerSide: 0.00198
   m_Speed: 0.22
   m_Material: {fileID: 2100000, guid: 55cb5215356ad4ae99f05b61407ba27d, type: 2}
   m_FlashMaterial: {fileID: 2100000, guid: a2bc349ac110248b5b8742ea69ed0474, type: 2}
+  m_FadeMaterial: {fileID: 2100000, guid: a7fa6f62e5d63461380ac822075be9d2, type: 2}
   m_GraphMaterial: {fileID: 2100000, guid: ed1d5f092044d4bfaae8149f518d29ae, type: 2}
   m_LineMaterial: {fileID: 2100000, guid: 9197d62df1c5549c6a0ee2f68bacfe39, type: 2}
   m_Tetramers:
@@ -660,6 +661,7 @@ MonoBehaviour:
   m_Drug: {fileID: 7065327729316542291, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
   m_Fibril: {fileID: -506871605097455079, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
   m_FibrilEnd: {fileID: 3301775524436651255, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
+  m_FibrilLayer: {fileID: 1755412867649455893, guid: a1a8b40f5ae5648689a78676af026b1a, type: 2}
   m_SitePlaces:
   - {x: 10.4368725, y: 0.28997165, z: -0.24430141}
   - {x: -10.4368725, y: -0.28997165, z: -0.24430141}

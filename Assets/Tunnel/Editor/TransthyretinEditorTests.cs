@@ -15,10 +15,11 @@ using Setting = TunnelTransthyretin.Setting;
 /// <item>choosing it turns tafamidis off (the check row says so), brings out its menu with four sliders, and shows
 /// transthyretin and a short piece of amyloid before Start; the graph stands above the box;</item>
 /// <item>Start: a transthyretin falls apart into two pairs, four copies, four misfolded ones, and the amyloid grows by
-/// four; a new transthyretin takes its place; everything stays inside the box;</item>
+/// four, each step fading into the next; a new transthyretin takes its place; everything stays inside the box;</item>
 /// <item>tafamidis let in goes into the sites, at most two on each, and is counted right; one holding it falls apart 25
 /// times less often; one brought to a site by hand goes in; taken away, all of it goes;</item>
 /// <item>one that falls apart all the same lets its tafamidis go;</item>
+/// <item>once the amyloid fills the floor nothing more falls apart, and the menu says it is full and to play again;</item>
 /// <item>Play again starts from the first amyloid and keeps the run before on the graph; the sliders change what is
 /// there; choosing another movie takes it all away;</item>
 /// <item>in a session, the host shares every molecule and the graph.</item>
@@ -103,14 +104,17 @@ static class TransthyretinEditorTests
             yield return null;
     }
 
-    // Waits up to 'seconds' until 'done' is true; 'each' runs every frame meanwhile.
+    // Waits up to 'seconds' until 'done' is true; 'each' runs every frame meanwhile. The seconds are the movie's own: a
+    // frame moves it on by 0.05 s at most, so a slow Editor (in the background, on battery) makes it slower too. Never
+    // longer than two minutes by the clock.
     static IEnumerator Until(System.Func<bool> done, float seconds, System.Action each = null)
     {
-        float end = Time.realtimeSinceStartup + seconds;
-        while (Time.realtimeSinceStartup < end && !done())
+        float ran = 0f, end = Time.realtimeSinceStartup + 120f;
+        while (ran < seconds && Time.realtimeSinceStartup < end && !done())
         {
             each?.Invoke();
             yield return null;
+            ran += Mathf.Min(Time.deltaTime, 0.05f);
         }
     }
 
@@ -173,21 +177,27 @@ static class TransthyretinEditorTests
         int before = ttr.amyloid, fell = ttr.fallenApart, heard = ttr.fallsHeard;
         ttr.FallApartNow(ttr.particles.First(p => p.kind == (byte)Kind.Tetramer).id);
         Check(ttr.Count(Kind.Dimer) == 2 && ttr.fallenApart == fell + 1 && ttr.fallsHeard == heard + 1, on + "one falls apart into its two pairs, and it is heard");
-        int copies = 0, misfolded = 0;
+        int copies = 0, misfolded = 0, folding = 0, leaving = 0, arriving = 0;
         float worst = 0f;
         void Watch()
         {
             copies = Mathf.Max(copies, ttr.Count(Kind.Copy));
             misfolded = Mathf.Max(misfolded, ttr.Count(Kind.Misfolded));
+            folding = Mathf.Max(folding, ttr.fading.folding);
+            leaving = Mathf.Max(leaving, ttr.fading.leaving);
+            arriving = Mathf.Max(arriving, ttr.fading.arriving);
             foreach (var p in ttr.particles)
                 worst = Mathf.Max(worst, ball ? p.position.magnitude : Mathf.Max(Mathf.Abs(p.position.x), Mathf.Max(Mathf.Abs(p.position.y), Mathf.Abs(p.position.z))));
         }
         int falls() => ttr.fallenApart - fell;
-        yield return Until(() => ttr.amyloid >= before + 4, 15f, Watch);
+        yield return Until(() => ttr.amyloid >= before + 4, 30f, Watch);
         Check(copies >= 2 && misfolded >= 1, on + $"the pairs part into copies (up to {copies} at once), which lose their shape (up to {misfolded})");
         Check(ttr.amyloid >= before + 4 && ttr.amyloid <= before + 4 * falls(), on + $"and join the amyloid: {before} copies, now {ttr.amyloid} ({falls()} fell apart)");
         yield return Frames(2);
         Check(ttr.layersShown == ttr.amyloid, on + $"drawn as {ttr.layersShown} layers");
+        yield return Until(() => ttr.fading == (0, 0, 0), 4f, Watch);
+        Check(folding >= 1 && leaving >= 1 && arriving >= 1, on + $"each step fades into the next: up to {folding} losing their shape at once, {leaving} joining, {arriving} new layers");
+        Check(ttr.fading == (0, 0, 0) && ttr.layersShown == ttr.amyloid, on + "and nothing is left half faded");
         yield return Until(() => ttr.Count(Kind.Tetramer) == TunnelTransthyretin.k_DefaultTetramers, 6f, Watch);
         Check(ttr.Count(Kind.Tetramer) == TunnelTransthyretin.k_DefaultTetramers, on + "a new transthyretin takes its place");
         Check(worst < 0.225f, on + $"everything stays inside ({worst * 100f:0.0} cm from the middle at most, of 22.5)");
@@ -252,6 +262,18 @@ static class TransthyretinEditorTests
             Check(ttr.Get(Setting.Transthyretin) == 3 && ttr.Count(Kind.Tetramer) == 3, on + "the Transthyretin slider at 3 leaves three");
         }
         yield return Until(() => ttr.graphPoints.now > 7, 6f);
+
+        // The amyloid fills the floor: from Start it gets there by fours, stops, and says so.
+        Check((TunnelTransthyretin.k_MaxLayers - TunnelTransthyretin.k_Seed) % 4 == 0, on + "from Start, the amyloid can be filled by fours");
+        yield return Until(() => ttr.Count(Kind.Dimer) + ttr.Count(Kind.Copy) + ttr.Count(Kind.Misfolded) == 0 && ttr.Count(Kind.Tetramer) > 0, 12f);
+        ttr.AmyloidNow(TunnelTransthyretin.k_MaxLayers - 4);
+        ttr.Set(Setting.Unsteady, 100);
+        yield return Until(() => ttr.full, 25f);
+        int fellBy = ttr.fallenApart;
+        Check(ttr.full && ttr.amyloid == TunnelTransthyretin.k_MaxLayers, on + $"the last four fill it ({ttr.amyloid} of {TunnelTransthyretin.k_MaxLayers} copies)");
+        yield return new WaitForSecondsRealtime(4f);
+        Check(ttr.fallenApart == fellBy && ttr.amyloid == TunnelTransthyretin.k_MaxLayers, on + "then nothing more falls apart");
+        Check(Labels().Contains("The amyloid fills the floor. Play again"), on + "and the menu says it is full, and to play again");
         movie.PlayAgain();
         yield return Frames(3);
         Check(movie.state == TunnelMovie.State.Playing && ttr.amyloid == TunnelTransthyretin.k_Seed && ttr.fallenApart == 0 && ttr.graphPoints.before > 5 && ttr.graphPoints.now <= 2,

@@ -30,6 +30,10 @@ All the drawings are our own; no image or text is copied from a paper or a web p
 - The channel tafamidis goes into is drawn wider than it is (5.2 Å from its middle to its wall; in the real one an atom
   comes within 2.9 Å), so that tafamidis can be seen in it. Loose tafamidis is drawn twice its size, and taken sites glow.
 - The crystal shows tafamidis two ways round in each site; one is drawn.
+- Colours: in the movie every folded copy is the same yellow-orange, a little darker along the seams where copies meet.
+  Pairs are more orange, single copies more still, and the misfolded copy and the amyloid deep orange: it shows how far
+  a copy has gone, not anything measured. A folded copy fades into the misfolded one, and that into a new layer of the
+  amyloid; how the chain really refolds isn't known. The slides and the toys keep a colour for each copy (blues, teals).
 - Rates are for watching, not measured. At the starting settings each transthyretin falls apart after about
   30 seconds on average; the real one lasts far longer. With one site taken it falls apart 25 times less
   often, with both 50 times. The second site takes tafamidis less readily than the first, as in life, but by less.

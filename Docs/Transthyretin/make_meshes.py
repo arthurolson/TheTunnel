@@ -26,11 +26,14 @@ from scipy.spatial.transform import Rotation
 
 GRID, SIGMA, LEVEL = 2.9, 2.1, 0.55   # Å per grid step, how far each atom spreads, the surface's level
 RISE, TWIST = 4.85, -1.26             # per layer of the fibril (9PX6, _em_helical_entity)
-# Blues and teals: folded transthyretin (one pair of shades for each dimer). Orange: misfolded, and amyloid. Lime: tafamidis.
+# The movie: every folded copy the same yellow-orange (TunnelTransthyretin turns it more orange as it comes apart: its
+# k_Whole is FOLDED), a little darker along the seams where copies meet. Orange: misfolded, and amyloid. Lime: tafamidis.
+FOLDED, SEAM = (250, 186, 58), .55
+# The toys: a colour for each copy, blues for one dimer and teals for the other.
 CHAINS = ["A", "B", "A-2", "B-2"]
 COLOUR = {"A": (58, 112, 205), "B": (124, 172, 240), "A-2": (24, 146, 150), "B-2": (112, 206, 200)}
-AMYLOID, AMYLOID_END = (240, 104, 28), (255, 176, 66)
-MISFOLDED = (246, 128, 44)
+AMYLOID, AMYLOID_END = (226, 84, 20), (246, 128, 44)
+MISFOLDED = (240, 108, 30)
 LIME = (190, 245, 60)
 DRUG = {"C": LIME, "O": (240, 70, 50), "N": (60, 90, 240), "CL": (40, 170, 60)}
 HELIX = [(74, 82)]
@@ -433,9 +436,21 @@ def main(source, out):
     near = cKDTree(xyz(apo)).query(channel)[0]
     print("the channel's room, 5 to 39 Å out:", near[:35:4].round(1))
     surfaces = {c: smooth_surface(xyz([a for a in apo if a["chain"] == c]), (channel, 5.2)) for c in CHAINS}
-    parts = {c: mesh(*surfaces[c], COLOUR[c]) for c in CHAINS}
+    parts = {c: mesh(*surfaces[c], FOLDED) for c in CHAINS}
+    # Copies together, each darker where it comes close to the next, so they can be told apart in one colour.
+    trees = {c: cKDTree(xyz([a for a in apo if a["chain"] == c]) * [1, 1, -1]) for c in CHAINS}
+    def together(chains):
+        shaded = []
+        for c in chains:
+            P, T, N, C = parts[c]
+            d = np.min([trees[o].query(P)[0] for o in chains if o != c], axis=0)
+            f = np.clip((d - 4.5) / 4.5, 0, 1)[:, None]
+            C = C.copy()
+            C[:, :3] = (C[:, :3] * (SEAM + (1 - SEAM) * f)).round()
+            shaded.append((P, T, N, C))
+        return join(shaded)
     print({c: (len(p[0]), len(p[1])) for c, p in parts.items()})
-    whole = join([parts[c] for c in CHAINS])
+    whole = together(CHAINS)
     centres = {c: xyz([a for a in apo if a["chain"] == c]).mean(0) for c in CHAINS}
     print("copies' centres:", {c: v.round(1).tolist() for c, v in centres.items()})
     print("size", (whole[0].max(0) - whole[0].min(0)).round())
@@ -481,8 +496,8 @@ def main(source, out):
         c = (m[0].max(0) + m[0].min(0)) / 2
         places.append(c)
         return (m[0] - c, *m[1:])
-    meshes["Dimer 0"] = centred(join([parts["A"], parts["B"]]))
-    meshes["Dimer 1"] = centred(join([parts["A-2"], parts["B-2"]]))
+    meshes["Dimer 0"] = centred(together(["A", "B"]))
+    meshes["Dimer 1"] = centred(together(["A-2", "B-2"]))
     for i, c in enumerate(CHAINS):
         meshes[f"Copy {i}"] = centred(parts[c])
     meshes["Misfolded"] = tangle()

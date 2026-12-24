@@ -13,11 +13,12 @@ using Random = UnityEngine.Random;
 /// The Tafamidis and transthyretin movie in a container (chosen on the 3D movie menu's picker, see
 /// <see cref="MovieDefinition.TafamidisTransthyretin"/>): how the drug from Jeffery W. Kelly's lab at Scripps Research
 /// prevents transthyretin amyloidosis.
-/// Transthyretin (TTR) drifts about as it does in the blood: four copies of one protein held together, in two pairs (one
-/// pair blue, one teal; the surface of PDB 2QGB). Now and then one falls apart, first into its two pairs and then into
-/// single copies: the slow step that sets the pace of the disease. A single copy loses its shape (orange) and joins an
-/// amyloid fibril on the container's floor, one more layer of it (the fold seen in patients' hearts, PDB 9PX6). A new
-/// transthyretin soon takes the lost one's place, as the liver keeps making it.
+/// Transthyretin (TTR) drifts about as it does in the blood: four copies of one protein held together, all the same
+/// yellow-orange, with a darker seam where they meet (the surface of PDB 2QGB). Now and then one falls apart, first into
+/// its two pairs and then into single copies: the slow step that sets the pace of the disease. They turn more orange as
+/// they go. A single copy fades into one that has lost its shape, which joins an amyloid fibril on the container's floor
+/// and fades into one more layer of it (the fold seen in patients' hearts, PDB 9PX6). A new transthyretin soon takes the
+/// lost one's place, as the liver keeps making it.
 /// The movie menu's check row lets tafamidis in: small lime molecules that go into the two sites between the pairs (PDB
 /// 3TCT), lighting them up. A transthyretin that holds one hardly ever falls apart, so hardly any new amyloid is made;
 /// the amyloid already there stays. Taken away again, the disease goes on.
@@ -40,8 +41,11 @@ public class TunnelTransthyretin : NetworkBehaviour
     /// <summary>How easily it falls apart (10 to 100: at the most, two and a half times as easily as usual) and how fast it all goes (%).</summary>
     public const int k_DefaultUnsteady = 40, k_DefaultSpeed = 50, k_MinPercent = 10, k_MaxPercent = 100;
 
-    /// <summary>The copies in the amyloid at Start, in one fibril at most, and in all.</summary>
-    public const int k_Seed = 6, k_LayersPerFibril = 80, k_Fibrils = 2, k_MaxLayers = k_LayersPerFibril * k_Fibrils;
+    /// <summary>
+    /// The copies in the amyloid at Start, in one fibril at most, and in all. Transthyretin adds four copies at a time,
+    /// so what Start leaves room for must be a number of fours, or the amyloid stops short and is never full.
+    /// </summary>
+    public const int k_Seed = 8, k_LayersPerFibril = 80, k_Fibrils = 2, k_MaxLayers = k_LayersPerFibril * k_Fibrils;
 
     /// <summary>The menu's settings.</summary>
     public enum Setting : byte { Transthyretin, Tafamidis, Unsteady, Speed }
@@ -56,7 +60,14 @@ public class TunnelTransthyretin : NetworkBehaviour
 
     // How long a pair stays together, and a single copy keeps its shape (seconds at the default speed), and how long
     // until a new transthyretin takes a lost one's place.
-    const float k_PairLasts = 1.6f, k_CopyLasts = 2.2f, k_NewAfter = 3f;
+    const float k_PairLasts = 2.6f, k_CopyLasts = 3.6f, k_NewAfter = 3f;
+
+    // How long a copy takes to fade into its misfolded shape, and that into a layer of the amyloid (seconds at the
+    // default speed).
+    const float k_FoldFade = 1.8f, k_JoinFade = 1.4f;
+
+    // Folded copies' colour in a whole transthyretin (the meshes' own: FOLDED in make_meshes.py), a pair and a single copy.
+    static readonly Color k_Whole = new Color32(250, 186, 58, 255), k_Pair = new Color32(248, 156, 44, 255), k_Single = new Color32(243, 128, 36, 255);
 
     // A free site draws tafamidis from this far (Å), and takes it this close to its mouth, which is this far along the
     // channel from the middle.
@@ -76,8 +87,11 @@ public class TunnelTransthyretin : NetworkBehaviour
     const float k_FibrilReach = 42f;
 
     [SerializeField]
-    [Tooltip("Metres per ångström, as a share of the container's smallest side (0.0018: 0.8 mm per Å in a 45 cm box, a transthyretin 6 cm across).")]
-    float m_ScalePerSide = 0.0018f;
+    [Tooltip("Metres per ångström, as a share of the container's smallest side (0.00198: 0.9 mm per Å in a 45 cm box, a transthyretin 7 cm across).")]
+    float m_ScalePerSide = k_ScalePerSide;
+
+    /// <summary>The scale the containers are built with (see TransthyretinBuilder).</summary>
+    public const float k_ScalePerSide = 0.00198f;
 
     [SerializeField]
     [Tooltip("Speed of a single copy at room temperature and the default speed, as a share of the container's smallest side per second.")]
@@ -85,6 +99,9 @@ public class TunnelTransthyretin : NetworkBehaviour
 
     [SerializeField] Material m_Material;
     [SerializeField] Material m_FlashMaterial;
+    [SerializeField]
+    [Tooltip("The molecules' look, see-through by its tint's alpha: for a shape fading into another.")]
+    Material m_FadeMaterial;
     [SerializeField] Material m_GraphMaterial;
     [SerializeField] Material m_LineMaterial;
 
@@ -98,6 +115,9 @@ public class TunnelTransthyretin : NetworkBehaviour
     [Tooltip("A whole fibril, its layers in the order they join (the middle one, then one at each end by turns), and the end it shows.")]
     Mesh m_Fibril;
     [SerializeField] Mesh m_FibrilEnd;
+    [SerializeField]
+    [Tooltip("One layer of the fibril, about its own middle: a new one, while it fades in.")]
+    Mesh m_FibrilLayer;
     [SerializeField] Vector3[] m_SitePlaces = new Vector3[2];
     [SerializeField] Quaternion[] m_SiteTurns = new Quaternion[2];
     [SerializeField] Vector3[] m_DimerPlaces = new Vector3[2];
@@ -165,6 +185,10 @@ public class TunnelTransthyretin : NetworkBehaviour
     {
         public GameObject go;
         public MeshFilter filter;
+        public MeshRenderer renderer;
+        public float turned; // how long it has been this kind here (for its colour)
+        public MeshRenderer old; // the folded copy it was, fading away over it
+        public float oldFor;
         public byte kind = 255, detail;
         public Vector3 position;
         public Quaternion rotation;
@@ -512,8 +536,8 @@ public class TunnelTransthyretin : NetworkBehaviour
         float side = Side();
         var turn = ViewTurn();
         float deep = Mathf.Abs((Quaternion.Inverse(turn) * half).z);
-        float up = sphere ? -0.22f * side : -half.y + 0.105f * side;
-        float z = (fibril == 0 ? -1f : 1f) * (sphere ? 0.11f * side : deep * 0.42f);
+        float up = sphere ? -0.17f * side : -half.y + 0.105f * side;
+        float z = (fibril == 0 ? -1f : 1f) * (sphere ? 0.1f * side : deep * 0.42f);
         return turn * new Vector3(0f, up, z);
     }
 
@@ -523,12 +547,11 @@ public class TunnelTransthyretin : NetworkBehaviour
     public static int LayerAt(int n) => n % 2 == 1 ? (n + 1) / 2 : -(n / 2);
 
     /// <summary>Where the next copy joins the amyloid (container's frame, metres).</summary>
-    public Vector3 Tip()
-    {
-        int next = Mathf.Min(amyloid, k_MaxLayers - 1);
-        int fibril = next / k_LayersPerFibril;
-        return FibrilMiddle(fibril) + ViewTurn() * Vector3.right * (LayerAt(next % k_LayersPerFibril) * m_Rise * Scale());
-    }
+    public Vector3 Tip() => LayerPlace(Mathf.Min(amyloid, k_MaxLayers - 1));
+
+    // Where the nth copy of the amyloid lies (container's frame, metres).
+    Vector3 LayerPlace(int n) =>
+        FibrilMiddle(n / k_LayersPerFibril) + ViewTurn() * Vector3.right * (LayerAt(n % k_LayersPerFibril) * m_Rise * Scale());
 
     // A place moved out of the fibrils, if it was in one (r: how far the molecule reaches).
     Vector3 OutOfFibrils(Vector3 position, float r)
@@ -741,7 +764,7 @@ public class TunnelTransthyretin : NetworkBehaviour
         m_Live.Add(new Live
         {
             p = new Particle { id = NextId(), kind = (byte)kind, detail = detail, position = whole.p.position + offset, rotation = whole.p.rotation },
-            velocity = whole.velocity + offset.normalized * ThermalSpeed(kind) * 0.8f,
+            velocity = whole.velocity + offset.normalized * ThermalSpeed(kind) * 0.5f,
             spin = whole.spin + Random.onUnitSphere * 0.6f,
             left = lasts,
         });
@@ -834,10 +857,11 @@ public class TunnelTransthyretin : NetworkBehaviour
             if (Time.unscaledTime >= live.heldUntil)
             {
                 // Drawn more the longer it has drifted, so it always gets there.
-                float draw = Mathf.Clamp01(live.age / 4f);
+                float draw = Mathf.Clamp01((live.age - k_FoldFade * 0.5f) / 4f);
                 live.velocity = Vector3.Lerp(live.velocity, toTip.normalized * speed * 1.8f, 1f - Mathf.Exp(-dt * Pace() * (0.6f + 3f * draw)));
             }
-            if (d > 24f * Scale())
+            // (not before it has lost its shape for all to see)
+            if (d > 24f * Scale() || live.age < k_FoldFade)
                 continue;
             m_Live.RemoveAt(i);
             SetAmyloid(m_LayersHere + 1, m_FallenHere);
@@ -1124,6 +1148,9 @@ public class TunnelTransthyretin : NetworkBehaviour
             if (s.go != null)
                 Destroy(s.go);
         m_Shown.Clear();
+        Clear(m_Leaving);
+        Clear(m_Arriving);
+        m_LastAmyloid = -1;
         for (int f = 0; f < k_Fibrils; f++)
         {
             if (m_FibrilShown[f] != null)
@@ -1153,11 +1180,14 @@ public class TunnelTransthyretin : NetworkBehaviour
                 ShowOne(p, t, scale);
         foreach (var id in m_Gone)
         {
+            if (m_Shown[id].kind == (byte)Kind.Misfolded)
+                FadeIntoAmyloid(m_Shown[id]);
             if (m_Shown[id].go != null)
                 Destroy(m_Shown[id].go);
             m_Shown.Remove(id);
         }
         Holding(t);
+        ShowJoining(t, scale);
         ShowFibrils(t, scale);
         ShowFlashes(t, scale);
         ShowGraph(t);
@@ -1186,9 +1216,54 @@ public class TunnelTransthyretin : NetworkBehaviour
         }
         // A new one grows to its size.
         s.pulse = Mathf.Max(0f, s.pulse - Time.deltaTime * 2f);
-        float size = scale * (1f - s.pulse * s.pulse) * (p.kind == (byte)Kind.Drug ? k_FreeDrugSize : 1f);
+        float size = scale * (1f - s.pulse * s.pulse) * (p.kind == (byte)Kind.Drug ? k_FreeDrugSize : 1f) * Turn(p, s);
         s.go.transform.SetPositionAndRotation(t.position + t.rotation * s.position, t.rotation * s.rotation);
         s.go.transform.localScale = Vector3.one * Mathf.Max(size, scale * 0.02f);
+    }
+
+    // The time that passes for colours and fades: the movie's own, stopped while it is paused.
+    float Flow() => m_Movie != null && m_Movie.state == TunnelMovie.State.Paused ? 0f : Mathf.Min(Time.deltaTime, 0.05f) * Mathf.Max(0.2f, Pace());
+
+    static readonly int k_Tint = Shader.PropertyToID("_Color");
+
+    // Turns a folded copy's own yellow-orange into another colour, and lets this much of it show.
+    void Tint(MeshRenderer renderer, Color colour, float alpha)
+    {
+        Color to = colour.linear, own = k_Whole.linear;
+        Show(renderer, new Vector4(to.r / own.r, to.g / own.g, to.b / own.b, alpha));
+    }
+
+    void Show(MeshRenderer renderer, Vector4 tint)
+    {
+        m_Block ??= new MaterialPropertyBlock();
+        m_Block.Clear();
+        m_Block.SetVector(k_Tint, tint);
+        renderer.SetPropertyBlock(m_Block);
+    }
+
+    // What comes apart turns more orange step by step: a pair from a whole transthyretin's colour, a single copy from a
+    // pair's; and the copy that loses its shape fades away over the misfolded one, which grows to its size inside it.
+    // Returns that size (1 for all others).
+    float Turn(Particle p, Shown s)
+    {
+        s.turned += Flow();
+        if (p.kind == (byte)Kind.Dimer)
+            Tint(s.renderer, Color.Lerp(k_Whole, k_Pair, s.turned / (k_PairLasts * 0.7f)), 1f);
+        else if (p.kind == (byte)Kind.Copy)
+            Tint(s.renderer, Color.Lerp(k_Pair, k_Single, s.turned / (k_CopyLasts * 0.6f)), 1f);
+        if (s.old == null)
+            return 1f;
+        s.oldFor += Flow();
+        float k = Mathf.Clamp01(s.oldFor / k_FoldFade), size = Mathf.Lerp(0.7f, 1f, Mathf.SmoothStep(0f, 1f, k));
+        if (k >= 1f)
+        {
+            Destroy(s.old.gameObject);
+            s.old = null;
+            return 1f;
+        }
+        s.old.transform.localScale = Vector3.one / size;
+        Tint(s.old, k_Single, 1f - Mathf.SmoothStep(0f, 1f, k));
+        return size;
     }
 
     Mesh MeshOf(byte kind, byte detail) => (Kind)kind switch
@@ -1204,9 +1279,17 @@ public class TunnelTransthyretin : NetworkBehaviour
     {
         if (s.go != null && s.heldBy == null)
         {
-            // The same molecule in another shape (a copy that lost its own): only its mesh changes.
+            // The same molecule in another shape (a copy that lost its own): its mesh changes, and the old one fades away.
+            if (p.kind == (byte)Kind.Misfolded && s.old == null && m_FadeMaterial != null)
+            {
+                s.old = MakePart("Folded", s.go.transform, s.filter.sharedMesh, m_FadeMaterial);
+                s.old.sortingOrder = 2;
+                s.oldFor = 0f;
+            }
             s.kind = p.kind;
+            s.turned = 0f;
             s.filter.sharedMesh = MeshOf(p.kind, p.detail);
+            s.renderer.SetPropertyBlock(null);
             return;
         }
         if (s.go != null)
@@ -1214,7 +1297,9 @@ public class TunnelTransthyretin : NetworkBehaviour
         s.heldBy = null;
         s.kind = p.kind;
         s.detail = 0;
-        var renderer = MakePart($"{name.Replace("(Clone)", "")} {(Kind)p.kind} {p.id}", null, MeshOf(p.kind, p.detail), m_Material);
+        s.turned = 0f;
+        s.old = null;
+        var renderer = s.renderer = MakePart($"{name.Replace("(Clone)", "")} {(Kind)p.kind} {p.id}", null, MeshOf(p.kind, p.detail), m_Material);
         s.go = renderer.gameObject;
         s.filter = s.go.GetComponent<MeshFilter>();
         // Taken by a hand (or a laser) to move it: a ball that pushes nothing.
@@ -1280,13 +1365,124 @@ public class TunnelTransthyretin : NetworkBehaviour
         }
     }
 
+    // A misfolded copy that has just joined the amyloid, fading away as it settles into its layer's place; and that layer
+    // (with the end it shows), fading in. The layers fading in are the last ones: the fibrils are drawn without them.
+    class Joining
+    {
+        public MeshRenderer renderer, end;
+        public Vector3 from;
+        public Quaternion rotation;
+        public int layer;
+        public float age;
+    }
+    readonly List<Joining> m_Leaving = new(), m_Arriving = new();
+    int m_LastAmyloid = -1;
+
+    // It joined if it was last seen at one of the layers that have just come; otherwise it was taken away (Play again).
+    void FadeIntoAmyloid(Shown s)
+    {
+        if (m_FadeMaterial == null || s.go == null || amyloid == 0)
+            return;
+        int nearest = -1;
+        float best = 45f * Scale();
+        for (int n = Mathf.Max(0, amyloid - 3); n <= Mathf.Min(amyloid, k_MaxLayers - 1); n++)
+        {
+            float d = (LayerPlace(n) - s.position).magnitude;
+            if (d < best)
+                (nearest, best) = (n, d);
+        }
+        if (nearest < 0)
+            return;
+        var ghost = MakePart($"{name.Replace("(Clone)", "")} Joining", null, m_Misfolded, m_FadeMaterial);
+        ghost.sortingOrder = 2;
+        m_Leaving.Add(new Joining { renderer = ghost, from = s.position, rotation = s.rotation, layer = nearest });
+    }
+
+    void ShowJoining(Transform t, float scale)
+    {
+        int total = amyloid;
+        if (m_LastAmyloid <= 0 || total < m_LastAmyloid || total > m_LastAmyloid + 8 || m_FadeMaterial == null || m_FibrilLayer == null)
+        {
+            // Start, Play again, or just come into the session: the amyloid is simply there.
+            Clear(m_Arriving);
+            if (total < m_LastAmyloid)
+                Clear(m_Leaving);
+        }
+        else
+            for (int n = m_LastAmyloid; n < total; n++)
+            {
+                var layer = MakePart($"{name.Replace("(Clone)", "")} New layer", null, m_FibrilLayer, m_FadeMaterial);
+                var end = MakePart("End", layer.transform, m_FibrilEnd, m_FadeMaterial);
+                end.transform.localPosition = Vector3.right * (LayerAt(n % k_LayersPerFibril) > 0 ? 0.15f : -0.15f);
+                // (drawn before what fades away over them)
+                layer.sortingOrder = end.sortingOrder = 1;
+                m_Arriving.Add(new Joining { renderer = layer, end = end, layer = n });
+            }
+        m_LastAmyloid = total;
+
+        float flow = Flow();
+        var along = t.rotation * ViewTurn();
+        for (int i = m_Arriving.Count - 1; i >= 0; i--)
+        {
+            var a = m_Arriving[i];
+            a.age += flow;
+            if (a.age >= k_JoinFade)
+            {
+                Destroy(a.renderer.gameObject);
+                m_Arriving.RemoveAt(i);
+                continue;
+            }
+            float k = Mathf.SmoothStep(0f, 1f, a.age / k_JoinFade);
+            a.renderer.transform.SetPositionAndRotation(t.position + t.rotation * LayerPlace(a.layer),
+                along * Quaternion.AngleAxis(LayerAt(a.layer % k_LayersPerFibril) * m_Twist, Vector3.right));
+            a.renderer.transform.localScale = Vector3.one * scale;
+            Show(a.renderer, new Vector4(1f, 1f, 1f, k));
+            Show(a.end, new Vector4(1f, 1f, 1f, k));
+        }
+        for (int i = m_Leaving.Count - 1; i >= 0; i--)
+        {
+            var a = m_Leaving[i];
+            a.age += flow;
+            if (a.age >= k_JoinFade)
+            {
+                Destroy(a.renderer.gameObject);
+                m_Leaving.RemoveAt(i);
+                continue;
+            }
+            float k = Mathf.SmoothStep(0f, 1f, a.age / k_JoinFade);
+            a.renderer.transform.SetPositionAndRotation(t.position + t.rotation * Vector3.Lerp(a.from, LayerPlace(a.layer), k), t.rotation * a.rotation);
+            a.renderer.transform.localScale = Vector3.one * scale;
+            Show(a.renderer, new Vector4(1f, 1f, 1f, 1f - k));
+        }
+    }
+
+    static void Clear(List<Joining> fading)
+    {
+        foreach (var a in fading)
+            if (a.renderer != null)
+                Destroy(a.renderer.gameObject);
+        fading.Clear();
+    }
+
+    /// <summary>For tests: how many shapes are fading into another here: copies losing their shape, those joining the amyloid, and its new layers.</summary>
+    public (int folding, int leaving, int arriving) fading
+    {
+        get
+        {
+            int folding = 0;
+            foreach (var s in m_Shown.Values)
+                folding += s.old != null ? 1 : 0;
+            return (folding, m_Leaving.Count, m_Arriving.Count);
+        }
+    }
+
     // The amyloid: each fibril one mesh, of which as many layers are drawn as have joined it, and its two ends.
     readonly GameObject[] m_FibrilShown = new GameObject[k_Fibrils];
     readonly Mesh[] m_FibrilMesh = new Mesh[k_Fibrils];
     readonly int[] m_FibrilLayers = { -1, -1 };
 
-    /// <summary>For tests: how many layers of amyloid are drawn here.</summary>
-    public int layersShown => Mathf.Max(0, m_FibrilLayers[0]) + Mathf.Max(0, m_FibrilLayers[1]);
+    /// <summary>For tests: how many layers of amyloid are drawn here, with those still fading in.</summary>
+    public int layersShown => Mathf.Max(0, m_FibrilLayers[0]) + Mathf.Max(0, m_FibrilLayers[1]) + m_Arriving.Count;
 
     void ShowFibrils(Transform t, float scale)
     {
@@ -1294,7 +1490,7 @@ public class TunnelTransthyretin : NetworkBehaviour
             return;
         for (int f = 0; f < k_Fibrils; f++)
         {
-            int layers = LayersIn(f, amyloid);
+            int layers = LayersIn(f, amyloid - m_Arriving.Count);
             if (m_FibrilShown[f] == null)
             {
                 if (layers == 0)
@@ -1587,6 +1783,9 @@ public class TunnelTransthyretin : NetworkBehaviour
         if (live != null)
             FallApart(live);
     }
+
+    /// <summary>For tests: the amyloid is this many copies long now, so filling it doesn't have to be waited for.</summary>
+    public void AmyloidNow(int copies) => SetAmyloid(copies, m_FallenHere);
 
     #endregion
 }
