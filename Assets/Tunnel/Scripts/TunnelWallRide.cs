@@ -5,9 +5,10 @@ using UnityEngine.XR.Templates.MRTTabletopAssets;
 /// <summary>
 /// Lets what is set on or into the tunnel's walls go with the tunnel when someone moves it (by its handle, or its
 /// height): mixed reality boxes (and the molecules inside), signs, palettes, painting copies and a movie menu laid on
-/// a wall. Each of them asks,
-/// once a frame, whether the segment it's on moved since the last frame and by how much, and moves itself by the
-/// same amount. The browser and Viewer panels keep to their wall their own way (BrowserPanel).
+/// a wall. Signs,
+/// palettes and painting copies each keep a <see cref="Rider"/>, which holds them to their place on the wall; boxes and
+/// menus ask, once a frame, whether the segment they're on moved since the last frame and by how much, and move
+/// themselves by the same amount. The browser and Viewer panels keep to their wall their own way (BrowserPanel).
 /// </summary>
 public static class TunnelWallRide
 {
@@ -45,45 +46,101 @@ public static class TunnelWallRide
     }
 
     /// <summary>
-    /// For something that lies flat on a wall (its forward into the wall), called once a frame on the headset that
-    /// moves it: while it's <paramref name="free"/> (not in a hand), keeps which wall it lies on, and when that segment
-    /// moves, moves it the same way. <paramref name="gap"/> is how far its transform sits in from the wall's surface.
+    /// Keeps something that lies flat on a wall (its forward into the wall) in its place there while the tunnel is
+    /// moved: a sign, a palette, a painting copy. It remembers the exact place on the wall, so however the tunnel goes,
+    /// slowly, fast or in starts and stops, the thing is where it was on the wall.
     /// </summary>
-    public static void Ride(ref TunnelSegmentGeometry wall, Transform target, Rigidbody body, float gap, bool free)
+    public class Rider
     {
-        if (!free)
+        TunnelSegmentGeometry m_Wall;
+        Matrix4x4 m_OnWall;       // its pose in the segment's frame
+        Vector3 m_Position;       // where it was last seen or put
+        Quaternion m_Rotation;
+
+        /// <summary>
+        /// Called once a frame on the headset that moves it; <paramref name="free"/> is false while it's in a hand.
+        /// <paramref name="gap"/> is how far its transform sits in from the wall's surface.
+        /// </summary>
+        public void Ride(Transform target, Rigidbody body, float gap, bool free)
         {
-            wall = null;
-            return;
+            if (!free)
+            {
+                m_Wall = null;
+                return;
+            }
+            // From the body when it has one: an interpolated body's transform lags behind where it was put, by enough
+            // far down a turning tunnel to look off the wall.
+            var position = body != null ? body.position : target.position;
+            var rotation = body != null ? body.rotation : target.rotation;
+            if (m_Wall != null && !Differs(position, rotation, m_Position, m_Rotation, 1e-4f))
+            {
+                var now = PoseOf(m_Wall) * m_OnWall;
+                var nowRotation = now.rotation;
+                if (Differs(now.GetPosition(), nowRotation, m_Position, m_Rotation, k_Still))
+                {
+                    m_Position = now.GetPosition();
+                    m_Rotation = nowRotation;
+                    target.SetPositionAndRotation(m_Position, m_Rotation);
+                    if (body != null)
+                    {
+                        body.position = m_Position;
+                        body.rotation = m_Rotation;
+                    }
+                }
+                else if (!LiesOn(m_Wall, position, rotation, gap))
+                {
+                    m_Wall = null; // the wall itself changed
+                }
+                return;
+            }
+
+            // New here, or put somewhere else since: which wall is it on now, and where?
+            m_Wall = WallUnder(position, rotation, gap);
+            if (m_Wall == null)
+                return;
+            m_Position = position;
+            m_Rotation = rotation;
+            m_OnWall = PoseOf(m_Wall).inverse * Matrix4x4.TRS(position, rotation, Vector3.one);
         }
-        if (wall != null && Moved(wall, out var move))
-        {
-            Apply(move, target, body);
-            return;
-        }
-        wall = WallUnder(target, gap);
     }
 
-    /// <summary>The flat tunnel wall this lies flat on (forward into it, <paramref name="gap"/> in from it), or null.</summary>
-    public static TunnelSegmentGeometry WallUnder(Transform target, float gap)
+    /// <summary>The flat tunnel wall something lies flat on (forward into it, <paramref name="gap"/> in from it), or null.</summary>
+    public static TunnelSegmentGeometry WallUnder(Vector3 position, Quaternion rotation, float gap)
     {
         foreach (var segment in TunnelSegmentGeometry.all)
         {
-            if (segment == null || !segment.isActiveAndEnabled)
-                continue;
-            var frame = segment.transform;
-            var p = frame.InverseTransformPoint(target.position);
-            if (Mathf.Abs(p.z) > segment.length * 0.5f + 0.01f || p.y < 0f || p.y > segment.wallHeight)
-                continue;
-            int side = p.x < 0f ? -1 : 1;
-            float off = Mathf.Abs(segment.width * 0.5f - side * p.x - gap);
-            if (off < 0.01f && Vector3.Angle(target.forward, frame.TransformDirection(Vector3.right * side)) < 2f)
+            if (segment != null && segment.isActiveAndEnabled && LiesOn(segment, position, rotation, gap))
                 return segment;
         }
         return null;
     }
 
-    // Once a frame, the first time anyone asks: how each segment moved since the frame before.
+    static bool LiesOn(TunnelSegmentGeometry segment, Vector3 position, Quaternion rotation, float gap)
+    {
+        var frame = segment.transform;
+        var p = frame.InverseTransformPoint(position);
+        if (Mathf.Abs(p.z) > segment.length * 0.5f + 0.01f || p.y < 0f || p.y > segment.wallHeight)
+            return false;
+        int side = p.x < 0f ? -1 : 1;
+        float off = Mathf.Abs(segment.width * 0.5f - side * p.x - gap);
+        return off < 0.01f && Vector3.Angle(rotation * Vector3.forward, frame.TransformDirection(Vector3.right * side)) < 2f;
+    }
+
+    const float k_Still = 1e-5f; // meters, and about as much in a quaternion's parts (a thousandth of a degree)
+
+    // Quaternion.Angle calls anything under about 0.16 degrees no turn at all, which a slow hand turns the tunnel by
+    // every frame, so the parts are compared instead (q and -q are the same turn).
+    static bool Differs(Vector3 position, Quaternion rotation, Vector3 otherPosition, Quaternion otherRotation, float by)
+    {
+        if ((position - otherPosition).sqrMagnitude > by * by)
+            return true;
+        var a = new Vector4(rotation.x, rotation.y, rotation.z, rotation.w);
+        var b = new Vector4(otherRotation.x, otherRotation.y, otherRotation.z, otherRotation.w);
+        return Mathf.Min((a - b).sqrMagnitude, (a + b).sqrMagnitude) > by * by;
+    }
+
+    // Once a frame, the first time anyone asks: how each segment moved since the frame before. A move too small to tell
+    // is not forgotten but adds up until it can be told.
     static void Refresh()
     {
         if (s_Frame == Time.frameCount)
@@ -99,9 +156,10 @@ public static class TunnelWallRide
             var t = segment.transform;
             var position = t.position;
             var rotation = t.rotation;
-            if (lastFrame && s_Last.TryGetValue(segment, out var last)
-                && ((last.position - position).sqrMagnitude > 1e-10f || Quaternion.Angle(last.rotation, rotation) > 0.001f))
+            if (lastFrame && s_Last.TryGetValue(segment, out var last))
             {
+                if (!Differs(position, rotation, last.position, last.rotation, k_Still))
+                    continue;
                 s_Moves[segment] = Matrix4x4.TRS(position, rotation, Vector3.one) * Matrix4x4.TRS(last.position, last.rotation, Vector3.one).inverse;
             }
             s_Last[segment] = (position, rotation);

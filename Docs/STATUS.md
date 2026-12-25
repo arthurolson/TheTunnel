@@ -193,6 +193,11 @@ What has been built, what is in progress, and where each build is. Updated as wo
     (TunnelWallRide; browsers and Viewers already did). Editor test, offline and hosting: carrying the tunnel 2.5 m
     and turning it 60° leaves the box exactly where it was in the wall, the molecule inside it, and a sign on the
     other wall. Not yet tried on headsets or with a second player moving the tunnel;
+  - fixed 24.12.2026, not in a build yet: signs, palettes and painting copies came off their wall when the tunnel was
+    turned in small starts and stops, as a hand does (seen in "State 10"; in the Editor up to 1.9 m off after 8°). Each
+    now remembers its exact place on its wall (TunnelWallRide.Rider), and turns too slow for Unity's Quaternion.Angle to
+    notice count too. Tunnel > Signage > Test Moving The Tunnel (in Play mode) turns, carries and raises a five-segment
+    tunnel and passes, not connected and as host; Test Signage and Test Saved States still pass, not connected;
   - balls on the front corners stretch the front.
 - Splat-box (next to Box in the Containers list): a box that only frames a 3D portrait, a Gaussian splat baked to a
   vertex-coloured mesh. It has no walls, medium, heat or movie. The box fits the splat with a small margin and scales
@@ -509,8 +514,9 @@ What has been built, what is in progress, and where each build is. Updated as wo
   (20261224-181601-y4p, in Docs/Transthyretin) is the user's own save on home-set, 24.12.2026, from 23.12.2026.3: the
   Transthyretin state with Click DNA labelling added. In it the four signs of segments 4 and 5 stand 1.3 to 2 m outside
   their wall, turned 7.55 degrees about the tunnel's start: it looks as if they came off it while the tunnel was being
-  turned (the boxes, slides and first segment's signs kept to theirs). Likely a bug in how signs ride with a wall
-  (TunnelSign.RideWithWall reads the smoothed transform, which lags); not yet reproduced or fixed.
+  turned (the boxes, slides and first segment's signs kept to theirs). That was a bug in the app, now fixed
+  (see TunnelWallRide, under Mixed reality boxes). "State 10 (signs back)" (20261224-181602-y4f, beside it) is the same with
+  those signs on their walls, and the palettes and figure, which stand free in the room, back inside the tunnel.
 - Four Viewer images of our own (Docs/ClickChemistry/click_images.py, 1920x1080, in StreamingAssets/Viewer/Images): the
   idea and its criteria, a timeline, the reaction (Huisgen's slow 1,4 + 1,5 mixture, copper's fast 1,4 only,
   copper-free strained rings) and its uses. Every fact is from the Nobel Committee's press release, popular information

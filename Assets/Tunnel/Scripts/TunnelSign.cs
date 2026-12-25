@@ -637,51 +637,23 @@ public class TunnelSign : NetworkBehaviour
         return true;
     }
 
-    TunnelSegmentGeometry m_RideWall;
+    readonly TunnelWallRide.Rider m_Rider = new();
 
     /// <summary>
     /// On a wall when someone moves the tunnel: the sign goes with it (moved by the headset that moves it, which shares
     /// it; see <see cref="TunnelWallRide"/>).
     /// </summary>
-    void RideWithWall()
-    {
-        if ((m_Grab != null && m_Grab.isSelected) || (IsSpawned && !IsOwner))
-        {
-            m_RideWall = null;
-            return;
-        }
-        if (m_RideWall != null && TunnelWallRide.Moved(m_RideWall, out var move))
-        {
-            TunnelWallRide.Apply(move, transform, m_Body);
-            return;
-        }
-        m_RideWall = IsOnWall(out var wall) ? wall : null;
-    }
+    void RideWithWall() =>
+        m_Rider.Ride(transform, m_Body, gapFromWall, (m_Grab == null || !m_Grab.isSelected) && (!IsSpawned || IsOwner));
+
+    // From the wall to the sign's middle when its back lies on the wall.
+    float gapFromWall => (k_BackZ + k_Depth * 0.5f) * transform.lossyScale.x + m_WallGap;
 
     /// <summary>Whether it lies flat on a flat tunnel wall now (and which).</summary>
     public bool IsOnWall(out TunnelSegmentGeometry wall)
     {
-        wall = null;
-        float scale = transform.lossyScale.x;
-        foreach (var segment in TunnelSegmentGeometry.all)
-        {
-            if (segment == null || !segment.isActiveAndEnabled)
-                continue;
-            var frame = segment.transform;
-            var p = frame.InverseTransformPoint(transform.position);
-            if (Mathf.Abs(p.z) > segment.length * 0.5f + 0.01f || p.y < 0f || p.y > segment.wallHeight)
-                continue;
-            int side = p.x < 0f ? -1 : 1;
-            float back = (k_BackZ + k_Depth * 0.5f) * scale + m_WallGap;
-            float off = Mathf.Abs(segment.width * 0.5f - side * p.x - back);
-            float angle = Vector3.Angle(transform.forward, frame.TransformDirection(Vector3.right * side));
-            if (off < 0.01f && angle < 2f)
-            {
-                wall = segment;
-                return true;
-            }
-        }
-        return false;
+        wall = TunnelWallRide.WallUnder(transform.position, transform.rotation, gapFromWall);
+        return wall != null;
     }
 
     #endregion
