@@ -97,6 +97,7 @@ public class ViewerPanel : NetworkBehaviour
     static readonly int k_Layout = Shader.PropertyToID("_Layout");
     static readonly int k_SwapEyes = Shader.PropertyToID("_SwapEyes");
     static readonly int k_UseAlpha = Shader.PropertyToID("_UseAlpha");
+    static readonly int k_AlphaMatte = Shader.PropertyToID("_AlphaMatte");
 
     readonly NetworkVariable<MediaState> m_Media = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<PlayState> m_Play = new(new PlayState { rate = 1f }, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
@@ -946,8 +947,11 @@ public class ViewerPanel : NetworkBehaviour
                 layout = ViewerLibrary.StereoLayoutFor(name, width, height);
         }
 
+        // A video with see-through parts keeps their picture in the bottom of its frame, under the picture itself.
+        float matteShare = ViewerLibrary.IsVideoKind(state.kind) && ViewerLibrary.HasAlphaMatte(name) ? ViewerLibrary.AlphaMatteShare : 0f;
+        float pictureHeight = height * (1f - matteShare);
         float eyeWidth = layout == ViewerLibrary.StereoLayout.SideBySide ? width * 0.5f : width;
-        float eyeHeight = layout == ViewerLibrary.StereoLayout.TopBottom ? height * 0.5f : height;
+        float eyeHeight = layout == ViewerLibrary.StereoLayout.TopBottom ? pictureHeight * 0.5f : pictureHeight;
         if (ViewerLibrary.IsHalfStereo(name))
         {
             if (layout == ViewerLibrary.StereoLayout.SideBySide)
@@ -962,9 +966,10 @@ public class ViewerPanel : NetworkBehaviour
             m_Material.SetTexture(k_RightTex, layout == ViewerLibrary.StereoLayout.Pair ? m_RightImage : null);
             m_Material.SetFloat(k_Layout, (float)layout);
             m_Material.SetFloat(k_SwapEyes, ViewerLibrary.SwapsEyes(name) ? 1f : 0f);
-            // An image with transparent parts shows through them; a video is always opaque.
+            // An image with transparent parts shows through them; a video is opaque unless it carries an alpha matte.
             bool transparent = texture is Texture2D && texture.name == "Transparent";
             m_Material.SetFloat(k_UseAlpha, transparent ? 1f : 0f);
+            m_Material.SetFloat(k_AlphaMatte, matteShare);
         }
 
         // The dark backdrop is only for the empty screen and its messages: once media is showing it goes, as an opaque
@@ -975,7 +980,7 @@ public class ViewerPanel : NetworkBehaviour
         if (m_Screen != null)
             m_Screen.enabled = true;
         SetStatus(string.Empty);
-        Debug.Log($"[Viewer] showing {m_Title} as {layout}");
+        Debug.Log($"[Viewer] showing {m_Title} as {layout}{(matteShare > 0f ? ", with see-through parts" : "")}");
         if (note.Length > 0)
             notice?.Invoke(note);
 

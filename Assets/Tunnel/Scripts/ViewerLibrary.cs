@@ -843,4 +843,15 @@ public static class ViewerLibrary
 
     /// <summary>Half-width side by side ("_hsbs", "_half"): each eye was squeezed to half width.</summary>
     public static bool IsHalfStereo(string name) => Regex.IsMatch((name ?? string.Empty).ToLowerInvariant(), @"(^|[^a-z])(hsbs|htb|hou|half)([^a-z]|$)");
+
+    /// <summary>
+    /// A video with see-through parts ("_alpha"): headset video players can't carry transparency, so the bottom sixth
+    /// of each frame (<see cref="AlphaMatteShare"/>) holds a grey picture of it, laid out like the picture above it
+    /// (side by side for stereo) and squeezed to a fifth of its height: white shows the picture, black shows what's
+    /// behind the Viewer.
+    /// </summary>
+    public static bool HasAlphaMatte(string name) => Regex.IsMatch((name ?? string.Empty).ToLowerInvariant(), @"(^|[^a-z])alpha([^a-z]|$)");
+
+    /// <summary>The share of an "_alpha" video's frame height (at the bottom) that holds its transparency.</summary>
+    public const float AlphaMatteShare = 1f / 6f;
 }

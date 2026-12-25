@@ -1,29 +1,33 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 /// <summary>
 /// A capped pentamer's five tubes (made by Tunnel > Movie > Build Pentamer Assembly): each runs from the "+" magnet of one rim
 /// wall to the "−" magnet of another, so in the closed capsid they join into loops, each with a direction. Once the
 /// capsid knows its loops (see <see cref="PolioCapsid"/>), each tube takes its loop's colour, with a pulse running along
-/// the loop the way it goes (+ to −), fading to white at its head. The Assembly menu's Pulses, DNA, RNA and ssRNA (see
-/// <see cref="style"/>, shared by <see cref="PentamerAssembly"/>) draw the tubes as they are, or put in their place a
+/// the loop the way it goes (+ to −), fading to white at its head. The Assembly menu's Pulses, DNA, RNA, ssRNA and Snakes
+/// (see <see cref="style"/>, shared by <see cref="PentamerAssembly"/>) draw the tubes as they are, or put in their place a
 /// Gaussian model of a DNA or an RNA double helix or of single-stranded RNA along each tube's centre line (see
 /// <see cref="HelixModels"/>), a whole number of turns on each tube so they meet at the joins, the pulse running along
 /// them. The models are light while the pentamers assemble and detailed in a closed capsid (made a tube a frame while
-/// they assemble, so they show as soon as it closes); a capsid further off draws its simpler tubes as before. HK97's
-/// capsomers, whose tubes are chosen each Start, keep their tubes.
+/// they assemble, so they show as soon as it closes); a capsid further off draws its simpler tubes as before. As Snakes, each loop of a closed
+/// capsid is one snake instead of a pulse, crawling the way the loop goes with its head just behind its own tail (see
+/// <see cref="SnakeSkins"/>); loose pentamers show plain tubes, as only a closed loop has a place for a head and a tail.
+/// HK97's capsomers, whose tubes are chosen each Start, keep their tubes and pulses.
 /// </summary>
 public class PentamerTubes : MonoBehaviour
 {
     /// <summary>How the tubes are drawn: with a pulse running along each loop, or as a model of DNA, of RNA or of
-    /// single-stranded RNA in place of the tubes.</summary>
+    /// single-stranded RNA in place of the tubes, or each closed loop as a snake.</summary>
     public enum Style : byte
     {
         Pulses,
         Dna,
         Rna,
         SsRna,
+        Snakes,
     }
 
     [SerializeField, Tooltip("The tubes' renderers. Each tube's mesh has u: ångströms along it from its + end.")]
@@ -53,6 +57,9 @@ public class PentamerTubes : MonoBehaviour
 
     Color[] m_Colours;
     float[] m_Offsets, m_Periods;
+    int[] m_Ranks; // each tube's loop's place by length (0 the longest), or -1 if it can't be a snake
+    float[] m_LoopLengths;
+    Vector3[] m_Centres;
     Material m_PulseMaterial;
     MeshFilter[] m_Filters;
     Mesh[] m_TubeMeshes;
@@ -60,7 +67,7 @@ public class PentamerTubes : MonoBehaviour
     /// <summary>How every capped pentamer's tubes are drawn here (Pulses at first; see <see cref="PentamerAssembly.SetTubes"/>).</summary>
     public static Style style => s_Style;
 
-    /// <summary>Draws every capped pentamer's tubes here, now and from now on, as pulses or as DNA, RNA or ssRNA models.</summary>
+    /// <summary>Draws every capped pentamer's tubes here, now and from now on, as pulses, as DNA, RNA or ssRNA models, or as snakes.</summary>
     public static void SetStyle(Style value)
     {
         if (value == s_Style)
@@ -113,9 +120,11 @@ public class PentamerTubes : MonoBehaviour
 
     /// <summary>
     /// Shows tube <paramref name="i"/> as part of a loop: its colour, and where along the loop the tube's + end is
-    /// (Å from the loop's start) and the loop's pulse length (Å), so the pulse runs on from tube to tube.
+    /// (Å from the loop's start) and the loop's pulse length (Å), so the pulse runs on from tube to tube. For its snake
+    /// also the loop's place by length (<paramref name="rank"/>, 0 the longest; -1: it can't be a snake), its length (Å)
+    /// and the capsid's centre (in the world).
     /// </summary>
-    public void ShowLoop(int i, Color colour, float offset, float period)
+    public void ShowLoop(int i, Color colour, float offset, float period, int rank = -1, float loopLength = 0f, Vector3 capsidCentre = default)
     {
         bool first = m_Colours == null;
         if (first)
@@ -123,15 +132,26 @@ public class PentamerTubes : MonoBehaviour
             m_Colours = new Color[count];
             m_Offsets = new float[count];
             m_Periods = new float[count];
+            m_Ranks = Enumerable.Repeat(-1, count).ToArray();
+            m_LoopLengths = new float[count];
+            m_Centres = new Vector3[count];
         }
         m_Colours[i] = colour;
         m_Offsets[i] = offset;
         m_Periods[i] = Mathf.Max(1f, period);
+        m_Ranks[i] = rank;
+        m_LoopLengths[i] = Mathf.Max(1f, loopLength);
+        m_Centres[i] = m_Tubes[i] != null ? m_Tubes[i].transform.InverseTransformPoint(capsidCentre) : Vector3.zero;
         // In a closed capsid now: its models, if it shows them, the detailed ones.
         if (first && ModelOf(s_Style) != null)
             ShowMeshes();
+        if (IsSnake(i))
+            m_Tubes[i].sharedMaterial = SnakeSkins.full;
         Apply(i, Application.isPlaying ? Time.time : 0f);
     }
+
+    /// <summary>Whether tube <paramref name="i"/> is drawn as part of its loop's snake now.</summary>
+    public bool IsSnake(int i) => s_Style == Style.Snakes && m_Ranks != null && m_Ranks[i] >= 0 && m_Tubes[i] != null && SnakeSkins.full != null;
 
     void Awake() => Remember();
 
@@ -199,7 +219,11 @@ public class PentamerTubes : MonoBehaviour
             return;
         float time = Application.isPlaying ? Time.time : 0f;
         for (int i = 0; i < count; i++)
+        {
+            if (m_Tubes[i] != null)
+                m_Tubes[i].SetPropertyBlock(null); // what the style before set
             Apply(i, time);
+        }
     }
 
     // Each tube's mesh and material for the style; returns the model's form, if any.
@@ -219,8 +243,9 @@ public class PentamerTubes : MonoBehaviour
                 if (mesh != null && m_Filters[i].sharedMesh != mesh)
                     m_Filters[i].sharedMesh = mesh;
             }
-            if (material != null && tube.sharedMaterial != material)
-                tube.sharedMaterial = material;
+            var drawn = IsSnake(i) ? SnakeSkins.full : material;
+            if (drawn != null && tube.sharedMaterial != drawn)
+                tube.sharedMaterial = drawn;
         }
         return form;
     }
@@ -241,6 +266,13 @@ public class PentamerTubes : MonoBehaviour
         if (tube == null)
             return;
         s_Block ??= new MaterialPropertyBlock();
+        if (IsSnake(i))
+        {
+            tube.GetPropertyBlock(s_Block);
+            SnakeSkins.Show(s_Block, m_Ranks[i], m_Offsets[i], m_LoopLengths[i], SnakeSkins.k_Radius * PentamerCharges.k_UnitsPerAngstrom, m_Centres[i], time);
+            tube.SetPropertyBlock(s_Block);
+            return;
+        }
         var colour = m_Colours[i];
         float period = m_Periods[i];
         // u (Å from the tube's + end) + where the tube starts along the loop - how far the pulse has run, in pulses.

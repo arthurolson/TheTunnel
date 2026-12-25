@@ -105,7 +105,7 @@ static class PentamerEditorTests
     }
 
     // The 12 places of the intact capsid, walking from one pentamer to its neighbours across every wall.
-    static List<Pose> CapsidPoses(PentamerCharges p, Pose first, float scale)
+    internal static List<Pose> CapsidPoses(PentamerCharges p, Pose first, float scale)
     {
         var poses = new List<Pose> { first };
         for (int i = 0; i < poses.Count && poses.Count < 40; i++)
@@ -123,7 +123,7 @@ static class PentamerEditorTests
         return poses;
     }
 
-    static void Place(PentamerCharges p, Pose pose)
+    internal static void Place(PentamerCharges p, Pose pose)
     {
         p.body.position = pose.position;
         p.body.rotation = pose.rotation;

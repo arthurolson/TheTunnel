@@ -465,7 +465,8 @@ public class PentamerAssembly : NetworkBehaviour
 
     /// <summary>
     /// Draws every capped pentamer's tubes, in the container and in closed capsids (the spawn nozzle's and the capsid
-    /// array's too), for everyone: as pulses, or as DNA, RNA or ssRNA models in their place (see <see cref="PentamerTubes"/>).
+    /// array's too), for everyone: as pulses, as DNA, RNA or ssRNA models in their place, or each closed capsid's loops
+    /// as snakes (see <see cref="PentamerTubes"/>).
     /// </summary>
     public void SetTubes(PentamerTubes.Style value)
     {
@@ -480,9 +481,13 @@ public class PentamerAssembly : NetworkBehaviour
                 assembly.m_SharedTubes.Value = (byte)value;
         PentamerTubes.SetStyle(value);
         Debug.Log($"[Movie] {name}: tubes drawn as {TubesName(value)}");
-        m_Movie?.Announce(value == PentamerTubes.Style.Pulses
-            ? "Tubes: a pulse runs round each loop of a closed capsid."
-            : $"Tubes: each capped pentamer's tubes drawn as {TubesName(value)}, light while they assemble and in detail once a capsid closes, the pulse running along them.");
+        m_Movie?.Announce(value switch
+        {
+            PentamerTubes.Style.Snakes => "Tubes: each loop of a closed capsid is a snake, crawling round with its head just behind its own tail; its markings go by the loop's length.",
+            PentamerTubes.Style.Dna or PentamerTubes.Style.Rna or PentamerTubes.Style.SsRna =>
+                $"Tubes: each capped pentamer's tubes drawn as {TubesName(value)}, light while they assemble and in detail once a capsid closes, the pulse running along them.",
+            _ => "Tubes: a pulse runs round each loop of a closed capsid.",
+        });
     }
 
     static string TubesName(PentamerTubes.Style value) => value switch
@@ -490,6 +495,7 @@ public class PentamerAssembly : NetworkBehaviour
         PentamerTubes.Style.Dna => "DNA (a B-form double helix)",
         PentamerTubes.Style.Rna => "RNA (an A-form double helix)",
         PentamerTubes.Style.SsRna => "single-stranded RNA (one strand of an A-form helix)",
+        PentamerTubes.Style.Snakes => "snakes",
         _ => "pulses",
     };
 

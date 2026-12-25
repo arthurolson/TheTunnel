@@ -126,7 +126,8 @@ public struct CapsidRecord : INetworkSerializeByMemcpy, IEquatable<CapsidRecord>
 /// So that many can be drawn at once on a headset, a capped capsid made of pentamers with simpler shapes (see
 /// <see cref="PentamerLods"/>) draws itself at three levels of detail: in full (its 12 pentamers as they are) while
 /// held here or close up; further off its plates as one mesh and each loop's tubes as one mesh, simpler (a few hundred
-/// triangles a tube); and further still simpler again (a few dozen). Its loops' colours and pulses run at every level.
+/// triangles a tube); and further still simpler again (a few dozen). Its loops' colours and pulses, or its snakes (see
+/// <see cref="SnakeSkins"/>), run at every level.
 /// Log tag [Movie].
 /// </summary>
 public class PolioCapsid : NetworkBehaviour
@@ -179,12 +180,24 @@ public class PolioCapsid : NetworkBehaviour
     readonly List<Transform> m_Pieces = new();
     List<int> m_Loops = new();
 
-    // Its loops as shown: their tubes in order (piece, tube), colour, pulse length (Å) and where each tube starts along it (Å).
-    readonly List<(List<(int piece, int tube)> tubes, Color colour, float period, float[] starts)> m_LoopData = new();
+    // Its loops as shown: their tubes in order (piece, tube), colour, pulse length (Å), where each tube starts along it (Å)
+    // and its own length (Å).
+    readonly List<(List<(int piece, int tube)> tubes, Color colour, float period, float[] starts, float length)> m_LoopData = new();
 
-    // Its simpler levels' loops: a material each (shared by both levels, so they draw batched as the Tunnel's other
-    // lit things do), coloured and pulsing as the full tubes are, and the loop's renderers at the two levels.
-    readonly List<(Material material, float period, Renderer middle, Renderer far)> m_LoopMaterials = new();
+    // A loop of its simpler levels: a material (shared by both levels, so they draw batched as the Tunnel's other lit
+    // things do), coloured and pulsing as the full tubes are; another for its snake, made when first wanted; and the
+    // loop's renderers at the two levels.
+    class LevelLoop
+    {
+        public Material pulse, snake;
+        public float period, length;
+        public Renderer middle, far;
+        public bool visible => (middle != null && middle.isVisible) || (far != null && far.isVisible);
+    }
+
+    readonly List<LevelLoop> m_LevelLoops = new();
+    bool m_LevelSnakes; // the simpler levels show snakes now
+    float m_SnakeRadius; // its tubes' radius, in its own units
     readonly List<Mesh> m_LodMeshes = new();
     LODGroup m_Lods;
     static readonly int s_BaseColor = Shader.PropertyToID("_BaseColor");
@@ -275,10 +288,14 @@ public class PolioCapsid : NetworkBehaviour
             if (mesh != null)
                 Destroy(mesh);
         m_LodMeshes.Clear();
-        foreach (var loop in m_LoopMaterials)
-            if (loop.material != null)
-                Destroy(loop.material);
-        m_LoopMaterials.Clear();
+        foreach (var loop in m_LevelLoops)
+        {
+            if (loop.pulse != null)
+                Destroy(loop.pulse);
+            if (loop.snake != null)
+                Destroy(loop.snake);
+        }
+        m_LevelLoops.Clear();
         base.OnDestroy();
     }
 
@@ -712,13 +729,14 @@ public class PolioCapsid : NetworkBehaviour
         return loops;
     }
 
-    // Gives each loop its own colour, with a pulse running along it the way it goes. Returns the loops' lengths (in
-    // tubes), longest first.
+    // Gives each loop its own colour, with a pulse running along it the way it goes (or a snake crawling, but on HK97's,
+    // which keep their pulses). Returns the loops' lengths (in tubes), longest first.
     List<int> ShowLoops()
     {
         var loops = Loops().OrderByDescending(l => l.Count).ToList();
         var tubes = m_Pieces.Select(p => p.GetComponent<PentamerTubes>()).ToArray();
         m_LoopData.Clear();
+        bool snakes = !m_Kinds.Any(k => k != null && k.GetComponent<CapsomerTubes>() != null);
         for (int l = 0; l < loops.Count; l++)
         {
             var colour = LoopColour(l);
@@ -730,10 +748,10 @@ public class PolioCapsid : NetworkBehaviour
             {
                 var (p, t) = loops[l][i];
                 starts[i] = along;
-                tubes[p].ShowLoop(t, colour, along, period);
+                tubes[p].ShowLoop(t, colour, along, period, snakes ? l : -1, length, transform.position);
                 along += tubes[p].Length(t);
             }
-            m_LoopData.Add((loops[l], colour, period, starts));
+            m_LoopData.Add((loops[l], colour, period, starts, length));
         }
         return loops.Select(l => l.Count).ToList();
     }
@@ -802,7 +820,7 @@ public class PolioCapsid : NetworkBehaviour
 
             for (int l = 0; l < m_LoopData.Count; l++)
             {
-                var (tubes, colour, period, starts) = m_LoopData[l];
+                var (tubes, _, _, starts, _) = m_LoopData[l];
                 var parts = tubes.Select(x => new CombineInstance { mesh = simpler[x.piece].Tube(level, x.tube), transform = frames[x.piece] }).ToArray();
                 var loop = new Mesh { name = $"{m_LogName} loop {l + 1} {level}" };
                 loop.CombineMeshes(parts, true, true);
@@ -825,7 +843,16 @@ public class PolioCapsid : NetworkBehaviour
         }
 
         for (int l = 0; l < loopMaterials.Length; l++)
-            m_LoopMaterials.Add((loopMaterials[l], m_LoopData[l].period, loopRenderers[l, 0], loopRenderers[l, 1]));
+            m_LevelLoops.Add(new LevelLoop
+            {
+                pulse = loopMaterials[l],
+                period = m_LoopData[l].period,
+                length = m_LoopData[l].length,
+                middle = loopRenderers[l, 0],
+                far = loopRenderers[l, 1],
+            });
+        m_SnakeRadius = SnakeSkins.k_Radius * PentamerCharges.k_UnitsPerAngstrom * Mathf.Abs(m_Pieces[0].localScale.x);
+        ShowLevelStyle();
 
         // Full detail: its pentamers as they are.
         var full = m_Pieces.SelectMany(p => p.GetComponentsInChildren<Renderer>(true)).ToArray();
@@ -842,6 +869,37 @@ public class PolioCapsid : NetworkBehaviour
             m_Lods.ForceLOD(0);
         return $"; drawn in full ({triangles[0]} triangles, {full.Length} renderers) up close or held, else {triangles[1]} ({levels[0].Length} renderers) " +
             $"or far off {triangles[2]} ({levels[1].Length})";
+    }
+
+    // Its simpler levels' loops as pulses or as snakes, as the style is now.
+    void ShowLevelStyle()
+    {
+        bool snakes = PentamerTubes.style == PentamerTubes.Style.Snakes && SnakeSkins.simple != null;
+        if (snakes == m_LevelSnakes)
+            return;
+        m_LevelSnakes = snakes;
+        for (int l = 0; l < m_LevelLoops.Count; l++)
+        {
+            var loop = m_LevelLoops[l];
+            if (snakes && loop.snake == null)
+                loop.snake = new Material(SnakeSkins.simple) { name = $"{SnakeSkins.simple.name} loop {l + 1}" };
+            var material = snakes ? loop.snake : loop.pulse;
+            if (loop.middle != null)
+                loop.middle.sharedMaterial = material;
+            if (loop.far != null)
+                loop.far.sharedMaterial = material;
+            ShowLevelLoop(l, Application.isPlaying ? Time.time : 0f);
+        }
+    }
+
+    // A simpler level's loop where its pulse, or its snake, has got to by this time.
+    void ShowLevelLoop(int l, float time)
+    {
+        var loop = m_LevelLoops[l];
+        if (m_LevelSnakes)
+            SnakeSkins.Show(loop.snake, l, loop.length, m_SnakeRadius, time);
+        else
+            ShowPulse(loop.pulse, loop.period, time);
     }
 
     // A simpler level's loop: its pulse where it has run to by this time (as PentamerTubes does for a tube; the loop's
@@ -999,9 +1057,10 @@ public class PolioCapsid : NetworkBehaviour
 
     void LateUpdate()
     {
-        foreach (var (material, period, middle, far) in m_LoopMaterials)
-            if (material != null && ((middle != null && middle.isVisible) || (far != null && far.isVisible)))
-                ShowPulse(material, period, Time.time);
+        ShowLevelStyle();
+        for (int l = 0; l < m_LevelLoops.Count; l++)
+            if (m_LevelLoops[l].visible)
+                ShowLevelLoop(l, Time.time);
         ShowGeometry();
         bool shown = infoShown && m_Built;
         if (!shown)

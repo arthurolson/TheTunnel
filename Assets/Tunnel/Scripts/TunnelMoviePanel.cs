@@ -28,7 +28,7 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 /// greyed; the status says which orbital is shown, chosen on the orbital menu (see <see cref="TunnelOrbitalPanel"/>).
 /// With Poliovirus assembly chosen, the sliders are the charges' size and how long a new edge holds fast, and its own
 /// menu stands beside this one: Original or Capped (12 plain pentamers, or 12 each with its own pattern of tubes), with
-/// Capped how their tubes are drawn (Pulses, or DNA, RNA or ssRNA models in their place: see <see cref="PentamerTubes"/>), Add
+/// Capped how their tubes are drawn (Pulses, DNA, RNA or ssRNA models in their place, or Snakes: see <see cref="PentamerTubes"/>), Add
 /// pentamer, Charge length and Magnet strength, and Box or Sphere (the container they assemble in, changed for a new
 /// one in its place; see <see cref="PentamerAssembly"/>). HK97 assembly and Chiral separation have the same menu. Under
 /// it is the movie's leaderboard (see <see cref="AssemblyLeaderboard"/>): its header shows the best time, Original or
@@ -107,7 +107,9 @@ public class TunnelMoviePanel : MonoBehaviour
 
     [SerializeField]
     Button m_OriginalRow, m_CappedRow, m_AddPieceRow, m_CapsidArrayRow;
-    Button[] m_TubeRows = new Button[0]; // Pulses, DNA, RNA, ssRNA (PentamerTubes.Style, in order)
+
+    [SerializeField]
+    Button[] m_TubeRows = new Button[0]; // Pulses, DNA, RNA, ssRNA, Snakes (PentamerTubes.Style, in order)
 
     [SerializeField]
     Button m_BoxRow, m_SphereRow;
@@ -967,7 +969,7 @@ public class TunnelMoviePanel : MonoBehaviour
         for (int i = 0; i < m_TubeRows.Length; i++)
         {
             var value = (PentamerTubes.Style)i;
-            string label = value switch { PentamerTubes.Style.Dna => "DNA", PentamerTubes.Style.Rna => "RNA", PentamerTubes.Style.SsRna => "ssRNA", _ => "Pulses" };
+            string label = value switch { PentamerTubes.Style.Dna => "DNA", PentamerTubes.Style.Rna => "RNA", PentamerTubes.Style.SsRna => "ssRNA", PentamerTubes.Style.Snakes => "Snakes", _ => "Pulses" };
             SetRow(m_TubeRows[i], $"{(pieces.tubes == value ? "■" : "□")}  {label}", tubeStyles);
         }
         SetRow(m_AddPieceRow, m_CapsidArrayRow != null ? "Add pentamer" : ready ? "Add pentamer  <color=#AAA>one more; Start plays</color>" : "Add pentamer  <color=#AAA>one more, joining in</color>", true);

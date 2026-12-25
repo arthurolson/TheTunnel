@@ -1033,9 +1033,18 @@ static class MovieBuilder
             }
             var original = AssemblyRow("Original Row", new Vector2(-142f, 232.5f), 276f, "■  Original");
             var cappedRow = AssemblyRow("Capped Row", new Vector2(142f, 232.5f), 276f, "□  Capped");
-            // How the capped pentamers' tubes are drawn: Pulses, or DNA, RNA or ssRNA models (PentamerTubes.Style, in order).
-            var tubeRows = new[] { "Pulses", "DNA", "RNA", "ssRNA" }.Select((label, i) =>
-                AssemblyRow($"{label} Row", new Vector2(-213f + 142f * i, 167.5f), 133f, $"{(i == 0 ? "■" : "□")}  {label}")).ToArray();
+            // How the capped pentamers' tubes are drawn: Pulses, DNA, RNA or ssRNA models, or Snakes (PentamerTubes.Style, in
+            // order), side by side, each as wide as its name needs, 6 apart, with less room round the name than the wide rows.
+            var tubeWidths = new[] { 113f, 93f, 93f, 116f, 121f };
+            var tubeRows = new[] { "Pulses", "DNA", "RNA", "ssRNA", "Snakes" }.Select((label, i) =>
+                AssemblyRow($"{label} Row", new Vector2(-280f + tubeWidths.Take(i).Sum(w => w + 6f) + tubeWidths[i] * 0.5f, 167.5f), tubeWidths[i],
+                    $"{(i == 0 ? "■" : "□")}  {label}")).ToArray();
+            foreach (var row in tubeRows)
+            {
+                var label = row.GetComponentInChildren<TMP_Text>(true).rectTransform;
+                label.offsetMin = new Vector2(10f, label.offsetMin.y);
+                label.offsetMax = new Vector2(-6f, label.offsetMax.y);
+            }
             var addPiece = AssemblyRow("Add Pentamer Row", new Vector2(-142f, 102.5f), 276f, "Add pentamer");
             // 25 closed capped capsids, each laid out at random, in front of whoever taps it (Poliovirus assembly only).
             var capsidArray = AssemblyRow("Capsid Array Row", new Vector2(142f, 102.5f), 276f, "Capsid array");

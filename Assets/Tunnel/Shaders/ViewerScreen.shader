@@ -3,7 +3,8 @@
 // swaps them for right-eye-first files; 3 = a stereo pair in two textures (_MainTex left, _RightTex right). With one
 // eye (Editor, no headset) the left eye's view is shown. An image with transparency (_UseAlpha 1, its colours
 // premultiplied by its alpha when loaded) shows what's behind the screen through its transparent parts; videos and
-// opaque images are drawn opaque.
+// opaque images are drawn opaque, except a video with an alpha matte (_AlphaMatte > 0: that share of the frame, at
+// the bottom, holds a grey picture of where it is see-through, laid out like the picture and squeezed vertically).
 Shader "Tunnel/ViewerScreen"
 {
     Properties
@@ -14,6 +15,7 @@ Shader "Tunnel/ViewerScreen"
         [Toggle] _SwapEyes ("Swap Eyes", Float) = 0
         _Brightness ("Brightness", Range(0, 2)) = 1
         [Toggle] _UseAlpha ("Transparent (premultiplied)", Float) = 0
+        _AlphaMatte ("Alpha matte (share of the frame at the bottom)", Range(0, 0.5)) = 0
     }
 
     SubShader
@@ -40,10 +42,12 @@ Shader "Tunnel/ViewerScreen"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
+                float4 _MainTex_TexelSize;
                 float _Layout;
                 float _SwapEyes;
                 float _Brightness;
                 float _UseAlpha;
+                float _AlphaMatte;
             CBUFFER_END
 
             struct Attributes
@@ -84,11 +88,22 @@ Shader "Tunnel/ViewerScreen"
                 else if (_Layout > 1.5 && _Layout < 2.5)
                     uv.y = uv.y * 0.5 + (1.0 - eye) * 0.5;  // left eye: top half
 
+                // An alpha matte: the picture is the frame above it, the matte the same place in the strip below.
+                half matte = 1.0;
+                if (_AlphaMatte > 0.0)
+                {
+                    float halfTexel = 0.5 * _MainTex_TexelSize.y;
+                    float matteV = clamp(uv.y * _AlphaMatte, halfTexel, _AlphaMatte - halfTexel);
+                    half grey = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, float2(uv.x, matteV)).g;
+                    matte = saturate((grey - 0.04) / 0.92);  // video noise near black stays fully see-through
+                    uv.y = max(_AlphaMatte + uv.y * (1.0 - _AlphaMatte), _AlphaMatte + halfTexel);
+                }
+
                 half4 texel = (_Layout > 2.5 && eye > 0.5)
                     ? SAMPLE_TEXTURE2D(_RightTex, sampler_RightTex, uv)
                     : SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv);
-                half alpha = _UseAlpha > 0.5 ? texel.a : 1.0;
-                return half4(texel.rgb * _Brightness, alpha);
+                half alpha = (_UseAlpha > 0.5 ? texel.a : 1.0) * matte;
+                return half4(texel.rgb * _Brightness * matte, alpha);
             }
             ENDHLSL
         }
