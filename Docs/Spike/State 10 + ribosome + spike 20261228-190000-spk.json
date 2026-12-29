@@ -31744,32 +31744,32 @@
    "contentOnly": true,
    "url": "",
    "mediaKind": 0,
-   "mediaSource": "Ribosome 1 - the assembly map",
+   "mediaSource": "Ribosome 1 - Jamie Williamson",
    "mediaIsUrl": false,
-   "mediaTitle": "Ribosome 1 - the assembly map",
+   "mediaTitle": "Ribosome 1 - Jamie Williamson",
    "playing": true,
    "loop": false,
    "time": 0.0,
    "slides": [
     {
      "kind": 0,
-     "name": "Ribosome 1 - the assembly map",
+     "name": "Ribosome 1 - Jamie Williamson",
+     "heading": "Jamie Williamson"
+    },
+    {
+     "kind": 0,
+     "name": "Ribosome 2 - the assembly map",
      "heading": "The assembly map"
     },
     {
      "kind": 0,
-     "name": "Ribosome 2 - timing each protein",
+     "name": "Ribosome 3 - timing each protein",
      "heading": "Timing each protein"
     },
     {
      "kind": 0,
-     "name": "Ribosome 3 - many roads",
+     "name": "Ribosome 4 - many roads",
      "heading": "Many roads"
-    },
-    {
-     "kind": 0,
-     "name": "Ribosome 4 - Jamie Williamson",
-     "heading": "Jamie Williamson"
     }
    ]
   },
@@ -32124,7 +32124,7 @@
    },
    "record": {
     "name": "",
-    "text": "The small ribosomal subunit assembling.\nPress Start and watch its 20 proteins bind the\n16S rRNA one by one, or slide Step.\nRed: primary binders, amber: secondary, blue: tertiary.\nOne route of many; the loose RNA is a drawing.\nPDB 7K00 · Talkington et al. 2005 · Mulder et al. 2010",
+    "text": "The small ribosomal subunit assembling.\nPress Start: its 20 proteins swim, and each binds\nthe 16S rRNA at its measured rate, or slide Step.\nRed: primary binders, amber: secondary, blue: tertiary.\nOne route of many; the RNA apart is a drawing.\nPDB 7K00 · Talkington et al. 2005 · Mulder et al. 2010",
     "font": "Roboto (sans)",
     "bold": false,
     "italic": false,
