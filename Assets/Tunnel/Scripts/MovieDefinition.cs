@@ -21,7 +21,7 @@ public enum MovieColourEffect : byte
 /// binding time), how a receptor shows what is bound to it (its colour), the magnification its molecules are made at
 /// (choosing it sets the Molecules list's Magnification to it), and, for a movie someone made with the New movie menu,
 /// how many of each fill the container and the container's medium and heat to start with.
-/// The ten built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly, HK97 assembly, Chiral separation, Click reaction, Click DNA labelling, Piezo channel and Tafamidis and transthyretin) are always there; the ones people make
+/// The twelve built in (Antibody action, Ligand binding, Atorvastatin orbitals, Poliovirus assembly, HK97 assembly, Chiral separation, Click reaction, Click DNA labelling, Piezo channel, Tafamidis and transthyretin, Ribosome assembly and Spike: locked or sprung) are always there; the ones people make
 /// are stored on the host (see <see cref="MovieLibrary"/>) and shared with everyone.
 /// A movie can instead show a molecule's orbitals (<see cref="orbitals"/>, Atorvastatin orbitals): nothing binds; the
 /// molecule and one of its molecular orbitals are shown in the container, with their own menu (see
@@ -43,6 +43,8 @@ public class MovieDefinition
     public const string k_ClickDnaLabellingId = "click-dna-labelling";
     public const string k_PiezoChannelId = "piezo-channel";
     public const string k_TafamidisTransthyretinId = "tafamidis-transthyretin";
+    public const string k_RibosomeAssemblyId = "ribosome-assembly";
+    public const string k_SpikeLockedOrSprungId = "spike-locked-or-sprung";
 
     [Tooltip("Stays the same for the movie's life: 'antibody-action', 'ligand-binding' or 'user-...'.")]
     public string id;
@@ -93,7 +95,7 @@ public class MovieDefinition
     /// <summary>Whether pieces assemble in it (see <see cref="PentamerAssembly"/>); nothing binds to sites.</summary>
     public bool selfAssembly => !string.IsNullOrEmpty(assembles);
 
-    [Tooltip("What it shows instead of binding: CuAAC or CuAAC-DNA (the click reaction, see TunnelClick), Piezo (a Piezo channel opening, see TunnelPiezo) or TTR (tafamidis holding transthyretin together, see TunnelTransthyretin); empty for any other movie.")]
+    [Tooltip("What it shows instead of binding: CuAAC or CuAAC-DNA (the click reaction, see TunnelClick), Piezo (a Piezo channel opening, see TunnelPiezo), TTR (tafamidis holding transthyretin together, see TunnelTransthyretin) 30S (the small ribosomal subunit assembling, see TunnelRibosome) or Spike (SARS-CoV-2 spikes springing, or held by prolines, see TunnelSpike); empty for any other movie.")]
     public string reaction;
 
     /// <summary>Whether it shows the click reaction (azides and alkynes joining into triazoles, see <see cref="TunnelClick"/>); nothing binds to sites.</summary>
@@ -104,6 +106,12 @@ public class MovieDefinition
 
     /// <summary>Whether it shows transthyretin falling apart into amyloid, and tafamidis holding it together (see <see cref="TunnelTransthyretin"/>); nothing binds to sites.</summary>
     public bool transthyretin => reaction == TunnelTransthyretin.k_Reaction;
+
+    /// <summary>Whether it shows the small ribosomal subunit assembling, one protein a step (see <see cref="TunnelRibosome"/>); nothing binds to sites.</summary>
+    public bool ribosome => reaction == TunnelRibosome.k_Reaction;
+
+    /// <summary>Whether it shows SARS-CoV-2 spikes springing from their first shape, or held in it by prolines, with antibodies that grip the RBD (see <see cref="TunnelSpike"/>); nothing binds to sites.</summary>
+    public bool spike => reaction == TunnelSpike.k_Reaction;
 
     /// <summary>Antibodies (IGG) binding the viruses' sites; each virus shifts toward green as its sites are taken.</summary>
     public static MovieDefinition AntibodyAction => new()
@@ -296,23 +304,65 @@ public class MovieDefinition
         colour = new Color(0.75f, 0.96f, 0.24f, 1f),
     };
 
-    /// <summary>The ten built-in movies, in the order the menu lists them.</summary>
-    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly, ChiralSeparation, ClickReaction, ClickDnaLabelling, PiezoChannel, TafamidisTransthyretin };
+    /// <summary>
+    /// Ribosome assembly: the order in which the small (30S) subunit of the bacterial ribosome puts itself together, as
+    /// James R. Williamson's lab at Scripps Research measured it. The 16S rRNA folds and the proteins S2 to S21 bind one
+    /// a step, coloured by their class in the assembly map (primary, secondary, tertiary) and named (PDB 7K00). The
+    /// Ribosome menu's Step slider goes through the steps; Start goes through them by itself. The check row shows the
+    /// proteins' names. See <see cref="TunnelRibosome"/>.
+    /// </summary>
+    public static MovieDefinition RibosomeAssembly => new()
+    {
+        id = k_RibosomeAssemblyId,
+        name = "Ribosome assembly",
+        builtIn = true,
+        receptor = "",
+        binder = "",
+        reaction = TunnelRibosome.k_Reaction,
+        receptors = 1,
+        binders = TunnelRibosome.steps,
+        colour = new Color(0.89f, 0.28f, 0.23f, 1f),
+    };
+
+    /// <summary>
+    /// Spike: locked or sprung. Why the COVID-19 vaccines hold the SARS-CoV-2 spike in its first (prefusion) shape: native
+    /// spikes stand on a patch of the virus's envelope, their RBDs swinging up and down, and now and then one springs, S1
+    /// drifting away and S2 refolding into a long rod (PDB 6XKL, 6XRA). The Spike menu's Prolines slider gives fresh
+    /// spikes with 2P (K986P, V987P) or HexaPro (four more), which hardly spring; the check row lets in antibodies that
+    /// grip an up RBD, and only on prefusion spikes. Andrew Ward's lab at Scripps Research solved the cryo-EM structures
+    /// of the coronavirus spikes that 2P was designed and tested on (with the McLellan and Graham labs). See
+    /// <see cref="TunnelSpike"/>.
+    /// </summary>
+    public static MovieDefinition SpikeLockedOrSprung => new()
+    {
+        id = k_SpikeLockedOrSprungId,
+        name = "Spike: locked or sprung",
+        builtIn = true,
+        receptor = "",
+        binder = "",
+        reaction = TunnelSpike.k_Reaction,
+        receptors = TunnelSpike.k_DefaultSpikes,
+        binders = TunnelSpike.k_DefaultAntibodies,
+        colour = new Color(0.95f, 0.25f, 0.85f, 1f),
+    };
+
+    /// <summary>The twelve built-in movies, in the order the menu lists them.</summary>
+    public static List<MovieDefinition> BuiltIn => new() { AntibodyAction, LigandBinding, AtorvastatinOrbitals, PoliovirusAssembly, HK97Assembly, ChiralSeparation, ClickReaction, ClickDnaLabelling, PiezoChannel, TafamidisTransthyretin, RibosomeAssembly, SpikeLockedOrSprung };
 
     /// <summary>Whether this id is a built-in movie's (they can't be deleted).</summary>
     public static bool IsBuiltInId(string id) => id == k_AntibodyActionId || id == k_LigandBindingId || id == k_AtorvastatinOrbitalsId || id == k_PoliovirusAssemblyId
-        || id == k_HK97AssemblyId || id == k_ChiralSeparationId || id == k_ClickReactionId || id == k_ClickDnaLabellingId || id == k_PiezoChannelId || id == k_TafamidisTransthyretinId;
+        || id == k_HK97AssemblyId || id == k_ChiralSeparationId || id == k_ClickReactionId || id == k_ClickDnaLabellingId || id == k_PiezoChannelId || id == k_TafamidisTransthyretinId || id == k_RibosomeAssemblyId || id == k_SpikeLockedOrSprungId;
 
     /// <summary>Whether a molecule with binding sites takes part in this movie as its receptor.</summary>
     public bool Includes(CapsidSites capsid)
     {
-        if (capsid == null || showsOrbitals || selfAssembly || clicks || piezo || transthyretin || capsid.pocket != pocket || !Same(capsid.binds, binder))
+        if (capsid == null || showsOrbitals || selfAssembly || clicks || piezo || transthyretin || ribosome || spike || capsid.pocket != pocket || !Same(capsid.binds, binder))
             return false;
         return string.IsNullOrEmpty(receptor) || Same(CapsidSites.MoleculeName(capsid.gameObject), receptor);
     }
 
     /// <summary>Whether a molecule is this movie's binder (by its name in the Molecules list).</summary>
-    public bool IsBinder(GameObject molecule) => molecule != null && !showsOrbitals && !selfAssembly && !clicks && !piezo && !transthyretin && Same(CapsidSites.MoleculeName(molecule), binder);
+    public bool IsBinder(GameObject molecule) => molecule != null && !showsOrbitals && !selfAssembly && !clicks && !piezo && !transthyretin && !ribosome && !spike && Same(CapsidSites.MoleculeName(molecule), binder);
 
     static bool Same(string a, string b) => string.Equals(a ?? "", b ?? "", StringComparison.OrdinalIgnoreCase);
 

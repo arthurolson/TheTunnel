@@ -178,6 +178,33 @@ public class TunnelMoviePanel : MonoBehaviour
     readonly int[] m_TransthyretinShown = { -1, -1, -1, -1 };
 
     [SerializeField]
+    [Tooltip("Ribosome assembly's own menu beside this one (shown only for that movie): the step, how fast Start goes through the steps, and the turn.")]
+    GameObject m_RibosomeMenu;
+
+    [SerializeField]
+    [Tooltip("The Ribosome menu's sliders and their labels, in the order of TunnelRibosome.Setting.")]
+    Slider[] m_RibosomeSliders = new Slider[0];
+
+    [SerializeField]
+    TMP_Text[] m_RibosomeTexts = new TMP_Text[0];
+
+    readonly int[] m_RibosomeShown = { -1, -1, int.MinValue };
+
+    [SerializeField]
+    [Tooltip("Spike: locked or sprung's own menu beside this one (shown only for that movie): the prolines, how many spikes and antibodies, and how fast.")]
+    GameObject m_SpikeMenu;
+
+    [SerializeField]
+    [Tooltip("The Spike menu's sliders and their labels, in the order of TunnelSpike.Setting.")]
+    Slider[] m_SpikeSliders = new Slider[0];
+
+    [SerializeField]
+    TMP_Text[] m_SpikeTexts = new TMP_Text[0];
+
+    readonly int[] m_SpikeShown = { -1, -1, -1, -1 };
+    bool m_SpikeAntibodiesShown;
+
+    [SerializeField]
     Slider m_DiameterSlider;
 
     [SerializeField]
@@ -342,6 +369,30 @@ public class TunnelMoviePanel : MonoBehaviour
             slider.maxValue = max;
             slider.wholeNumbers = true;
             slider.onValueChanged.AddListener(v => Transthyretin()?.Set(setting, Mathf.RoundToInt(v)));
+        }
+        for (int i = 0; i < m_RibosomeSliders.Length; i++)
+        {
+            var slider = m_RibosomeSliders[i];
+            if (slider == null)
+                continue;
+            var setting = (TunnelRibosome.Setting)i;
+            var (min, max) = TunnelRibosome.Range(setting);
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.wholeNumbers = true;
+            slider.onValueChanged.AddListener(v => Ribosome()?.Set(setting, Mathf.RoundToInt(v)));
+        }
+        for (int i = 0; i < m_SpikeSliders.Length; i++)
+        {
+            var slider = m_SpikeSliders[i];
+            if (slider == null)
+                continue;
+            var setting = (TunnelSpike.Setting)i;
+            var (min, max) = TunnelSpike.Range(setting);
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.wholeNumbers = true;
+            slider.onValueChanged.AddListener(v => Spike()?.Set(setting, Mathf.RoundToInt(v)));
         }
         if (m_BindingTimeSlider != null)
         {
@@ -672,6 +723,8 @@ public class TunnelMoviePanel : MonoBehaviour
         ShowClickMenu();
         ShowPiezoMenu();
         ShowTransthyretinMenu();
+        ShowRibosomeMenu();
+        ShowSpikeMenu();
         if (m_Movie == null || Time.unscaledTime < m_NextRefresh)
             return;
         m_NextRefresh = Time.unscaledTime + 0.2f;
@@ -704,16 +757,16 @@ public class TunnelMoviePanel : MonoBehaviour
                 ? "Play again  <color=#AAA>(once it has started)</color>"
                 : "Play again  <color=#AAA>all let go, then from the start</color>",
             m_Movie.canPlayAgain && !orbitals);
-        bool clicks = movie.clicks, piezo = movie.piezo, ttr = movie.transthyretin;
-        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (clicks ? "  Copper(I) catalyst" : piezo ? "  Piezo1 present  <color=#AAA>(off: its gene silenced)</color>" : ttr ? "  Tafamidis  <color=#AAA>(off: the disease)</color>" : ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
-        bool slidersOff = orbitals || clicks || piezo || ttr;
+        bool clicks = movie.clicks, piezo = movie.piezo, ttr = movie.transthyretin, ribosome = movie.ribosome, spike = movie.spike;
+        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (clicks ? "  Copper(I) catalyst" : piezo ? "  Piezo1 present  <color=#AAA>(off: its gene silenced)</color>" : ttr ? "  Tafamidis  <color=#AAA>(off: the disease)</color>" : ribosome ? "  Proteins' names" : spike ? "  Antibodies  <color=#AAA>(off: none in the box)</color>" : ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
+        bool slidersOff = orbitals || clicks || piezo || ttr || ribosome || spike;
         if (m_DiameterSlider != null && m_DiameterSlider.interactable == slidersOff)
             m_DiameterSlider.interactable = !slidersOff;
         if (m_BindingTimeSlider != null && m_BindingTimeSlider.interactable == slidersOff)
             m_BindingTimeSlider.interactable = !slidersOff;
-        // The Click reaction, the Piezo channel and transthyretin have neither binding sites nor a binding time: their
-        // sliders go (their own are on a menu of their own).
-        bool ownMenu = clicks || piezo || ttr;
+        // The Click reaction, the Piezo channel, transthyretin and the ribosome have neither binding sites nor a binding
+        // time: their sliders go (their own are on a menu of their own).
+        bool ownMenu = clicks || piezo || ttr || ribosome || spike;
         foreach (var text in new[] { m_DiameterText, m_BindingTimeText })
             if (text != null && text.transform.parent != null && text.transform.parent != transform && text.transform.parent.gameObject.activeSelf == ownMenu)
                 text.transform.parent.gameObject.SetActive(!ownMenu);
@@ -764,6 +817,24 @@ public class TunnelMoviePanel : MonoBehaviour
         else if (m_Status != null && ttr)
         {
             var shown = m_Movie.GetComponent<TunnelTransthyretin>();
+            string text = (shown != null ? $"<color=#AAA>In the container:</color> {shown.status}\n<color=#AAA><size=80%>{shown.note}</size></color>\n"
+                    : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
+                + (m_Note.Length > 0 ? m_Note : m_Movie.message);
+            if (m_Status.text != text)
+                m_Status.text = text;
+        }
+        else if (m_Status != null && ribosome)
+        {
+            var shown = m_Movie.GetComponent<TunnelRibosome>();
+            string text = (shown != null ? $"{shown.status}\n<color=#AAA><size=80%>{shown.note}</size></color>\n"
+                    : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
+                + (m_Note.Length > 0 ? m_Note : m_Movie.message);
+            if (m_Status.text != text)
+                m_Status.text = text;
+        }
+        else if (m_Status != null && spike)
+        {
+            var shown = m_Movie.GetComponent<TunnelSpike>();
             string text = (shown != null ? $"<color=#AAA>In the container:</color> {shown.status}\n<color=#AAA><size=80%>{shown.note}</size></color>\n"
                     : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
                 + (m_Note.Length > 0 ? m_Note : m_Movie.message);
@@ -892,6 +963,98 @@ public class TunnelMoviePanel : MonoBehaviour
                 SetText(m_TransthyretinTexts[i], TransthyretinLabel(setting, value, ttr.drugIn));
         }
     }
+
+    // The container's Ribosome assembly while that movie is chosen (or null).
+    TunnelRibosome Ribosome() => m_Movie != null && m_Movie.definition.ribosome ? m_Movie.GetComponent<TunnelRibosome>() : null;
+
+    // Its menu: out only for that movie, on the side away from the container; its sliders follow the steps as they go
+    // and a change made by another player.
+    void ShowRibosomeMenu()
+    {
+        if (m_RibosomeMenu == null)
+            return;
+        var ribosome = Ribosome();
+        if (m_RibosomeMenu.activeSelf != (ribosome != null))
+            m_RibosomeMenu.SetActive(ribosome != null);
+        if (ribosome == null)
+            return;
+        var place = m_RibosomeMenu.transform.localPosition;
+        float side = Vector3.Dot(awayFromContainer, transform.right) >= 0f ? 1f : -1f;
+        if (!Mathf.Approximately(place.x, side * Mathf.Abs(place.x)))
+            m_RibosomeMenu.transform.localPosition = new Vector3(side * Mathf.Abs(place.x), place.y, place.z);
+        for (int i = 0; i < m_RibosomeSliders.Length && i < m_RibosomeShown.Length; i++)
+        {
+            var setting = (TunnelRibosome.Setting)i;
+            int value = ribosome.Get(setting);
+            if (m_RibosomeSliders[i] != null && value != m_RibosomeShown[i])
+            {
+                m_RibosomeShown[i] = value;
+                m_RibosomeSliders[i].SetValueWithoutNotify(value);
+            }
+            if (i < m_RibosomeTexts.Length)
+                SetText(m_RibosomeTexts[i], RibosomeLabel(setting, value));
+        }
+    }
+
+    // The container's Spike: locked or sprung while that movie is chosen (or null).
+    TunnelSpike Spike() => m_Movie != null && m_Movie.definition.spike ? m_Movie.GetComponent<TunnelSpike>() : null;
+
+    // Spike: locked or sprung's menu: out (on the side away from the wall) while that movie is chosen, its sliders and
+    // labels following the shared settings.
+    void ShowSpikeMenu()
+    {
+        if (m_SpikeMenu == null)
+            return;
+        var spike = Spike();
+        if (m_SpikeMenu.activeSelf != (spike != null))
+            m_SpikeMenu.SetActive(spike != null);
+        if (spike == null)
+            return;
+        var place = m_SpikeMenu.transform.localPosition;
+        float side = Vector3.Dot(awayFromContainer, transform.right) >= 0f ? 1f : -1f;
+        if (!Mathf.Approximately(place.x, side * Mathf.Abs(place.x)))
+            m_SpikeMenu.transform.localPosition = new Vector3(side * Mathf.Abs(place.x), place.y, place.z);
+        bool antibodiesIn = spike.antibodiesIn;
+        bool relabel = antibodiesIn != m_SpikeAntibodiesShown;
+        m_SpikeAntibodiesShown = antibodiesIn;
+        for (int i = 0; i < m_SpikeSliders.Length && i < m_SpikeShown.Length; i++)
+        {
+            var setting = (TunnelSpike.Setting)i;
+            int value = spike.Get(setting);
+            if (m_SpikeSliders[i] != null && value != m_SpikeShown[i])
+            {
+                m_SpikeShown[i] = value;
+                m_SpikeSliders[i].SetValueWithoutNotify(value);
+                relabel = true;
+            }
+            if (relabel && i < m_SpikeTexts.Length)
+                SetText(m_SpikeTexts[i], SpikeLabel(setting, value, antibodiesIn));
+        }
+    }
+
+    static string SpikeLabel(TunnelSpike.Setting setting, int value, bool antibodiesIn) => setting switch
+    {
+        TunnelSpike.Setting.Prolines => value switch
+        {
+            0 => "Prolines: none  <color=#AAA>the native spike: it springs</color>",
+            1 => "Prolines: 2P  <color=#AAA>K986P, V987P, as in the vaccines</color>",
+            _ => "Prolines: HexaPro  <color=#AAA>2P and four more</color>",
+        },
+        TunnelSpike.Setting.Spikes => $"Spikes: {value}  <color=#AAA>three copies each, on the envelope</color>",
+        TunnelSpike.Setting.Antibodies => antibodiesIn
+            ? $"Antibodies: {value}  <color=#AAA>grab one and bring it to an RBD</color>"
+            : $"Antibodies: {value}  <color=#AAA>(out: the check row lets them in)</color>",
+        _ => $"Speed: {value}%  <color=#AAA>{(value < 40 ? "slowed down to watch" : value <= 60 ? "minutes pass in seconds" : "faster")}</color>",
+    };
+
+    static string RibosomeLabel(TunnelRibosome.Setting setting, int value) => setting switch
+    {
+        TunnelRibosome.Setting.Step => value == 0
+            ? $"Step: 0 of {TunnelRibosome.steps}  <color=#AAA>all free</color>"
+            : $"Step: {value} of {TunnelRibosome.steps}  <color=#AAA>{TunnelRibosome.ProteinAt(value)} binds ({TunnelRibosome.BinderWord(TunnelRibosome.Of(TunnelRibosome.ProteinAt(value)).binder)})</color>",
+        TunnelRibosome.Setting.Speed => $"Speed: {value}%  <color=#AAA>{TunnelRibosome.k_LastSeconds * TunnelRibosome.k_DefaultSpeed / Mathf.Max(1, value):0} s for all twenty after Start</color>",
+        _ => $"Turn: {value}°  <color=#AAA>{(value == 0 ? "the side away from the large subunit" : Mathf.Abs(value) >= 150 ? "the side that faces the large subunit" : "turned round")}</color>",
+    };
 
     static string TransthyretinLabel(TunnelTransthyretin.Setting setting, int value, bool drugIn) => setting switch
     {
@@ -1198,6 +1361,20 @@ public class TunnelMoviePanel : MonoBehaviour
         m_TransthyretinMenu = menu;
         m_TransthyretinSliders = sliders;
         m_TransthyretinTexts = texts;
+    }
+
+    public void ConfigureRibosome(GameObject menu, Slider[] sliders, TMP_Text[] texts)
+    {
+        m_RibosomeMenu = menu;
+        m_RibosomeSliders = sliders;
+        m_RibosomeTexts = texts;
+    }
+
+    public void ConfigureSpike(GameObject menu, Slider[] sliders, TMP_Text[] texts)
+    {
+        m_SpikeMenu = menu;
+        m_SpikeSliders = sliders;
+        m_SpikeTexts = texts;
     }
 
     public void ConfigureLeaderboard(Button header, GameObject body, TMP_Text text)

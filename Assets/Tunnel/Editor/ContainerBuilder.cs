@@ -215,6 +215,10 @@ static class ContainerBuilder
                 PiezoBuilder.AddTo(container);
                 // Its Tafamidis and transthyretin movie (Tunnel > Movie > Build Transthyretin).
                 TransthyretinBuilder.AddTo(container);
+                // Its Ribosome assembly movie (Tunnel > Movie > Build Ribosome Assembly).
+                RibosomeBuilder.AddTo(container);
+                // Its Spike: locked or sprung movie (Tunnel > Movie > Build Spike).
+                SpikeBuilder.AddTo(container);
             }
 
             string path = $"{k_Folder}/{container.name}.prefab";

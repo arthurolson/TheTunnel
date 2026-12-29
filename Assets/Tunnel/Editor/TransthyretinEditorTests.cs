@@ -121,7 +121,7 @@ static class TransthyretinEditorTests
     static IEnumerator Body(System.Action<bool, string> Check, System.Action<GameObject> made, bool shared, bool ball)
     {
         string on = ball ? "sphere: " : "box: ";
-        Check(MovieDefinition.BuiltIn.Count == 10 && MovieDefinition.BuiltIn[9].transthyretin && !MovieDefinition.BuiltIn[9].piezo && !MovieDefinition.BuiltIn[9].clicks
+        Check(MovieDefinition.BuiltIn.Count >= 10 && MovieDefinition.BuiltIn[9].transthyretin && !MovieDefinition.BuiltIn[9].piezo && !MovieDefinition.BuiltIn[9].clicks
             && MovieDefinition.IsBuiltInId(MovieDefinition.k_TafamidisTransthyretinId), on + "it is the tenth built-in movie");
         var registry = AssetDatabase.LoadAssetAtPath<TunnelPrefabRegistry>("Assets/Tunnel/TunnelPrefabs.asset");
         var prefab = ball ? registry.containerSphere : registry.containerBox;

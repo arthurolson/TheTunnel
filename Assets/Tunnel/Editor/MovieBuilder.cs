@@ -1232,6 +1232,69 @@ static class MovieBuilder
             ttrMenu.SetActive(false);
             component.ConfigureTransthyretin(ttrMenu, new[] { tetramers, drugs, unsteady, ttrSpeed }, new[] { tetramersText, drugsText, unsteadyText, ttrSpeedText });
 
+            // Ribosome assembly's own menu, in the same place (out only for that movie): the step (how many proteins have
+            // bound), how fast Start goes through the steps, and the turn (see TunnelRibosome).
+            var ribosomeMenu = new GameObject("Ribosome Menu", typeof(RectTransform));
+            ribosomeMenu.layer = canvasObject.layer;
+            var ribosomeCanvas = (RectTransform)ribosomeMenu.transform;
+            ribosomeCanvas.SetParent(panel.transform, false);
+            foreach (var type in new[] { typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster) })
+            {
+                var source = control.GetComponent(type);
+                if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
+                    UnityEditorInternal.ComponentUtility.PasteComponentAsNew(ribosomeMenu);
+            }
+            var ribosomeSize = new Vector2(k_CanvasSize.x, 540f);
+            ribosomeCanvas.sizeDelta = ribosomeSize;
+            ribosomeCanvas.localScale = Vector3.one * k_CanvasScale;
+            ribosomeCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - ribosomeSize.y) * 0.5f * k_CanvasScale, 0f);
+            ribosomeCanvas.localRotation = Quaternion.identity;
+            var ribosomeBackground = UiObject("Background", ribosomeCanvas, Vector2.zero, ribosomeSize).gameObject.AddComponent<Image>();
+            ribosomeBackground.sprite = menuPanel.sprite;
+            ribosomeBackground.type = menuPanel.type;
+            ribosomeBackground.color = menuPanel.color;
+            var ribosomeTitle = Text(titleTemplate, ribosomeCanvas, "Title", "Ribosome", new Vector2(0f, 220f), new Vector2(560f, 64f));
+            ribosomeTitle.alignment = TextAlignmentOptions.Left;
+            var (ribosomeStep, ribosomeStepText) = AssemblySlider("Step", 100f, 0f, TunnelRibosome.steps, 0f, new[] { 0, 5, 10, 15, 20 }, "", 1f, ribosomeCanvas);
+            var (ribosomeSpeed, ribosomeSpeedText) = AssemblySlider("Speed", -40f, TunnelRibosome.k_MinSpeed, TunnelRibosome.k_MaxSpeed, TunnelRibosome.k_DefaultSpeed,
+                new[] { 10, 30, 50, 75, 100 }, "%", 1f, ribosomeCanvas);
+            var (ribosomeTurn, ribosomeTurnText) = AssemblySlider("Turn", -180f, TunnelRibosome.k_MinTurn, TunnelRibosome.k_MaxTurn, 0f, new[] { -180, -90, 0, 90, 180 }, "°", 1f, ribosomeCanvas);
+            ribosomeMenu.SetActive(false);
+            component.ConfigureRibosome(ribosomeMenu, new[] { ribosomeStep, ribosomeSpeed, ribosomeTurn }, new[] { ribosomeStepText, ribosomeSpeedText, ribosomeTurnText });
+
+            // Spike: locked or sprung's own menu, in the same place (out only for that movie): the prolines, how many
+            // spikes and antibodies, and how fast it goes (see TunnelSpike).
+            var spikeMenu = new GameObject("Spike Menu", typeof(RectTransform));
+            spikeMenu.layer = canvasObject.layer;
+            var spikeCanvas = (RectTransform)spikeMenu.transform;
+            spikeCanvas.SetParent(panel.transform, false);
+            foreach (var type in new[] { typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster) })
+            {
+                var source = control.GetComponent(type);
+                if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
+                    UnityEditorInternal.ComponentUtility.PasteComponentAsNew(spikeMenu);
+            }
+            var spikeSize = new Vector2(k_CanvasSize.x, 680f);
+            spikeCanvas.sizeDelta = spikeSize;
+            spikeCanvas.localScale = Vector3.one * k_CanvasScale;
+            spikeCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - spikeSize.y) * 0.5f * k_CanvasScale, 0f);
+            spikeCanvas.localRotation = Quaternion.identity;
+            var spikeBackground = UiObject("Background", spikeCanvas, Vector2.zero, spikeSize).gameObject.AddComponent<Image>();
+            spikeBackground.sprite = menuPanel.sprite;
+            spikeBackground.type = menuPanel.type;
+            spikeBackground.color = menuPanel.color;
+            var spikeTitle = Text(titleTemplate, spikeCanvas, "Title", "Spike", new Vector2(0f, 290f), new Vector2(560f, 64f));
+            spikeTitle.alignment = TextAlignmentOptions.Left;
+            var (spikeProlines, spikeProlinesText) = AssemblySlider("Prolines", 170f, 0f, 2f, 0f, new[] { 0, 1, 2 }, "", 1f, spikeCanvas);
+            var (spikeCount, spikeCountText) = AssemblySlider("Spikes", 30f, 1f, TunnelSpike.k_MaxSpikes, TunnelSpike.k_DefaultSpikes, new[] { 1, 2, 3, 4, 5, 6 }, "", 1f, spikeCanvas);
+            var (spikeAntibodies, spikeAntibodiesText) = AssemblySlider("Antibodies", -110f, 1f, TunnelSpike.k_MaxAntibodies, TunnelSpike.k_DefaultAntibodies,
+                new[] { 1, 5, 10, 15, 20 }, "", 1f, spikeCanvas);
+            var (spikeSpeed, spikeSpeedText) = AssemblySlider("Speed", -250f, TunnelSpike.k_MinPercent, TunnelSpike.k_MaxPercent, TunnelSpike.k_DefaultSpeed,
+                new[] { 10, 30, 50, 75, 100 }, "%", 1f, spikeCanvas);
+            spikeMenu.SetActive(false);
+            component.ConfigureSpike(spikeMenu, new[] { spikeProlines, spikeCount, spikeAntibodies, spikeSpeed },
+                new[] { spikeProlinesText, spikeCountText, spikeAntibodiesText, spikeSpeedText });
+
             assemblyMenu.SetActive(false);
             component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText, boxRow, sphereRow,
                 capsidArray, tubeRows);

@@ -500,6 +500,22 @@ public class TunnelMovie : NetworkBehaviour
                 "with the check row, and watch it hold transthyretin together. The Transthyretin menu beside this one sets how much of each there is.");
             return;
         }
+        if (movie.ribosome)
+        {
+            SetShowSites(true); // the proteins' names
+            GetComponent<TunnelRibosome>()?.UseDefaults();
+            Announce($"{movie.name} chosen: the 16S rRNA of the small ribosomal subunit, its pieces apart, and its {TunnelRibosome.steps} proteins swimming free. " +
+                "Press Start to watch each land when its binding rate says, or slide Step on the Ribosome menu beside this one. Red: primary binders, amber: secondary, blue: tertiary.");
+            return;
+        }
+        if (movie.spike)
+        {
+            SetShowSites(false); // no antibodies until the check row lets them in
+            GetComponent<TunnelSpike>()?.UseDefaults();
+            Announce($"{movie.name} chosen. Press Start to stand native SARS-CoV-2 spikes on a patch of the virus's envelope and watch them spring; " +
+                "then try 2P or HexaPro on the Spike menu beside this one, and let antibodies in with the check row.");
+            return;
+        }
         if (movie.selfAssembly)
         {
             SetShowSites(true); // the charges are what it is about
@@ -944,6 +960,16 @@ public class TunnelMovie : NetworkBehaviour
         if (movie.transthyretin)
         {
             StartTransthyretin(movie);
+            return;
+        }
+        if (movie.ribosome)
+        {
+            StartRibosome(movie);
+            return;
+        }
+        if (movie.spike)
+        {
+            StartSpike(movie);
             return;
         }
         int capsids = CountCapsids();
@@ -1557,8 +1583,8 @@ public class TunnelMovie : NetworkBehaviour
     // log shows whether binders reach their sites at all, and why not if they don't.
     void Report()
     {
-        if (!isPlaying || (IsSpawned && !IsServer) || definition.selfAssembly || definition.clicks || definition.piezo || definition.transthyretin)
-            return; // Poliovirus assembly, the Click reaction, the Piezo channel and transthyretin report for themselves (see PentamerAssembly, TunnelClick, TunnelPiezo, TunnelTransthyretin)
+        if (!isPlaying || (IsSpawned && !IsServer) || definition.selfAssembly || definition.clicks || definition.piezo || definition.transthyretin || definition.ribosome || definition.spike)
+            return; // Poliovirus assembly, the Click reaction, the Piezo channel, transthyretin, the ribosome and the spikes report for themselves (see PentamerAssembly, TunnelClick, TunnelPiezo, TunnelTransthyretin, TunnelRibosome, TunnelSpike)
         m_PlayedFor += Time.deltaTime;
         if (m_PlayedFor < m_NextReport)
             return;
@@ -1641,6 +1667,24 @@ public class TunnelMovie : NetworkBehaviour
             string filled = ttr != null ? ttr.Fill() : "";
             SetState(State.Playing);
             Announce($"Playing again: {filled} The faint line on the graph is the run before.");
+            return;
+        }
+        if (definition.ribosome)
+        {
+            // The ribosome starts again at once from the 16S rRNA apart, its proteins free.
+            var ribosome = GetComponent<TunnelRibosome>();
+            string begun = ribosome != null ? ribosome.Begin() : "";
+            SetState(State.Playing);
+            Announce($"Playing again: {begun}");
+            return;
+        }
+        if (definition.spike)
+        {
+            // The spikes start again at once: a fresh set, as the Spike menu says.
+            var spikes = GetComponent<TunnelSpike>();
+            string filled = spikes != null ? spikes.Fill() : "";
+            SetState(State.Playing);
+            Announce($"Playing again: {filled}");
             return;
         }
         int released = ReleaseAll("Play again");
@@ -1738,6 +1782,66 @@ public class TunnelMovie : NetworkBehaviour
     {
         if (state == State.Ready || state == State.Ended)
             StartTransthyretin(definition);
+    }
+
+    /// <summary>
+    /// Start for Ribosome assembly: the host (or this headset, not connected) goes back to the 16S rRNA apart with its
+    /// proteins free (see <see cref="TunnelRibosome.Begin"/>), and it plays: each protein lands at its time.
+    /// </summary>
+    void StartRibosome(MovieDefinition movie)
+    {
+        if (IsSpawned && !IsServer)
+        {
+            StartRibosomeRpc();
+            return;
+        }
+        var ribosome = GetComponent<TunnelRibosome>();
+        if (ribosome == null)
+        {
+            Announce("This container can't play Ribosome assembly (run Tunnel > Movie > Build Ribosome Assembly).");
+            return;
+        }
+        string begun = ribosome.Begin();
+        SetState(State.Playing);
+        Announce($"{movie.name}: {begun} Watch each protein leave the swim, land, and pull its rRNA in.");
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void StartRibosomeRpc()
+    {
+        if (state == State.Ready || state == State.Ended)
+            StartRibosome(definition);
+    }
+
+    /// <summary>
+    /// Start for Spike: locked or sprung: the host (or this headset, not connected) stands the spikes on the membrane
+    /// (see <see cref="TunnelSpike.Fill"/>), and it plays.
+    /// </summary>
+    void StartSpike(MovieDefinition movie)
+    {
+        if (IsSpawned && !IsServer)
+        {
+            StartSpikeRpc();
+            return;
+        }
+        var spikes = GetComponent<TunnelSpike>();
+        if (spikes == null)
+        {
+            Announce("This container can't play Spike: locked or sprung (run Tunnel > Movie > Build Spike).");
+            return;
+        }
+        string filled = spikes.Fill();
+        SetState(State.Playing);
+        Announce($"{movie.name}: {filled} " + (spikes.prolines == TunnelSpike.Prolines.Native
+            ? "Watch for one that springs: S1 drifts off and S2 shoots up into a rod."
+            : "The glowing prolines hold them in their first shape."));
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void StartSpikeRpc()
+    {
+        if (state == State.Ready || state == State.Ended)
+            StartSpike(definition);
     }
 
     /// <summary>On the host (or here, not connected): every antibody bound to a virus (and ligand bound to a protein) in the container lets go. Returns how many.</summary>
