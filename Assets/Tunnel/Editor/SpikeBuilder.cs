@@ -12,6 +12,9 @@ using UnityEngine;
 /// for when they are small in view. They go into Assets/Tunnel/Movie/Spike/Spike Meshes.asset. Drawn with the Atorvastatin
 /// orbitals' vertex-colour material, Spike Fade.mat (Tunnel/Model Fade) for S1 drifting away and S2 refolding, and Spike
 /// Glow.mat (Tunnel/Glow Through) for the prolines.
+/// It puts "Spike: the spring, close up" on them too (see <see cref="TunnelSpring"/>): its two paths from
+/// Docs/Spike/spring_path.bin (made by Docs/Spike/spring_path.py from 6XKL and 6XRA), copied to
+/// Assets/Tunnel/Movie/Spike/Spring Path.bytes, with S1 and the RBD from the spike's shapes.
 /// Runs from Tunnel > Movie > Build Spike; Build Containers adds it too.
 /// </summary>
 static class SpikeBuilder
@@ -20,6 +23,8 @@ static class SpikeBuilder
     const string k_Folder = "Assets/Tunnel/Movie/Spike";
     const string k_MeshPath = k_Folder + "/Spike Meshes.asset";
     const string k_Source = "Docs/Spike/spike_meshes.bin";
+    const string k_SpringSource = "Docs/Spike/spring_path.bin";
+    const string k_SpringPath = k_Folder + "/Spring Path.bytes";
     const string k_ModelMaterialPath = "Assets/Tunnel/Movie/Orbitals/Orbital Model.mat";
     const string k_FlashMaterialPath = "Assets/Tunnel/Movie/Click Flash.mat";
     const int k_MaximumLods = 6, k_MinimumLodTriangles = 2000;
@@ -141,7 +146,59 @@ static class SpikeBuilder
         so.FindProperty("m_StalkLength").floatValue = places.stalk;
         so.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(spike);
+        AddSpringTo(container, meshes, places);
         return true;
+    }
+
+    // Spike: the spring, close up (see TunnelSpring): its two paths, and S1 and the RBD from the spike's own shapes.
+    static void AddSpringTo(GameObject container, Dictionary<string, Mesh> meshes, Places places)
+    {
+        var path = SpringPath();
+        if (path == null)
+            return;
+        var spring = container.GetComponent<TunnelSpring>();
+        if (spring == null)
+            spring = container.AddComponent<TunnelSpring>();
+        var so = new SerializedObject(spring);
+        so.FindProperty("m_Material").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(k_ModelMaterialPath);
+        so.FindProperty("m_FadeMaterial").objectReferenceValue = FadeMaterial();
+        so.FindProperty("m_GlowMaterial").objectReferenceValue = GlowMaterial();
+        so.FindProperty("m_Path").objectReferenceValue = path;
+        var s1 = so.FindProperty("m_S1");
+        s1.arraySize = 3;
+        for (int i = 0; i < 3; i++)
+            s1.GetArrayElementAtIndex(i).objectReferenceValue = meshes[$"S1 {i}"];
+        so.FindProperty("m_Rbd").objectReferenceValue = meshes["RBD"];
+        var at = so.FindProperty("m_RbdDownAt");
+        var turn = so.FindProperty("m_RbdDownTurn");
+        at.arraySize = turn.arraySize = 3;
+        for (int i = 0; i < 3; i++)
+        {
+            at.GetArrayElementAtIndex(i).vector3Value = places.downAt[i];
+            turn.GetArrayElementAtIndex(i).quaternionValue = places.downTurn[i];
+        }
+        so.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(spring);
+    }
+
+    // Docs/Spike/spring_path.bin (made by spring_path.py) as a TextAsset beside the spike's meshes, copied again when it changes.
+    static TextAsset SpringPath()
+    {
+        string source = Path.Combine(Directory.GetParent(Application.dataPath).FullName, k_SpringSource);
+        if (!File.Exists(source))
+        {
+            Debug.LogError($"[Spring] {k_SpringSource} is missing: run Docs/Spike/spring_path.py (see its notes)");
+            return null;
+        }
+        EnsureFolder();
+        string target = Path.Combine(Directory.GetParent(Application.dataPath).FullName, k_SpringPath);
+        var bytes = File.ReadAllBytes(source);
+        if (!File.Exists(target) || !bytes.SequenceEqual(File.ReadAllBytes(target)))
+        {
+            File.WriteAllBytes(target, bytes);
+            AssetDatabase.ImportAsset(k_SpringPath, ImportAssetOptions.ForceSynchronousImport);
+        }
+        return AssetDatabase.LoadAssetAtPath<TextAsset>(k_SpringPath);
     }
 
     static void EnsureFolder()

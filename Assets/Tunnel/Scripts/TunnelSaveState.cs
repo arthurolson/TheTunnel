@@ -661,7 +661,49 @@ public class TunnelSaveState : MonoBehaviour
         report = $"Put back {state.name}: {segments.Count} segment{(segments.Count == 1 ? "" : "s")}, {made} thing{(made == 1 ? "" : "s")}" +
             (missing > 0 ? $"; {missing} couldn't be made (see the log)" : "") + ".";
         Debug.Log($"[SaveState] {report}");
+        LogWhereThingsAre("just put back");
         done?.Invoke(report);
+        StartCoroutine(LogWhereThingsAreLater());
+    }
+
+    static IEnumerator LogWhereThingsAreLater()
+    {
+        yield return new WaitForSeconds(5f);
+        LogWhereThingsAre("5 s later");
+    }
+
+    // For the headset log: each segment, where it is, and the boxes, panels and signs in it with their place in its
+    // frame (x across, y up, z along), so a thing that came back in the wrong segment, off its wall or hidden shows.
+    static void LogWhereThingsAre(string when)
+    {
+        var segments = Segments();
+        if (segments.Count == 0)
+            return;
+        var lines = new List<string>[segments.Count];
+        for (int i = 0; i < lines.Length; i++)
+            lines[i] = new List<string>();
+        void Note(string kind, Component thing)
+        {
+            if (thing == null)
+                return;
+            int i = SegmentOf(segments, thing.transform.position);
+            var p = segments[i].transform.InverseTransformPoint(thing.transform.position);
+            lines[i].Add($"{kind} ({p.x:F2}, {p.y:F2}, {p.z:F2}){(thing.gameObject.activeInHierarchy ? "" : " hidden")}");
+        }
+        foreach (var c in FindObjectsByType<TunnelContainer>(FindObjectsSortMode.None))
+            Note(c.isMixedReality ? "box in wall" : "box", c);
+        foreach (var b in FindObjectsByType<BrowserPanel>(FindObjectsSortMode.None))
+            Note("panel", b);
+        foreach (var s in FindObjectsByType<TunnelSign>(FindObjectsSortMode.None))
+            Note("sign", s);
+        var text = new System.Text.StringBuilder($"[SaveState] where things are, {when}:");
+        for (int i = 0; i < segments.Count; i++)
+        {
+            var t = segments[i].transform;
+            text.Append($"\n  segment {i + 1} at ({t.position.x:F2}, {t.position.y:F2}, {t.position.z:F2}) facing {t.eulerAngles.y:F0}°: ")
+                .Append(lines[i].Count > 0 ? string.Join("; ", lines[i]) : "nothing");
+        }
+        Debug.Log(text.ToString());
     }
 
     // Paints a copy's saved marks once its canvas size has reached this headset.

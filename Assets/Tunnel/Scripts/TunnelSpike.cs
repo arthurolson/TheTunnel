@@ -12,7 +12,9 @@ using Random = UnityEngine.Random;
 /// The "Spike: locked or sprung" movie in a container (chosen on the 3D movie menu's picker, see
 /// <see cref="MovieDefinition.SpikeLockedOrSprung"/>): why the COVID-19 vaccines carry a spike held in its first shape,
 /// the work of Andrew Ward's lab at Scripps Research with Jason McLellan's and Barney Graham's.
-/// A patch of the virus's envelope stands on the container's floor with SARS-CoV-2 spikes on it, each three copies of
+/// A patch of the virus's envelope, a lipid bilayer curved as a virion is (91 nm across, at the spikes' scale), stands
+/// on the container's floor with SARS-CoV-2 spikes on it, scattered at random as on a real virion, each slowly tilting
+/// on its stalk's hinge (up to 15°). The Spike menu's Turn slider turns the patch round. Each spike is three copies of
 /// one protein: S1 (coral) with its receptor-binding domain (RBD, gold) on top, S2 (blue) under it, on a thin stalk. The
 /// RBDs swing up and down by themselves. Now and then a native spike springs: its RBDs go up, S1 lets go and drifts away,
 /// and S2 refolds into the long, thin postfusion rod (the surfaces of PDB 6XKL and 6XRA). It does this even with no cell
@@ -31,8 +33,8 @@ public class TunnelSpike : NetworkBehaviour
     /// <summary>The <see cref="MovieDefinition.reaction"/> of this movie.</summary>
     public const string k_Reaction = "Spike";
 
-    /// <summary>The menu's settings.</summary>
-    public enum Setting : byte { Prolines, Spikes, Antibodies, Speed }
+    /// <summary>The menu's settings (Turn: how far the patch of envelope is turned round, degrees).</summary>
+    public enum Setting : byte { Prolines, Spikes, Antibodies, Speed, Turn }
 
     /// <summary>The spikes' prolines: none (the native spike), 2P, or HexaPro.</summary>
     public enum Prolines : byte { Native, TwoP, HexaPro }
@@ -41,8 +43,8 @@ public class TunnelSpike : NetworkBehaviour
     public enum Stage : byte { Prefusion, Shedding, Postfusion }
 
     /// <summary>The menu's settings until it says otherwise, and their limits.</summary>
-    public const int k_DefaultSpikes = 4, k_MaxSpikes = 6, k_DefaultAntibodies = 10, k_MaxAntibodies = 20;
-    public const int k_DefaultSpeed = 50, k_MinPercent = 10, k_MaxPercent = 100;
+    public const int k_DefaultSpikes = 4, k_MaxSpikes = 12, k_DefaultAntibodies = 10, k_MaxAntibodies = 20;
+    public const int k_DefaultSpeed = 50, k_MinPercent = 10, k_MaxPercent = 100, k_MinTurn = -180, k_MaxTurn = 180;
 
     /// <summary>The prolines of 2P and HexaPro, in the order the shapes file keeps their places (2P: the first two).</summary>
     public static readonly string[] k_ProlineNames = { "K986P", "V987P", "F817P", "A892P", "A899P", "A942P" };
@@ -66,7 +68,28 @@ public class TunnelSpike : NetworkBehaviour
     // bind and from how far it is drawn there; the spikes' width (to bump antibodies), the membrane's thickness, and the
     // spikes' spacing on it.
     const float k_AntibodyReach = 52f, k_Catch = 34f, k_Pull = 120f, k_PreRadius = 60f, k_PostRadius = 30f;
-    const float k_Membrane = 40f, k_Spacing = 150f;
+    const float k_Membrane = 40f;
+
+    /// <summary>
+    /// The virus's envelope (Å): the radius to the outside of its lipid bilayer, drawn at the same scale as its spikes. A
+    /// large virion, 120 nm across, for more envelope to stand spikes on: Ke et al. 2020 (Nature 588:498) measured 91 ± 11
+    /// nm across to the outside of the bilayer for virions from Vero E6 cells, and 104 ± 13 nm from Calu-3 lung cells
+    /// (Extended Data Fig. 2a).
+    /// </summary>
+    public const float k_VirionRadius = 600f;
+
+    /// <summary>How far a spike tilts on its stalk's hinge, as it wanders (degrees; real ones tilt by up to 60°).</summary>
+    public const float k_MaxTilt = 15f;
+
+    // Where the spikes stand (Å from the top of the patch, across it): the n-th spike somewhere within this of the
+    // middle, chosen at random but the same on every headset, and at least k_Apart from those before it (a sixth, in a
+    // few sets in ten thousand, a little less). One entry per spike the menu allows.
+    static readonly float[] k_SiteReach = { 25f, 110f, 115f, 125f, 145f, 170f, 195f, 215f, 230f, 245f, 260f, 275f };
+    const float k_Apart = 100f;
+
+    // How far round the virion the patch reaches at most (radians from its top): the top of a virion, rising from the
+    // floor, with room round it for the spikes that lean out.
+    const float k_MostRim = 35f * Mathf.Deg2Rad;
 
     [SerializeField]
     [Tooltip("Metres per ångström, as a share of the container's smallest side (0.00178: 0.8 mm per Å in a 45 cm box, a spike 20 cm tall).")]
@@ -160,7 +183,10 @@ public class TunnelSpike : NetworkBehaviour
     readonly NetworkVariable<byte> m_AntibodyCount = new(k_DefaultAntibodies, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<byte> m_SpeedPercent = new(k_DefaultSpeed, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<ushort> m_Sprung = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
-    readonly int[] m_LocalSettings = { 0, k_DefaultSpikes, k_DefaultAntibodies, k_DefaultSpeed };
+    readonly NetworkVariable<short> m_Turn = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    // The host's clock for the spikes' tilting (seconds of the movie's own time), so every headset tilts them alike.
+    readonly NetworkVariable<float> m_SharedClock = new(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly int[] m_LocalSettings = { 0, k_DefaultSpikes, k_DefaultAntibodies, k_DefaultSpeed, 0 };
     int m_SprungHere;
 
     // The host's own (or this headset's, not connected).
@@ -221,23 +247,29 @@ public class TunnelSpike : NetworkBehaviour
             return;
         // What was here before it was shared (not connected) carries over.
         for (int i = 0; i < m_LocalSettings.Length; i++)
-            Variable((Setting)i).Value = (byte)m_LocalSettings[i];
+            if ((Setting)i == Setting.Turn)
+                m_Turn.Value = (short)m_LocalSettings[i];
+            else
+                Variable((Setting)i).Value = (byte)m_LocalSettings[i];
+        m_SharedClock.Value = m_Clock;
         m_Sprung.Value = (ushort)m_SprungHere;
         Share();
     }
 
     #region Its menu's settings
 
+    // (Turn is a short of its own: see m_Turn)
     NetworkVariable<byte> Variable(Setting setting) => setting switch
     {
         Setting.Prolines => m_ProlineSetting,
         Setting.Spikes => m_SpikeCount,
         Setting.Antibodies => m_AntibodyCount,
-        _ => m_SpeedPercent,
+        Setting.Speed => m_SpeedPercent,
+        _ => throw new ArgumentOutOfRangeException(nameof(setting)),
     };
 
     /// <summary>One of the menu's settings, as shared (or here, not connected).</summary>
-    public int Get(Setting setting) => IsSpawned ? Variable(setting).Value : m_LocalSettings[(int)setting];
+    public int Get(Setting setting) => !IsSpawned ? m_LocalSettings[(int)setting] : setting == Setting.Turn ? m_Turn.Value : Variable(setting).Value;
 
     /// <summary>The lowest and highest a setting can be.</summary>
     public static (int min, int max) Range(Setting setting) => setting switch
@@ -245,7 +277,8 @@ public class TunnelSpike : NetworkBehaviour
         Setting.Prolines => (0, 2),
         Setting.Spikes => (1, k_MaxSpikes),
         Setting.Antibodies => (1, k_MaxAntibodies),
-        _ => (k_MinPercent, k_MaxPercent),
+        Setting.Speed => (k_MinPercent, k_MaxPercent),
+        _ => (k_MinTurn, k_MaxTurn),
     };
 
     /// <summary>Changes one of the menu's settings, for everyone; what is in the container follows (new prolines: a fresh set of spikes).</summary>
@@ -255,19 +288,25 @@ public class TunnelSpike : NetworkBehaviour
         value = Mathf.Clamp(value, min, max);
         if (IsSpawned && !IsServer)
         {
-            SetRpc((byte)setting, (byte)value);
+            SetRpc((byte)setting, (short)value);
             return;
         }
         if (Get(setting) == value)
             return;
         m_LocalSettings[(int)setting] = value;
         if (IsSpawned)
-            Variable(setting).Value = (byte)value;
-        Debug.Log($"[Spike] {name}: {setting} set to {(setting == Setting.Prolines ? ((Prolines)value).ToString() : value.ToString())}");
+        {
+            if (setting == Setting.Turn)
+                m_Turn.Value = (short)value;
+            else
+                Variable(setting).Value = (byte)value;
+        }
+        if (setting != Setting.Turn) // (not every step of a drag)
+            Debug.Log($"[Spike] {name}: {setting} set to {(setting == Setting.Prolines ? ((Prolines)value).ToString() : value.ToString())}");
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    void SetRpc(byte setting, byte value)
+    void SetRpc(byte setting, short value)
     {
         if (setting < m_LocalSettings.Length)
             Set((Setting)setting, value);
@@ -283,6 +322,7 @@ public class TunnelSpike : NetworkBehaviour
         Set(Setting.Spikes, k_DefaultSpikes);
         Set(Setting.Antibodies, k_DefaultAntibodies);
         Set(Setting.Speed, k_DefaultSpeed);
+        Set(Setting.Turn, 0);
     }
 
     #endregion
@@ -460,21 +500,102 @@ public class TunnelSpike : NetworkBehaviour
 
     bool sphere => m_Container != null && m_Container.shape == TunnelContainer.Shape.Sphere;
 
+    // The container's narrowest width across (metres): a box may be taller than it is wide, which leaves the spikes as big
+    // and gives them more room above.
     float Side()
     {
         var half = HalfExtents();
-        return 2f * Mathf.Min(half.x, Mathf.Min(half.y, half.z));
+        return 2f * Mathf.Min(half.x, half.z);
+    }
+
+    // How tall the container is for its width (1 for a cube or a ball), in steps of 0.05.
+    float Aspect()
+    {
+        if (sphere)
+            return 1f;
+        var half = HalfExtents();
+        return Mathf.Clamp(Mathf.Round(half.y / Mathf.Max(1e-4f, Mathf.Min(half.x, half.z)) * 20f) / 20f, 0.3f, 4f);
     }
 
     /// <summary>Metres per ångström everything is drawn at.</summary>
     public float Scale() => Side() * m_ScalePerSide * Fit();
 
     // How much smaller everything is drawn with this many spikes, so an antibody can reach every RBD that is up without
-    // passing through the walls (measured over every way a spike can be turned; the same for any size of container, and
-    // a cube is the tightest box). Three or five spikes stand in rows that reach further out than four.
-    static readonly float[] k_BoxFit = { 1f, 1f, 0.94f, 1f, 0.94f, 0.83f }, k_SphereFit = { 1f, 0.98f, 0.87f, 0.91f, 0.83f, 0.8f };
+    // passing through the walls: measured once (see MeasureFit) for the furthest a spike can stand, leaning out with the
+    // envelope's curve and its own tilt, at every turn. The same for any size of container of the same shape (a box's
+    // height for its width counts: a flat one draws smaller).
+    static readonly Dictionary<int, float> s_Fits = new();
 
-    float Fit() => (sphere ? k_SphereFit : k_BoxFit)[Mathf.Clamp(Get(Setting.Spikes), 1, k_MaxSpikes) - 1];
+    float Fit()
+    {
+        int n = Mathf.Clamp(Get(Setting.Spikes), 1, k_MaxSpikes);
+        float aspect = Aspect();
+        int key = (n * 2 + (sphere ? 1 : 0)) * 1000 + Mathf.RoundToInt(aspect * 20f);
+        if (!s_Fits.TryGetValue(key, out float fit))
+            s_Fits[key] = fit = MeasureFit(n, sphere, aspect);
+        return fit;
+    }
+
+    /// <summary>
+    /// For tests and the fit: the largest share of full size at which, in a box this tall for its width (1: a cube) or a
+    /// ball, everything fits with this many spikes: an antibody bound to any RBD that is up stays its own reach inside
+    /// the walls, and the spikes' heads inside them, however a spike stands, is turned and tilts.
+    /// </summary>
+    public float MeasureFit(int count, bool round, float aspect = 1f)
+    {
+        if (m_RbdDownAt == null || m_RbdDownAt.Length < 3 || m_ScrewAxis == null || m_ScrewAxis.Length < 3)
+            return 1f;
+        float reach = k_SiteReach[Mathf.Clamp(count, 1, k_MaxSpikes) - 1];
+        bool Fits(float fit)
+        {
+            // In ångströms: the container's half width at this fit, and its half height.
+            float h = 0.5f / (m_ScalePerSide * fit), hy = round ? h : h * aspect;
+            var (centreY, _) = Envelope(new Vector3(h, hy, h), round, 1f);
+            float room = h - k_AntibodyReach, headRoom = h - k_PreRadius;
+            float roomUp = hy - k_AntibodyReach, headRoomUp = hy - k_PreRadius;
+            // (a cube looks the same turned by 90°, a ball turned any way: the spike's own turns and tilts cover the rest)
+            for (int a = 0; a < (round ? 1 : 3); a++)
+            {
+                float angle = a * Mathf.PI / 6f;
+                var normal = Normal(new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * reach);
+                var stand = new Vector3(0f, centreY, 0f) + normal * k_VirionRadius;
+                var lean = Quaternion.FromToRotation(Vector3.up, normal);
+                var site = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * reach;
+                for (int w = 0; w < 17; w++)
+                {
+                    var tilt = w == 16 ? Quaternion.identity : TiltTurn(NotOut(new Vector2(Mathf.Cos(w * Mathf.PI / 8f), Mathf.Sin(w * Mathf.PI / 8f)), site));
+                    for (int y = 0; y < 8; y++)
+                    {
+                        var turn = lean * tilt * Quaternion.AngleAxis(y * 45f, Vector3.up);
+                        var top = stand + turn * (Vector3.up * (m_StalkLength + m_PreTop - k_PreRadius));
+                        if (round ? top.magnitude > headRoom : Mathf.Abs(top.x) > headRoom || Mathf.Abs(top.z) > headRoom || top.y > headRoomUp)
+                            return false;
+                        for (int copy = 0; copy < 3; copy++)
+                            for (ushort id = 0; id < 3; id++)
+                            {
+                                var at = AntibodyOn(stand, turn, 1f, copy, 1f, 0f, (ushort)(id * 2 + 1)).at;
+                                if (round ? at.magnitude > room : Mathf.Abs(at.x) > room || Mathf.Abs(at.y) > roomUp || Mathf.Abs(at.z) > room)
+                                    return false;
+                            }
+                    }
+                }
+            }
+            return true;
+        }
+        if (Fits(1f))
+            return 1f;
+        float low = 0.3f, high = 1f;
+        for (int i = 0; i < 8; i++)
+        {
+            float mid = (low + high) * 0.5f;
+            if (Fits(mid))
+                low = mid;
+            else
+                high = mid;
+        }
+        Debug.Log($"[Spike] {name}: with {count} spikes in a {(round ? "sphere" : "box")}, drawn at {low:0.00} of full size so everything fits{(round || aspect == 1f ? "" : $" ({aspect:0.00} times as tall as wide)")}");
+        return low;
+    }
 
     float Heat() => m_Container != null ? m_Container.temperature : TunnelContainer.k_RoomTemperature;
 
@@ -502,28 +623,171 @@ public class TunnelSpike : NetworkBehaviour
         return Quaternion.LookRotation(front, Vector3.up);
     }
 
-    /// <summary>The membrane's top (container's frame, metres, height).</summary>
-    public float MembraneTop()
+    // The patch of envelope, as part of a ball (the virion) whose centre is straight below the container's middle: that
+    // centre's height and how far round the ball the patch reaches (radians from its top), for a container of this half
+    // size at this scale (metres per Å; 1 for ångströms). In a box its edge rests on the floor (the top of a virion
+    // rising from it); in a sphere its top is a fifth of the way down. Never further round than k_MostRim, nor past a
+    // wall.
+    static (float centreY, float rim) Envelope(Vector3 half, bool round, float scale)
     {
-        var half = HalfExtents();
-        return sphere ? -0.3f * Side() : -half.y + k_Membrane * Scale();
+        float outer = k_VirionRadius * scale, inner = (k_VirionRadius - k_Membrane) * scale;
+        if (round)
+        {
+            float centre = -0.6f * half.x - outer, wall = half.x * 0.97f;
+            float cos = (wall * wall - outer * outer - centre * centre) / (2f * centre * outer);
+            return (centre, Mathf.Min(Mathf.Acos(Mathf.Clamp(cos, -1f, 1f)), k_MostRim));
+        }
+        float across = 0.99f * Mathf.Min(half.x, half.z);
+        float rim = Mathf.Min(Mathf.Asin(Mathf.Min(across / outer, 0.97f)), k_MostRim);
+        return (-half.y - inner * Mathf.Cos(rim), rim);
     }
 
-    /// <summary>Where the spike in this slot stands (container's frame, metres: on the membrane's top), and how it is turned.</summary>
+    (float centreY, float rim) Envelope() => Envelope(HalfExtents(), sphere, Scale());
+
+    /// <summary>For tests: the virion's centre (container's frame, metres), and the radius to the outside of its envelope.</summary>
+    public (Vector3 centre, float radius) virion => (Vector3.up * Envelope().centreY, k_VirionRadius * Scale());
+
+    /// <summary>For tests: how far across the patch reaches from its top to its rim (Å, along the envelope's flat projection).</summary>
+    public float patchReach => k_VirionRadius * Mathf.Sin(Envelope().rim);
+
+    /// <summary>The membrane's top, at its middle (container's frame, metres, height).</summary>
+    public float MembraneTop() => Envelope().centreY + k_VirionRadius * Scale();
+
+    // The way out of the envelope (unit) under a place on the patch, given across it from its top (Å).
+    static Vector3 Normal(Vector2 across)
+    {
+        float r2 = Mathf.Min(across.sqrMagnitude, k_VirionRadius * k_VirionRadius * 0.95f);
+        var flat = across.sqrMagnitude > 1e-6f ? across.normalized * Mathf.Sqrt(r2) : Vector2.zero;
+        return new Vector3(flat.x, Mathf.Sqrt(k_VirionRadius * k_VirionRadius - r2), flat.y) / k_VirionRadius;
+    }
+
+    // A lean with what goes outward taken away, for a spike standing out toward the patch's edge (it would lean out over
+    // the walls): from none at 40 Å from the middle to all of it at 100 Å.
+    static Vector2 NotOut(Vector2 lean, Vector2 site)
+    {
+        float r = site.magnitude, edge = Mathf.Clamp01((r - 40f) / 60f);
+        if (edge <= 0f)
+            return lean;
+        var out_ = site / r;
+        float outward = Vector2.Dot(lean, out_);
+        return outward > 0f ? lean - out_ * (outward * edge) : lean;
+    }
+
+    // A spike tilted on its hinge toward 'lean' (across the envelope; length 1 is the most it tilts).
+    static Quaternion TiltTurn(Vector2 lean)
+    {
+        float amount = Mathf.Min(lean.magnitude, 1f);
+        return amount < 1e-4f ? Quaternion.identity : Quaternion.AngleAxis(k_MaxTilt * amount, new Vector3(lean.y, 0f, -lean.x).normalized);
+    }
+
+    // The same number in [0, 1) on every headset for these.
+    static float Hash01(int a, int b, int c) => Jitter(a, b, c) + 0.5f;
+
+    // Where each slot's spike stands (Å across the patch from its top, before the turn): chosen from the first spike's id,
+    // so a fresh set stands afresh, and one added or taken away leaves the others where they are.
+    readonly Vector2[] m_Sites = new Vector2[k_MaxSpikes];
+    int m_SitesSeed = -1;
+
+    void PlaceSites(int seed)
+    {
+        if (seed == m_SitesSeed)
+            return;
+        m_SitesSeed = seed;
+        for (int k = 0; k < k_MaxSpikes; k++)
+        {
+            var best = Vector2.zero;
+            float bestApart = -1f;
+            for (int attempt = 0; attempt < 128 && bestApart < k_Apart; attempt++)
+            {
+                float r = k_SiteReach[k] * Mathf.Sqrt(Hash01(seed, k * 256 + attempt, 21)), a = 2f * Mathf.PI * Hash01(seed, k * 256 + attempt, 22);
+                var site = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                float apart = float.MaxValue;
+                for (int j = 0; j < k; j++)
+                    apart = Mathf.Min(apart, (site - m_Sites[j]).magnitude);
+                if (apart > bestApart)
+                    (best, bestApart) = (site, apart);
+            }
+            m_Sites[k] = best;
+        }
+    }
+
+    /// <summary>For tests: where the spike in each slot stands across the patch (Å from its top, before the turn).</summary>
+    public Vector2 SiteOf(int slot) => slot >= 0 && slot < k_MaxSpikes ? m_Sites[slot] : Vector2.zero;
+
+    // How far round the patch is turned here: toward the menu's Turn, smoothly.
+    float m_ShownTurn;
+
+    // The movie's own time here, for the spikes' tilting: the host's, followed by the others.
+    float m_Clock;
+
+    // Each slot's spike where it stands now, worked out once a frame (and again when the spikes change).
+    readonly (Vector3 at, Quaternion turn)[] m_Poses = new (Vector3, Quaternion)[k_MaxSpikes];
+    readonly Vector2[] m_Leans = new Vector2[k_MaxSpikes];
+    int m_PosesFrame = -1, m_PosesSeed = -1, m_PosesCount = -1;
+    float m_PosesScale;
+
+    void Pose()
+    {
+        int count = runsHere ? m_Spikes.Count : m_SharedSpikes.Count;
+        int seed = count == 0 ? -1 : runsHere ? m_Spikes[0].s.id : m_SharedSpikes[0].id;
+        float scale = Scale();
+        if (m_PosesFrame == Time.frameCount && m_PosesSeed == seed && m_PosesCount == count && Mathf.Approximately(m_PosesScale, scale))
+            return;
+        (m_PosesFrame, m_PosesSeed, m_PosesCount, m_PosesScale) = (Time.frameCount, seed, count, scale);
+        if (count == 0)
+            return;
+        PlaceSites(seed);
+        // Each spike wanders on its hinge, slowly and its own way; it doesn't lean toward a near neighbour, so their
+        // heads don't meet, nor out over the patch's edge.
+        for (int k = 0; k < count; k++)
+        {
+            int id = runsHere ? m_Spikes[k].s.id : m_SharedSpikes[k].id;
+            float F(int c) => 0.35f + 0.45f * Hash01(id, c, 31);
+            float P(int c) => 2f * Mathf.PI * Hash01(id, c, 32);
+            var lean = new Vector2(0.65f * Mathf.Sin(m_Clock * F(1) + P(1)) + 0.35f * Mathf.Sin(m_Clock * F(2) + P(2)),
+                0.65f * Mathf.Sin(m_Clock * F(3) + P(3)) + 0.35f * Mathf.Sin(m_Clock * F(4) + P(4)));
+            lean = Vector2.ClampMagnitude(lean, 1f);
+            for (int j = 0; j < count; j++)
+            {
+                var toward = m_Sites[j] - m_Sites[k];
+                float apart = toward.magnitude, near = Mathf.Clamp01((200f - apart) / 75f);
+                if (j == k || near <= 0f || apart < 1e-3f)
+                    continue;
+                toward /= apart;
+                float into = Vector2.Dot(lean, toward);
+                if (into > 0f)
+                    lean -= toward * (into * near);
+            }
+            m_Leans[k] = NotOut(lean, m_Sites[k]);
+        }
+        var view = ViewTurn() * Quaternion.AngleAxis(m_ShownTurn, Vector3.up);
+        float centreY = Envelope().centreY;
+        for (int k = 0; k < count; k++)
+        {
+            int id = runsHere ? m_Spikes[k].s.id : m_SharedSpikes[k].id;
+            var normal = Normal(m_Sites[k]);
+            // Each spike turned its own way about its axis, the same on every headset.
+            var yaw = Quaternion.AngleAxis(id * 137.5f % 360f, Vector3.up);
+            m_Poses[k] = (Vector3.up * centreY + view * (normal * (k_VirionRadius * scale)),
+                view * Quaternion.FromToRotation(Vector3.up, normal) * TiltTurn(m_Leans[k]) * yaw);
+        }
+    }
+
+    /// <summary>For tests: how far the spike in this slot is tilted from straight out of the envelope under it (degrees).</summary>
+    public float TiltOf(int slot)
+    {
+        Pose();
+        if (slot < 0 || slot >= m_PosesCount)
+            return -1f;
+        var (at, turn) = m_Poses[slot];
+        return Vector3.Angle(turn * Vector3.up, at - virion.centre);
+    }
+
+    /// <summary>Where the spike in this slot stands (container's frame, metres: on the envelope's top), and how it is turned.</summary>
     public (Vector3 at, Quaternion turn) SpikePlace(int slot, int count, ushort id)
     {
-        float spacing = k_Spacing * Scale() * (sphere ? 0.85f : 1f);
-        int back = count <= 3 ? count : (count + 1) / 2;
-        bool inBack = slot < back;
-        int row = inBack ? back : count - back, k = inBack ? slot : slot - back;
-        float x = (k - (row - 1) * 0.5f) * spacing;
-        float z = count <= 3 ? 0f : (inBack ? -0.5f : 0.5f) * spacing * 0.95f;
-        if (count > 3 && !inBack && row == back)
-            x += spacing * 0.25f; // (two rows of the same length: the front one a little to the side, so the back one shows)
-        var turn = ViewTurn();
-        // Each spike turned its own way about its axis, the same on every headset.
-        var yaw = Quaternion.AngleAxis(id * 137.5f % 360f, Vector3.up);
-        return (turn * new Vector3(x, 0f, z) + Vector3.up * MembraneTop(), turn * yaw);
+        Pose();
+        return slot >= 0 && slot < m_PosesCount ? m_Poses[slot] : (Vector3.up * MembraneTop(), ViewTurn());
     }
 
     Vector3 RandomAbove(float r)
@@ -574,9 +838,14 @@ public class TunnelSpike : NetworkBehaviour
     (Vector3 at, Quaternion turn) BoundPose(int slot, int count, ushort spikeId, int copy, float up, float drift, ushort antibodyId)
     {
         var (spikeAt, spikeTurn) = SpikePlace(slot, count, spikeId);
+        return AntibodyOn(spikeAt, spikeTurn, Scale(), copy, up, drift, antibodyId);
+    }
+
+    // The same, for a spike standing here, turned so, at this scale (metres per Å; 1 for ångströms).
+    (Vector3 at, Quaternion turn) AntibodyOn(Vector3 spikeAt, Quaternion spikeTurn, float scale, int copy, float up, float drift, ushort antibodyId)
+    {
         var (rbdAt, rbdTurn) = RbdPose(copy, up);
         rbdAt += DriftOf(copy) * drift;
-        float scale = Scale();
         var epitope = spikeAt + spikeTurn * ((rbdAt + rbdTurn * m_Epitope) * scale);
         var outward = spikeTurn * (rbdTurn * m_EpitopeOut);
         // The Fab tip on the epitope, the Fab pointing into it; turned about that line its own way.
@@ -593,27 +862,29 @@ public class TunnelSpike : NetworkBehaviour
         return BoundPose(slot, all.Count, all[slot].id, copy, 1f, 0f, 0).at;
     }
 
-    // A place moved out of the spikes, if it was in one (r: how far the antibody reaches): each spike a round column up
-    // to its top, rounded off there.
+    // A place moved out of the spikes, if it was in one (r: how far the antibody reaches): each spike a round column
+    // along its axis up to its top, rounded off there; and out of the envelope.
     Vector3 OutOfSpikes(Vector3 position, float r)
     {
         float scale = Scale();
         var list = spikes;
         for (int i = 0; i < list.Count; i++)
         {
-            var (at, _) = SpikePlace(i, list.Count, list[i].id);
+            var (at, turn) = SpikePlace(i, list.Count, list[i].id);
             bool pre = list[i].stage == (byte)Stage.Prefusion;
             float radius = (pre ? k_PreRadius : k_PostRadius) * scale + r;
-            float top = at.y + (pre ? m_StalkLength + m_PreTop - k_PreRadius : m_PostTop - k_PostRadius) * scale;
-            var axisPoint = new Vector3(at.x, Mathf.Clamp(position.y, at.y, top), at.z);
+            float top = (pre ? m_StalkLength + m_PreTop - k_PreRadius : m_PostTop - k_PostRadius) * scale;
+            var axis = turn * Vector3.up;
+            var axisPoint = at + axis * Mathf.Clamp(Vector3.Dot(position - at, axis), 0f, top);
             var away = position - axisPoint;
             float d = away.magnitude;
             if (d < radius)
-                position = axisPoint + (d > 1e-5f ? away / d : Vector3.up) * radius;
+                position = axisPoint + (d > 1e-5f ? away / d : axis) * radius;
         }
-        float floor = MembraneTop() + r;
-        if (position.y < floor)
-            position.y = floor;
+        var (centre, outer) = virion;
+        var out_ = position - centre;
+        if (out_.magnitude < outer + r)
+            position = centre + (out_.sqrMagnitude > 1e-10f ? out_.normalized : Vector3.up) * (outer + r);
         return position;
     }
 
@@ -629,6 +900,14 @@ public class TunnelSpike : NetworkBehaviour
                 Clear();
             HideAll();
             return;
+        }
+        // The turn the menu asks for, reached smoothly; and the clock the spikes tilt by, the host's for everyone.
+        m_ShownTurn = Mathf.MoveTowardsAngle(m_ShownTurn, Get(Setting.Turn), 240f * Time.deltaTime);
+        m_Clock += Flow();
+        if (IsSpawned && !IsServer)
+        {
+            float behind = m_SharedClock.Value - m_Clock;
+            m_Clock = Mathf.Abs(behind) > 1f ? m_SharedClock.Value : m_Clock + behind * Mathf.Min(1f, Time.deltaTime * 2f);
         }
         if (runsHere)
         {
@@ -955,6 +1234,7 @@ public class TunnelSpike : NetworkBehaviour
         m_NextShare = Time.unscaledTime + 0.1f;
         if (!IsSpawned || !IsServer)
             return;
+        m_SharedClock.Value = m_Clock;
         while (m_SharedSpikes.Count > m_Spikes.Count)
             m_SharedSpikes.RemoveAt(m_SharedSpikes.Count - 1);
         for (int i = 0; i < m_Spikes.Count; i++)
@@ -1154,8 +1434,8 @@ public class TunnelSpike : NetworkBehaviour
     readonly List<ushort> m_Gone = new();
     GameObject m_MembraneShown;
     Mesh m_MembraneMesh;
-    Vector3 m_MembraneSize, m_MembraneBuilt;
-    float m_MembraneScale, m_MembraneNext;
+    Vector3 m_MembraneSize;
+    float m_MembraneRim, m_MembraneScale, m_MembraneNext;
     bool m_MembraneRound;
 
     void HideAll()
@@ -1344,51 +1624,45 @@ public class TunnelSpike : NetworkBehaviour
         }
     }
 
-    // The patch of the virus's envelope on the floor: a lipid bilayer (a round one in the sphere). It is made to its
-    // size, so its heads stay round; while a container is being resized it is made again now and then, and stretched
-    // in between.
+    // The patch of the virus's envelope: a lipid bilayer curved as a virion's surface is, turned with the menu's Turn.
+    // It is made to its size, so its heads stay round; while a container is being resized it is made again now and then,
+    // and grown or shrunk in between.
     void ShowMembrane(Transform t)
     {
         float scale = Scale(), thick = k_Membrane * scale;
-        var half = HalfExtents();
-        var turn = ViewTurn();
-        Vector3 size;
-        if (sphere)
-        {
-            float low = MembraneTop() - thick, r = Mathf.Sqrt(Mathf.Max(0f, half.x * half.x - low * low)) * 0.97f;
-            size = new Vector3(2f * r, thick, 2f * r);
-        }
-        else
-        {
-            var h = Quaternion.Inverse(turn) * half;
-            size = new Vector3(2f * Mathf.Abs(h.x) - 0.004f, thick, 2f * Mathf.Abs(h.z) - 0.004f);
-        }
-        bool changed = (size - m_MembraneBuilt).sqrMagnitude > 1e-8f || Mathf.Abs(scale - m_MembraneScale) > 1e-7f;
+        var (centreY, rim) = Envelope();
+        bool changed = Mathf.Abs(rim - m_MembraneRim) > 1e-4f || Mathf.Abs(scale - m_MembraneScale) > 1e-7f;
         if (m_MembraneShown == null || m_MembraneRound != sphere || changed && Time.unscaledTime >= m_MembraneNext)
         {
             if (m_MembraneShown == null)
                 m_MembraneShown = MakePart($"{name.Replace("(Clone)", "")} Membrane", null, null, m_Material).gameObject;
             var old = m_MembraneMesh;
-            m_MembraneMesh = Bilayer(sphere, size, scale);
+            m_MembraneMesh = Bilayer(sphere, rim, scale);
             m_MembraneShown.GetComponent<MeshFilter>().sharedMesh = m_MembraneMesh;
             if (old != null)
                 Destroy(old);
             m_MembraneRound = sphere;
-            m_MembraneBuilt = size;
+            m_MembraneRim = rim;
             m_MembraneScale = scale;
             m_MembraneNext = Time.unscaledTime + 0.3f;
         }
-        m_MembraneSize = size;
-        m_MembraneShown.transform.SetPositionAndRotation(t.position + t.rotation * (Vector3.up * (MembraneTop() - thick * 0.5f)), t.rotation * turn);
-        m_MembraneShown.transform.localScale = new Vector3(size.x / Mathf.Max(1e-5f, m_MembraneBuilt.x),
-            size.y / Mathf.Max(1e-5f, m_MembraneBuilt.y), size.z / Mathf.Max(1e-5f, m_MembraneBuilt.z));
+        float across = 2f * k_VirionRadius * scale * Mathf.Sin(rim);
+        m_MembraneSize = new Vector3(across, thick, across);
+        // (the mesh's middle is the middle of the bilayer at the patch's top)
+        var view = ViewTurn() * Quaternion.AngleAxis(m_ShownTurn, Vector3.up);
+        m_MembraneShown.transform.SetPositionAndRotation(t.position + t.rotation * (Vector3.up * (centreY + (k_VirionRadius - k_Membrane * 0.5f) * scale)),
+            t.rotation * view);
+        m_MembraneShown.transform.localScale = Vector3.one * (scale / Mathf.Max(1e-9f, m_MembraneScale));
     }
 
-    /// <summary>For tests: the membrane's size here (metres), or zero if it isn't drawn.</summary>
+    /// <summary>For tests: the membrane's size here (metres: across its rim, and thick), or zero if it isn't drawn.</summary>
     public Vector3 membraneSize => m_MembraneShown != null ? m_MembraneSize : Vector3.zero;
 
     /// <summary>For tests: how many lipid heads the membrane shows (on top, and along its cut edge in both layers).</summary>
     public (int top, int edge) membraneLipids => m_MembraneShown != null ? m_MembraneLipids : (0, 0);
+
+    /// <summary>For tests: the membrane's mesh as drawn (in its own frame, metres before its scale), or null.</summary>
+    public Mesh membraneMesh => m_MembraneShown != null ? m_MembraneMesh : null;
 
     // A lipid (Å): how far apart neighbours stand, how big its head is, and how thick each of its two tails.
     const float k_LipidSpacing = 8.7f, k_HeadRadius = 4.2f, k_TailRadius = 1.5f;
@@ -1412,21 +1686,20 @@ public class TunnelSpike : NetworkBehaviour
         }
     }
 
-    // The bilayer, in metres about its middle, 'size' across and thick: from above, one leaflet's heads packed close
-    // (in the sphere, the lower leaflet's too); along the cut edge, both leaflets' lipids, heads out and their two tails
+    // The bilayer, in metres about the middle of its top, reaching 'rim' radians round the virion: made flat first,
+    // a round patch as wide as that arc, then bent onto the ball. From above, one leaflet's heads packed close (with
+    // 'underside', the lower leaflet's too); along the cut edge, both leaflets' lipids, heads out and their two tails
     // (one kinked, as an unsaturated tail is) meeting in the middle; behind them the tails' core, set back from the edge.
-    Mesh Bilayer(bool round, Vector3 size, float scale)
+    Mesh Bilayer(bool underside, float rim, float scale)
     {
         var positions = new List<Vector3>();
         var normals = new List<Vector3>();
         var colours = new List<Color32>();
         var triangles = new List<int>();
-        float half = size.y * 0.5f, hx = size.x * 0.5f, hz = size.z * 0.5f, radius = Mathf.Min(hx, hz);
+        float middle = (k_VirionRadius - k_Membrane * 0.5f) * scale;
+        float half = k_Membrane * 0.5f * scale, radius = middle * rim;
         float spacing = k_LipidSpacing * scale, head = k_HeadRadius * scale, tail = k_TailRadius * scale;
         int tops = 0, edges = 0;
-
-        bool Inside(float x, float z, float margin) => round ? x * x + z * z <= (radius - margin) * (radius - margin)
-            : Mathf.Abs(x) <= hx - margin && Mathf.Abs(z) <= hz - margin;
 
         int Vertex(Vector3 p, Vector3 n, Color32 c)
         {
@@ -1436,25 +1709,18 @@ public class TunnelSpike : NetworkBehaviour
             return positions.Count - 1;
         }
 
-        // A head seen from above (or below): a dome, its top and a ring halfway down rounding it off.
+        // A head seen from above (or below): a low dome, its top and a ring round it.
         void Dome(Vector3 at, float up)
         {
             int apex = Vertex(at + Vector3.up * (head * up), Vector3.up * up, k_HeadColour);
-            for (int ring = 0; ring < 2; ring++)
-            {
-                float height = ring == 0 ? 0.7f : 0f, across = ring == 0 ? 0.72f : 1f;
-                for (int k = 0; k < 6; k++)
-                {
-                    float a = (k + ring * 0.5f) * Mathf.PI / 3f;
-                    var out_ = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                    Vertex(at + out_ * (head * across) + Vector3.up * (head * height * up), (out_ * across + Vector3.up * (up * (0.4f + height))).normalized, k_HeadColour);
-                }
-            }
             for (int k = 0; k < 6; k++)
             {
-                int i0 = apex + 1 + k, i1 = apex + 1 + (k + 1) % 6, o0 = apex + 7 + k, o1 = apex + 7 + (k + 1) % 6;
-                triangles.AddRange(new[] { apex, i0, i1, i0, o0, i1, i1, o0, o1 });
+                float a = k * Mathf.PI / 3f;
+                var out_ = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Vertex(at + out_ * head, (out_ + Vector3.up * (up * 0.6f)).normalized, k_HeadColour);
             }
+            for (int k = 0; k < 6; k++)
+                triangles.AddRange(new[] { apex, apex + 1 + k, apex + 1 + (k + 1) % 6 });
         }
 
         // A head seen whole: a small round ball (an icosahedron).
@@ -1505,96 +1771,72 @@ public class TunnelSpike : NetworkBehaviour
             }
         }
 
-        // The core: a plate from 'low' to 'high', set back 'inset' from the edge.
+        // The core: a round plate from 'low' to 'high', set back 'inset' from the edge, in rings fine enough to bend.
         void Plate(float inset, float low, float high)
         {
-            int sides = round ? 64 : 4;
-            Vector3 Rim(int i)
-            {
-                if (round)
-                {
-                    float a = i * 2f * Mathf.PI / sides;
-                    return new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (radius - inset);
-                }
-                float x = hx - inset, z = hz - inset;
-                var c = new[] { new Vector3(-x, 0f, -z), new Vector3(-x, 0f, z), new Vector3(x, 0f, z), new Vector3(x, 0f, -z) };
-                return c[i % 4];
-            }
+            const int sides = 64, rings = 16;
+            float r = radius - inset;
             foreach (float y in new[] { high, low })
             {
                 var n = Vector3.up * (y == high ? 1f : -1f);
                 int centre = Vertex(new Vector3(0f, y, 0f), n, k_CoreColour);
-                for (int i = 0; i < sides; i++)
-                    Vertex(Rim(i) + Vector3.up * y, n, k_CoreColour);
+                for (int ring = 1; ring <= rings; ring++)
+                    for (int i = 0; i < sides; i++)
+                    {
+                        float a = i * 2f * Mathf.PI / sides;
+                        Vertex(new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (r * ring / rings) + Vector3.up * y, n, k_CoreColour);
+                    }
                 for (int i = 0; i < sides; i++)
                     triangles.AddRange(new[] { centre, centre + 1 + i, centre + 1 + (i + 1) % sides });
+                for (int ring = 1; ring < rings; ring++)
+                    for (int i = 0; i < sides; i++)
+                    {
+                        int a0 = centre + 1 + (ring - 1) * sides + i, a1 = centre + 1 + (ring - 1) * sides + (i + 1) % sides;
+                        int b0 = a0 + sides, b1 = a1 + sides;
+                        triangles.AddRange(new[] { a0, b0, b1, a0, b1, a1 });
+                    }
             }
             for (int i = 0; i < sides; i++)
             {
-                var a = Rim(i);
-                var b = Rim(i + 1);
-                var n = round ? (a + b).normalized : Vector3.Cross(Vector3.up, b - a).normalized;
-                if (Vector3.Dot(n, a + b) < 0f)
-                    n = -n;
+                float a0 = i * 2f * Mathf.PI / sides, a1 = (i + 1) * 2f * Mathf.PI / sides;
+                var p = new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0));
+                var q = new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
                 int at = positions.Count;
-                Vertex(a + Vector3.up * high, round ? a.normalized : n, k_CoreColour);
-                Vertex(b + Vector3.up * high, round ? b.normalized : n, k_CoreColour);
-                Vertex(b + Vector3.up * low, round ? b.normalized : n, k_CoreColour);
-                Vertex(a + Vector3.up * low, round ? a.normalized : n, k_CoreColour);
+                Vertex(p * r + Vector3.up * high, p, k_CoreColour);
+                Vertex(q * r + Vector3.up * high, q, k_CoreColour);
+                Vertex(q * r + Vector3.up * low, q, k_CoreColour);
+                Vertex(p * r + Vector3.up * low, p, k_CoreColour);
                 triangles.AddRange(new[] { at, at + 2, at + 1, at, at + 3, at + 2 });
             }
         }
 
-        // The tails' core, behind the lipids along the edge; in a box it stands on the floor.
-        Plate(2f * head + tail, round ? -half + head : -half, half - head);
+        // The tails' core, behind the lipids along the edge.
+        Plate(2f * head + tail, -half + (underside ? head : 0f), half - head);
 
-        // The heads from above, packed close in rows (and from below in the sphere), short of the edge's own lipids.
-        float rowStep = spacing * 0.8660254f;
-        int nx = Mathf.CeilToInt(hx / spacing) + 1, nz = Mathf.CeilToInt(hz / rowStep) + 1;
-        foreach (float up in round ? new[] { 1f, -1f } : new[] { 1f })
+        // The heads from above, packed close in rows (and from below, with 'underside'), short of the edge's own lipids.
+        float rowStep = spacing * 0.8660254f, inside = radius - 2f * head - spacing * 0.35f;
+        int nx = Mathf.CeilToInt(radius / spacing) + 1, nz = Mathf.CeilToInt(radius / rowStep) + 1;
+        foreach (float up in underside ? new[] { 1f, -1f } : new[] { 1f })
             for (int j = -nz; j <= nz; j++)
                 for (int i = -nx; i <= nx; i++)
                 {
                     float x = (i + ((j & 1) != 0 ? 0.5f : 0f)) * spacing + Jitter(i, j, up > 0f ? 1 : 2) * spacing * 0.16f;
                     float z = j * rowStep + Jitter(i, j, up > 0f ? 3 : 4) * spacing * 0.16f;
-                    if (!Inside(x, z, 2f * head + spacing * 0.35f))
+                    if (x * x + z * z > inside * inside)
                         continue;
                     Dome(new Vector3(x, up * (half - head * (1f + Jitter(i, j, 5) * 0.2f)), z), up);
                     tops++;
                 }
 
         // Along the cut edge: lipids of both leaflets, heads out, their tails meeting in the middle.
-        var along = new List<(Vector3 at, Vector3 out_, Vector3 side)>();
-        if (round)
+        float edgeAt = radius - head;
+        int around = Mathf.Max(3, Mathf.FloorToInt(2f * Mathf.PI * edgeAt / spacing));
+        for (int k = 0; k < around; k++)
         {
-            float r = radius - head;
-            int n = Mathf.Max(3, Mathf.FloorToInt(2f * Mathf.PI * r / spacing));
-            for (int k = 0; k < n; k++)
-            {
-                float a = k * 2f * Mathf.PI / n;
-                var out_ = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                along.Add((out_ * r, out_, new Vector3(-out_.z, 0f, out_.x)));
-            }
-        }
-        else
-        {
-            foreach (var (out_, length, across) in new[] { (Vector3.right, hz, hx), (Vector3.left, hz, hx), (Vector3.forward, hx, hz), (Vector3.back, hx, hz) })
-            {
-                var side = new Vector3(-out_.z, 0f, out_.x);
-                int n = Mathf.Max(1, Mathf.FloorToInt((2f * length - 2f * head) / spacing));
-                for (int k = 0; k <= n; k++)
-                {
-                    float u = -length + head + k * (2f * length - 2f * head) / Mathf.Max(1, n);
-                    // (a corner's lipid once only)
-                    if ((out_ == Vector3.forward || out_ == Vector3.back) && Mathf.Abs(u) > length - head - spacing * 0.5f)
-                        continue;
-                    along.Add((out_ * (across - head) + side * u, out_, side));
-                }
-            }
-        }
-        for (int k = 0; k < along.Count; k++)
-        {
-            var (at, out_, side) = along[k];
+            float angle = k * 2f * Mathf.PI / around;
+            var out_ = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            var side = new Vector3(-out_.z, 0f, out_.x);
+            var at = out_ * edgeAt;
             foreach (float up in new[] { 1f, -1f })
             {
                 Ball(at + Vector3.up * (up * (half - head)), head);
@@ -1611,7 +1853,17 @@ public class TunnelSpike : NetworkBehaviour
         }
         m_MembraneLipids = (tops, edges);
 
-        var mesh = new Mesh { name = "Membrane (lipid bilayer)" };
+        // Bent onto the virion: a point 'd' across the flat patch goes d along the ball's surface, its height out from it.
+        for (int i = 0; i < positions.Count; i++)
+        {
+            var p = positions[i];
+            float d = Mathf.Sqrt(p.x * p.x + p.z * p.z), angle = d / middle;
+            var normal = d < 1e-9f ? Vector3.up : new Vector3(Mathf.Sin(angle) * p.x / d, Mathf.Cos(angle), Mathf.Sin(angle) * p.z / d);
+            positions[i] = normal * (middle + p.y) - Vector3.up * middle;
+            normals[i] = Quaternion.FromToRotation(Vector3.up, normal) * normals[i];
+        }
+
+        var mesh = new Mesh { name = "Membrane (lipid bilayer of the virion's envelope)" };
         if (positions.Count > 65000)
             mesh.indexFormat = IndexFormat.UInt32;
         mesh.SetVertices(positions);

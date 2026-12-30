@@ -31300,7 +31300,7 @@
     "segment": 6,
     "position": {
      "x": -1.5966,
-     "y": 0.95,
+     "y": 1.075,
      "z": 0.97
     },
     "rotation": {
@@ -31311,7 +31311,7 @@
     },
     "scale": {
      "x": 0.45,
-     "y": 0.45,
+     "y": 0.7,
      "z": 0.45
     }
    },
@@ -31345,15 +31345,87 @@
       "w": 0.9905957579612732
      },
      "size": {
-      "x": 0.44999995827674866,
-      "y": 0.44999998807907104,
-      "z": 0.44999995827674866
+      "x": 0.45,
+      "y": 0.7,
+      "z": 0.45
      },
      "viscosity": 1.0,
      "temperatureSetting": 10.0,
      "temperatureCelsius": 20.0,
      "motion": "Random",
      "frontFace": 1
+    },
+    "molecules": []
+   },
+   "orbitals": false,
+   "orbital": 0,
+   "orbitalLevel": 0.0,
+   "orbitalTurn": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "w": 1.0
+   }
+  },
+  {
+   "at": {
+    "segment": 6,
+    "position": {
+     "x": 1.5966,
+     "y": 1.075,
+     "z": 0.97
+    },
+    "rotation": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0,
+     "w": 1.0
+    },
+    "scale": {
+     "x": 0.45,
+     "y": 0.7,
+     "z": 0.45
+    }
+   },
+   "splatAsset": "",
+   "splatHeight": 0.0,
+   "controlsShown": true,
+   "movie": "{\"id\":\"spike-spring\",\"name\":\"Spike: the spring, close up\",\"builtIn\":true,\"receptor\":\"\",\"binder\":\"\",\"pocket\":false,\"receptors\":1,\"binders\":0,\"magnification\":0,\"captureRadius\":10.0,\"siteDiameter\":0.10000000149011612,\"bindingTime\":30.0,\"colourEffect\":0,\"colour\":{\"r\":0.94,\"g\":0.61,\"b\":0.17,\"a\":1.0},\"hasStart\":false,\"viscosity\":1.0,\"temperature\":10.0,\"motion\":\"Random\",\"created\":\"\",\"createdWith\":\"\",\"orbitals\":\"\",\"assembles\":\"\",\"reaction\":\"S2 spring\"}",
+   "state": {
+    "name": "",
+    "saved": "",
+    "savedFrom": "23.12.2026.3",
+    "scenario": "Spike: the spring, close up",
+    "movie": "spike-spring",
+    "magnification": 0,
+    "bindingTime": 30.0,
+    "siteDiameter": 0.10000000149011612,
+    "captureRadius": 10.0,
+    "container": {
+     "shape": "Box",
+     "mixedReality": true,
+     "setInWall": true,
+     "position": {
+      "x": 2.7533342838287354,
+      "y": 0.21379178762435913,
+      "z": 13.296932220458984
+     },
+     "rotation": {
+      "x": 0.0,
+      "y": 0.1368212252855301,
+      "z": 0.0,
+      "w": 0.9905957579612732
+     },
+     "size": {
+      "x": 0.45,
+      "y": 0.7,
+      "z": 0.45
+     },
+     "viscosity": 1.0,
+     "temperatureSetting": 10.0,
+     "temperatureCelsius": 20.0,
+     "motion": "Random",
+     "frontFace": 0
     },
     "molecules": []
    },
@@ -32201,6 +32273,44 @@
    "record": {
     "name": "",
     "text": "SARS-CoV-2 spikes on the virus's envelope.\nPress Start: now and then a native spike springs,\nS1 drifting off and S2 shooting up into a rod.\nSlide Prolines to 2P or HexaPro: they stay put.\nThe check row lets antibodies in: grab one.\nPDB 6XKL, 6XRA, 1IGT · Hsieh et al. 2020 · Cai et al. 2020",
+    "font": "Roboto (sans)",
+    "bold": false,
+    "italic": false,
+    "shadow": false,
+    "border": true,
+    "align": "Center",
+    "textColor": "#FFFFFFFF",
+    "borderColor": "#C8D6E6FF",
+    "backgroundColor": "#1C222EDC",
+    "borderWidth": 0.006,
+    "padding": 0.03,
+    "scale": 0.9,
+    "saved": "2026-12-28 19:00"
+   }
+  },
+  {
+   "at": {
+    "segment": 6,
+    "position": {
+     "x": 1.3616,
+     "y": 1.82,
+     "z": 0.97
+    },
+    "rotation": {
+     "x": 0.0,
+     "y": 0.7071068,
+     "z": 0.0,
+     "w": 0.7071067
+    },
+    "scale": {
+     "x": 1.0,
+     "y": 1.0,
+     "z": 1.0
+    }
+   },
+   "record": {
+    "name": "",
+    "text": "The spring, close up: S2 under its three S1s.\nPress Start: S1 lets go, and HR1 (orange) swings up\nat the hinge to join the central helix (blue).\nSlide Prolines to 2P: the hinge can't straighten.\nThe check row shows the parts' names.\nPDB 6XKL, 6XRA · Hsieh et al. 2020 · Cai et al. 2020",
     "font": "Roboto (sans)",
     "bold": false,
     "italic": false,

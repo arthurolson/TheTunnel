@@ -1263,7 +1263,7 @@ static class MovieBuilder
             component.ConfigureRibosome(ribosomeMenu, new[] { ribosomeStep, ribosomeSpeed, ribosomeTurn }, new[] { ribosomeStepText, ribosomeSpeedText, ribosomeTurnText });
 
             // Spike: locked or sprung's own menu, in the same place (out only for that movie): the prolines, how many
-            // spikes and antibodies, and how fast it goes (see TunnelSpike).
+            // spikes and antibodies, how fast it goes, and how far the patch of envelope is turned (see TunnelSpike).
             var spikeMenu = new GameObject("Spike Menu", typeof(RectTransform));
             spikeMenu.layer = canvasObject.layer;
             var spikeCanvas = (RectTransform)spikeMenu.transform;
@@ -1274,7 +1274,7 @@ static class MovieBuilder
                 if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
                     UnityEditorInternal.ComponentUtility.PasteComponentAsNew(spikeMenu);
             }
-            var spikeSize = new Vector2(k_CanvasSize.x, 680f);
+            var spikeSize = new Vector2(k_CanvasSize.x, 820f);
             spikeCanvas.sizeDelta = spikeSize;
             spikeCanvas.localScale = Vector3.one * k_CanvasScale;
             spikeCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - spikeSize.y) * 0.5f * k_CanvasScale, 0f);
@@ -1283,17 +1283,50 @@ static class MovieBuilder
             spikeBackground.sprite = menuPanel.sprite;
             spikeBackground.type = menuPanel.type;
             spikeBackground.color = menuPanel.color;
-            var spikeTitle = Text(titleTemplate, spikeCanvas, "Title", "Spike", new Vector2(0f, 290f), new Vector2(560f, 64f));
+            var spikeTitle = Text(titleTemplate, spikeCanvas, "Title", "Spike", new Vector2(0f, 360f), new Vector2(560f, 64f));
             spikeTitle.alignment = TextAlignmentOptions.Left;
-            var (spikeProlines, spikeProlinesText) = AssemblySlider("Prolines", 170f, 0f, 2f, 0f, new[] { 0, 1, 2 }, "", 1f, spikeCanvas);
-            var (spikeCount, spikeCountText) = AssemblySlider("Spikes", 30f, 1f, TunnelSpike.k_MaxSpikes, TunnelSpike.k_DefaultSpikes, new[] { 1, 2, 3, 4, 5, 6 }, "", 1f, spikeCanvas);
-            var (spikeAntibodies, spikeAntibodiesText) = AssemblySlider("Antibodies", -110f, 1f, TunnelSpike.k_MaxAntibodies, TunnelSpike.k_DefaultAntibodies,
+            var (spikeProlines, spikeProlinesText) = AssemblySlider("Prolines", 240f, 0f, 2f, 0f, new[] { 0, 1, 2 }, "", 1f, spikeCanvas);
+            var (spikeCount, spikeCountText) = AssemblySlider("Spikes", 100f, 1f, TunnelSpike.k_MaxSpikes, TunnelSpike.k_DefaultSpikes, new[] { 1, 4, 8, 12 }, "", 1f, spikeCanvas);
+            var (spikeAntibodies, spikeAntibodiesText) = AssemblySlider("Antibodies", -40f, 1f, TunnelSpike.k_MaxAntibodies, TunnelSpike.k_DefaultAntibodies,
                 new[] { 1, 5, 10, 15, 20 }, "", 1f, spikeCanvas);
-            var (spikeSpeed, spikeSpeedText) = AssemblySlider("Speed", -250f, TunnelSpike.k_MinPercent, TunnelSpike.k_MaxPercent, TunnelSpike.k_DefaultSpeed,
+            var (spikeSpeed, spikeSpeedText) = AssemblySlider("Speed", -180f, TunnelSpike.k_MinPercent, TunnelSpike.k_MaxPercent, TunnelSpike.k_DefaultSpeed,
                 new[] { 10, 30, 50, 75, 100 }, "%", 1f, spikeCanvas);
+            var (spikeTurn, spikeTurnText) = AssemblySlider("Turn", -320f, TunnelSpike.k_MinTurn, TunnelSpike.k_MaxTurn, 0f, new[] { -180, -90, 0, 90, 180 }, "°", 1f, spikeCanvas);
             spikeMenu.SetActive(false);
-            component.ConfigureSpike(spikeMenu, new[] { spikeProlines, spikeCount, spikeAntibodies, spikeSpeed },
-                new[] { spikeProlinesText, spikeCountText, spikeAntibodiesText, spikeSpeedText });
+            component.ConfigureSpike(spikeMenu, new[] { spikeProlines, spikeCount, spikeAntibodies, spikeSpeed, spikeTurn },
+                new[] { spikeProlinesText, spikeCountText, spikeAntibodiesText, spikeSpeedText, spikeTurnText });
+
+            // Spike: the spring, close up's own menu, in the same place (out only for that movie): the prolines, how far
+            // along the spring is, how fast Start goes, and the turn (see TunnelSpring).
+            var springMenu = new GameObject("Spring Menu", typeof(RectTransform));
+            springMenu.layer = canvasObject.layer;
+            var springCanvas = (RectTransform)springMenu.transform;
+            springCanvas.SetParent(panel.transform, false);
+            foreach (var type in new[] { typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster) })
+            {
+                var source = control.GetComponent(type);
+                if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
+                    UnityEditorInternal.ComponentUtility.PasteComponentAsNew(springMenu);
+            }
+            var springSize = new Vector2(k_CanvasSize.x, 680f);
+            springCanvas.sizeDelta = springSize;
+            springCanvas.localScale = Vector3.one * k_CanvasScale;
+            springCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - springSize.y) * 0.5f * k_CanvasScale, 0f);
+            springCanvas.localRotation = Quaternion.identity;
+            var springBackground = UiObject("Background", springCanvas, Vector2.zero, springSize).gameObject.AddComponent<Image>();
+            springBackground.sprite = menuPanel.sprite;
+            springBackground.type = menuPanel.type;
+            springBackground.color = menuPanel.color;
+            var springTitle = Text(titleTemplate, springCanvas, "Title", "Spring", new Vector2(0f, 290f), new Vector2(560f, 64f));
+            springTitle.alignment = TextAlignmentOptions.Left;
+            var (springProlines, springProlinesText) = AssemblySlider("Prolines", 170f, 0f, 2f, 0f, new[] { 0, 1, 2 }, "", 1f, springCanvas);
+            var (springAlong, springAlongText) = AssemblySlider("Spring", 30f, 0f, 100f, 0f, new[] { 0, 25, 50, 75, 100 }, "%", 1f, springCanvas);
+            var (springSpeed, springSpeedText) = AssemblySlider("Speed", -110f, TunnelSpring.k_MinSpeed, TunnelSpring.k_MaxSpeed, TunnelSpring.k_DefaultSpeed,
+                new[] { 10, 30, 50, 75, 100 }, "%", 1f, springCanvas);
+            var (springTurn, springTurnText) = AssemblySlider("Turn", -250f, TunnelSpring.k_MinTurn, TunnelSpring.k_MaxTurn, 0f, new[] { -180, -90, 0, 90, 180 }, "°", 1f, springCanvas);
+            springMenu.SetActive(false);
+            component.ConfigureSpring(springMenu, new[] { springProlines, springAlong, springSpeed, springTurn },
+                new[] { springProlinesText, springAlongText, springSpeedText, springTurnText });
 
             assemblyMenu.SetActive(false);
             component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText, boxRow, sphereRow,

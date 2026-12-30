@@ -191,7 +191,7 @@ public class TunnelMoviePanel : MonoBehaviour
     readonly int[] m_RibosomeShown = { -1, -1, int.MinValue };
 
     [SerializeField]
-    [Tooltip("Spike: locked or sprung's own menu beside this one (shown only for that movie): the prolines, how many spikes and antibodies, and how fast.")]
+    [Tooltip("Spike: locked or sprung's own menu beside this one (shown only for that movie): the prolines, how many spikes and antibodies, how fast, and the turn.")]
     GameObject m_SpikeMenu;
 
     [SerializeField]
@@ -201,8 +201,21 @@ public class TunnelMoviePanel : MonoBehaviour
     [SerializeField]
     TMP_Text[] m_SpikeTexts = new TMP_Text[0];
 
-    readonly int[] m_SpikeShown = { -1, -1, -1, -1 };
+    readonly int[] m_SpikeShown = { -1, -1, -1, -1, int.MinValue };
     bool m_SpikeAntibodiesShown;
+
+    [SerializeField]
+    [Tooltip("Spike: the spring, close up's own menu beside this one (shown only for that movie): the prolines, how far along the spring is, how fast, and the turn.")]
+    GameObject m_SpringMenu;
+
+    [SerializeField]
+    [Tooltip("The Spring menu's sliders and their labels, in the order of TunnelSpring.Setting.")]
+    Slider[] m_SpringSliders = new Slider[0];
+
+    [SerializeField]
+    TMP_Text[] m_SpringTexts = new TMP_Text[0];
+
+    readonly int[] m_SpringShown = { -1, -1, -1, int.MinValue };
 
     [SerializeField]
     Slider m_DiameterSlider;
@@ -393,6 +406,18 @@ public class TunnelMoviePanel : MonoBehaviour
             slider.maxValue = max;
             slider.wholeNumbers = true;
             slider.onValueChanged.AddListener(v => Spike()?.Set(setting, Mathf.RoundToInt(v)));
+        }
+        for (int i = 0; i < m_SpringSliders.Length; i++)
+        {
+            var slider = m_SpringSliders[i];
+            if (slider == null)
+                continue;
+            var setting = (TunnelSpring.Setting)i;
+            var (min, max) = TunnelSpring.Range(setting);
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.wholeNumbers = true;
+            slider.onValueChanged.AddListener(v => Spring()?.SetByHand(setting, Mathf.RoundToInt(v)));
         }
         if (m_BindingTimeSlider != null)
         {
@@ -725,6 +750,7 @@ public class TunnelMoviePanel : MonoBehaviour
         ShowTransthyretinMenu();
         ShowRibosomeMenu();
         ShowSpikeMenu();
+        ShowSpringMenu();
         if (m_Movie == null || Time.unscaledTime < m_NextRefresh)
             return;
         m_NextRefresh = Time.unscaledTime + 0.2f;
@@ -757,16 +783,16 @@ public class TunnelMoviePanel : MonoBehaviour
                 ? "Play again  <color=#AAA>(once it has started)</color>"
                 : "Play again  <color=#AAA>all let go, then from the start</color>",
             m_Movie.canPlayAgain && !orbitals);
-        bool clicks = movie.clicks, piezo = movie.piezo, ttr = movie.transthyretin, ribosome = movie.ribosome, spike = movie.spike;
-        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (clicks ? "  Copper(I) catalyst" : piezo ? "  Piezo1 present  <color=#AAA>(off: its gene silenced)</color>" : ttr ? "  Tafamidis  <color=#AAA>(off: the disease)</color>" : ribosome ? "  Proteins' names" : spike ? "  Antibodies  <color=#AAA>(off: none in the box)</color>" : ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
-        bool slidersOff = orbitals || clicks || piezo || ttr || ribosome || spike;
+        bool clicks = movie.clicks, piezo = movie.piezo, ttr = movie.transthyretin, ribosome = movie.ribosome, spike = movie.spike, spring = movie.spring;
+        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (clicks ? "  Copper(I) catalyst" : piezo ? "  Piezo1 present  <color=#AAA>(off: its gene silenced)</color>" : ttr ? "  Tafamidis  <color=#AAA>(off: the disease)</color>" : ribosome ? "  Proteins' names" : spring ? "  Names of the parts" : spike ? "  Antibodies  <color=#AAA>(off: none in the box)</color>" : ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
+        bool slidersOff = orbitals || clicks || piezo || ttr || ribosome || spike || spring;
         if (m_DiameterSlider != null && m_DiameterSlider.interactable == slidersOff)
             m_DiameterSlider.interactable = !slidersOff;
         if (m_BindingTimeSlider != null && m_BindingTimeSlider.interactable == slidersOff)
             m_BindingTimeSlider.interactable = !slidersOff;
         // The Click reaction, the Piezo channel, transthyretin and the ribosome have neither binding sites nor a binding
         // time: their sliders go (their own are on a menu of their own).
-        bool ownMenu = clicks || piezo || ttr || ribosome || spike;
+        bool ownMenu = clicks || piezo || ttr || ribosome || spike || spring;
         foreach (var text in new[] { m_DiameterText, m_BindingTimeText })
             if (text != null && text.transform.parent != null && text.transform.parent != transform && text.transform.parent.gameObject.activeSelf == ownMenu)
                 text.transform.parent.gameObject.SetActive(!ownMenu);
@@ -827,6 +853,15 @@ public class TunnelMoviePanel : MonoBehaviour
         {
             var shown = m_Movie.GetComponent<TunnelRibosome>();
             string text = (shown != null ? $"{shown.status}\n<color=#AAA><size=80%>{shown.note}</size></color>\n"
+                    : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
+                + (m_Note.Length > 0 ? m_Note : m_Movie.message);
+            if (m_Status.text != text)
+                m_Status.text = text;
+        }
+        else if (m_Status != null && spring)
+        {
+            var shown = m_Movie.GetComponent<TunnelSpring>();
+            string text = (shown != null ? $"<color=#AAA>In the container:</color> {shown.status}\n<color=#AAA><size=80%>{shown.note}</size></color>\n"
                     : "<color=#F55>This container can't play it (rebuild the containers).</color>\n")
                 + (m_Note.Length > 0 ? m_Note : m_Movie.message);
             if (m_Status.text != text)
@@ -1032,6 +1067,56 @@ public class TunnelMoviePanel : MonoBehaviour
         }
     }
 
+    // The container's Spike: the spring, close up while that movie is chosen (or null).
+    TunnelSpring Spring() => m_Movie != null && m_Movie.definition != null && m_Movie.definition.spring ? m_Movie.GetComponent<TunnelSpring>() : null;
+
+    // Spike: the spring, close up's menu: out (on the side away from the wall) while that movie is chosen, its sliders
+    // and labels following the shared settings.
+    void ShowSpringMenu()
+    {
+        if (m_SpringMenu == null)
+            return;
+        var spring = Spring();
+        if (m_SpringMenu.activeSelf != (spring != null))
+            m_SpringMenu.SetActive(spring != null);
+        if (spring == null)
+            return;
+        var place = m_SpringMenu.transform.localPosition;
+        float side = Vector3.Dot(awayFromContainer, transform.right) >= 0f ? 1f : -1f;
+        if (!Mathf.Approximately(place.x, side * Mathf.Abs(place.x)))
+            m_SpringMenu.transform.localPosition = new Vector3(side * Mathf.Abs(place.x), place.y, place.z);
+        int prolines = spring.Get(TunnelSpring.Setting.Prolines);
+        for (int i = 0; i < m_SpringSliders.Length && i < m_SpringShown.Length; i++)
+        {
+            var setting = (TunnelSpring.Setting)i;
+            int value = spring.Get(setting);
+            // (the Spring label says different things with prolines, so it follows them too)
+            int key = setting == TunnelSpring.Setting.Spring ? value + 1000 * prolines : value;
+            if (key == m_SpringShown[i])
+                continue;
+            m_SpringShown[i] = key;
+            if (m_SpringSliders[i] != null)
+                m_SpringSliders[i].SetValueWithoutNotify(value);
+            if (i < m_SpringTexts.Length)
+                SetText(m_SpringTexts[i], SpringLabel(setting, value, prolines));
+        }
+    }
+
+    static string SpringLabel(TunnelSpring.Setting setting, int value, int prolines) => setting switch
+    {
+        TunnelSpring.Setting.Prolines => value switch
+        {
+            0 => "Prolines: none  <color=#AAA>K986, V987: the hinge can straighten</color>",
+            1 => "Prolines: 2P  <color=#AAA>K986P, V987P, as in the vaccines</color>",
+            _ => "Prolines: HexaPro  <color=#AAA>2P, and A942P in HR1 (three more out of view)</color>",
+        },
+        TunnelSpring.Setting.Spring => prolines == 0
+            ? $"Spring: {value}%  <color=#AAA>{(value == 0 ? "prefusion: HR1 folded down" : value >= 100 ? "postfusion: one long helix" : "HR1 swinging up to join the central helix")}</color>"
+            : $"Spring: {value}%  <color=#AAA>{(value == 0 ? "prefusion, held by the prolines" : "pushed: the hinge stays bent")}</color>",
+        TunnelSpring.Setting.Speed => $"Speed: {value}%  <color=#AAA>{(value < 40 ? "slower" : value <= 60 ? "slowed down to watch" : "faster")}</color>",
+        _ => $"Turn: {value}°  <color=#AAA>{(value == 0 ? "as it started" : "turned round")}</color>",
+    };
+
     static string SpikeLabel(TunnelSpike.Setting setting, int value, bool antibodiesIn) => setting switch
     {
         TunnelSpike.Setting.Prolines => value switch
@@ -1044,7 +1129,8 @@ public class TunnelMoviePanel : MonoBehaviour
         TunnelSpike.Setting.Antibodies => antibodiesIn
             ? $"Antibodies: {value}  <color=#AAA>grab one and bring it to an RBD</color>"
             : $"Antibodies: {value}  <color=#AAA>(out: the check row lets them in)</color>",
-        _ => $"Speed: {value}%  <color=#AAA>{(value < 40 ? "slowed down to watch" : value <= 60 ? "minutes pass in seconds" : "faster")}</color>",
+        TunnelSpike.Setting.Speed => $"Speed: {value}%  <color=#AAA>{(value < 40 ? "slowed down to watch" : value <= 60 ? "minutes pass in seconds" : "faster")}</color>",
+        _ => $"Turn: {value}°  <color=#AAA>{(value == 0 ? "the patch of envelope as it started" : "the patch turned round")}</color>",
     };
 
     static string RibosomeLabel(TunnelRibosome.Setting setting, int value) => setting switch
@@ -1375,6 +1461,13 @@ public class TunnelMoviePanel : MonoBehaviour
         m_SpikeMenu = menu;
         m_SpikeSliders = sliders;
         m_SpikeTexts = texts;
+    }
+
+    public void ConfigureSpring(GameObject menu, Slider[] sliders, TMP_Text[] texts)
+    {
+        m_SpringMenu = menu;
+        m_SpringSliders = sliders;
+        m_SpringTexts = texts;
     }
 
     public void ConfigureLeaderboard(Button header, GameObject body, TMP_Text text)

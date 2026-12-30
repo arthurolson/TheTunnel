@@ -1,0 +1,275 @@
+using System.Collections;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+using Setting = TunnelSpring.Setting;
+
+/// <summary>
+/// Checks the Spike: the spring, close up movie (see <see cref="TunnelSpring"/> and <see cref="MovieDefinition.SpikeSpring"/>)
+/// in the Editor, not connected or with this Editor hosting, in a box as tall as segment 7's (45 by 70 by 45 cm) and in a
+/// Sphere:
+/// <list type="bullet">
+/// <item>it is the thirteenth built-in movie, and the containers carry it with its two paths (from 6XKL to 6XRA, and held);</item>
+/// <item>choosing it brings out its menu with four sliders and the parts' names; it starts native, prefusion, S1 on, the
+/// end of HR1 low beside the central helix;</item>
+/// <item>Start: S1 lets go, then the spring goes off: HR1 joins the central helix, the hinge straightens, and the end of
+/// HR1 (912) stands high above it; it says so; all of it stays inside the container at every point and turn;</item>
+/// <item>the Spring slider by hand sets how far along it is;</item>
+/// <item>2P: a fresh spike, six glowing prolines at the hinge; Start: HR1 strains and falls back three times, the hinge
+/// never straightens, 912 never rises far; HexaPro: nine glowing prolines;</item>
+/// <item>the Turn slider turns it round; Play again brings S1 back; choosing another movie takes it all away;</item>
+/// <item>in a session, the host shares the settings and how far along it is.</item>
+/// </list>
+/// Runs from Tunnel > Movie > Test Spring (in Play mode); logs PASS or FAIL with the tag [Spring].
+/// </summary>
+static class SpringEditorTests
+{
+    public static string lastReport { get; private set; } = "";
+
+    public static bool running { get; private set; }
+
+    [MenuItem("Tunnel/Movie/Test Spring (in Play mode)")]
+    public static string Test()
+    {
+        if (!Application.isPlaying)
+        {
+            Debug.LogWarning("[Spring] enter Play mode in SampleScene first, then run Tunnel > Movie > Test Spring");
+            return "needs Play mode";
+        }
+        if (running)
+            return "already running";
+        running = true;
+        lastReport = "running";
+        TunnelSaveState.Run(Run());
+        return "started: watch the log for [Spring] Spring test PASS or FAIL";
+    }
+
+    static IEnumerator Run()
+    {
+        bool shared = Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsListening;
+        var report = new StringBuilder($"[Spring] Spring test ({(shared ? "shared: this Editor is the host" : "not connected")})\n");
+        int failures = 0;
+        void Check(bool ok, string what)
+        {
+            report.AppendLine($"  {(ok ? "ok  " : "FAIL")} {what}");
+            if (!ok)
+                failures++;
+        }
+        foreach (bool ball in new[] { false, true })
+        {
+            GameObject made = null;
+            var body = Body(Check, go => made = go, shared, ball);
+            while (true)
+            {
+                bool more;
+                try
+                {
+                    more = body.MoveNext();
+                }
+                catch (System.Exception e)
+                {
+                    Check(false, $"the test stopped: {e}");
+                    more = false;
+                }
+                if (!more)
+                    break;
+                yield return body.Current;
+            }
+            if (made == null)
+                continue;
+            if (made.TryGetComponent(out Unity.Netcode.NetworkObject networkObject) && networkObject.IsSpawned)
+                networkObject.Despawn(true);
+            else
+                Object.Destroy(made);
+            yield return null;
+            Check(!Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Any(t => t.name.EndsWith(" S2 spring")),
+                "and nothing of it is left once the container goes");
+        }
+        report.Insert(0, failures == 0 ? "PASS " : $"FAIL ({failures}) ");
+        lastReport = report.ToString();
+        if (failures == 0)
+            Debug.Log(lastReport);
+        else
+            Debug.LogError(lastReport);
+        running = false;
+    }
+
+    static IEnumerator Frames(int n)
+    {
+        for (int i = 0; i < n; i++)
+            yield return null;
+    }
+
+    // Waits up to 'seconds' until 'done' is true; 'each' runs every frame meanwhile. The seconds are the movie's own: a
+    // frame moves it on by 0.05 s at most. Never longer than two minutes by the clock.
+    static IEnumerator Until(System.Func<bool> done, float seconds, System.Action each = null)
+    {
+        float ran = 0f, end = Time.realtimeSinceStartup + 120f;
+        while (ran < seconds && Time.realtimeSinceStartup < end && !done())
+        {
+            each?.Invoke();
+            yield return null;
+            ran += Mathf.Min(Time.deltaTime, 0.05f);
+        }
+    }
+
+    static IEnumerator Body(System.Action<bool, string> Check, System.Action<GameObject> made, bool shared, bool ball)
+    {
+        string on = ball ? "sphere: " : "box: ";
+        var builtIn = MovieDefinition.BuiltIn;
+        Check(builtIn.Count >= 13 && builtIn[12].spring && !builtIn[12].spike && !builtIn[11].spring && MovieDefinition.IsBuiltInId(MovieDefinition.k_SpikeSpringId),
+            on + "it is the thirteenth built-in movie");
+        var registry = AssetDatabase.LoadAssetAtPath<TunnelPrefabRegistry>("Assets/Tunnel/TunnelPrefabs.asset");
+        var prefab = ball ? registry.containerSphere : registry.containerBox;
+        var carried = prefab.GetComponent<TunnelSpring>();
+        var (frames, held, residues, chains) = carried != null ? carried.pathSize : (0, 0, 0, 0);
+        Check(carried != null && frames >= 30 && held >= 10 && residues == 235 && chains == 3,
+            on + $"the container carries it, with its paths ({frames} frames springing, {held} held; {chains} chains of {residues})");
+
+        var head = Camera.main != null ? Camera.main.transform : null;
+        var at = head != null ? head.position + Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized * 1.2f : new Vector3(-40f, 1.5f, -40f);
+        var box = Object.Instantiate(prefab, at, Quaternion.Euler(0f, 30f, 0f));
+        made(box);
+        var size = ball ? Vector3.one * 0.45f : new Vector3(0.45f, 0.7f, 0.45f);
+        box.transform.localScale = size;
+        if (shared && box.TryGetComponent(out Unity.Netcode.NetworkObject networkObject))
+            networkObject.Spawn(true);
+        yield return null;
+        var container = box.GetComponent<TunnelContainer>();
+        container.Resize(size);
+        yield return null;
+        var movie = container.movie;
+        var spring = box.GetComponent<TunnelSpring>();
+        if (spring == null || movie == null)
+        {
+            Check(false, on + "it has its movie");
+            yield break;
+        }
+
+        movie.SetControls(true);
+        movie.SetMovie(MovieDefinition.SpikeSpring);
+        yield return Frames(3);
+        yield return new WaitForSecondsRealtime(0.3f);
+        Check(spring.active && spring.prolines == 0 && spring.spring == 0f && spring.shed == 0f && movie.state == TunnelMovie.State.Ready,
+            on + $"chosen: ready, native, prefusion ({movie.message})");
+        var panel = movie.panel;
+        string Labels() => panel != null ? string.Join(" | ", panel.GetComponentsInChildren<TMPro.TMP_Text>().Select(t => t.text)) : "";
+        Check(Labels().Contains("■  Names of the parts"), on + "the check row shows the parts' names");
+        var menu = panel != null ? panel.transform.Find("Spring Menu") : null;
+        var sliders = menu != null ? menu.GetComponentsInChildren<UnityEngine.UI.Slider>(true) : new UnityEngine.UI.Slider[0];
+        Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 4 && sliders.All(x => x.interactable), on + $"its menu is out with {sliders.Length} sliders");
+        Check(new[] { "Spike Menu", "Click Menu", "Piezo Menu", "Transthyretin Menu", "Ribosome Menu" }.All(n => panel == null || panel.transform.Find(n) == null
+            || !panel.transform.Find(n).gameObject.activeInHierarchy), on + "the other movies' menus are not");
+
+        // Prefusion: S1 on, HR1 folded down beside the central helix.
+        float scale = spring.Scale();
+        var end0 = spring.ShownCa(0, 912);
+        var chTop = spring.ShownCa(0, 1034);
+        Check(spring.s1Shown == 6 && spring.namesShownCount >= 4 && end0.y < chTop.y - 10f,
+            on + $"prefusion: S1 on, {spring.namesShownCount} names, the end of HR1 {chTop.y - end0.y:0} Å below the top of the central helix");
+        Check(spring.TubeInside(0f), on + $"drawn at {scale * 1000f:0.00} mm per Å, inside the container");
+
+        // Start, native: S1 goes, then it springs; always inside, whatever the turn.
+        if (sliders.Length == 4)
+            sliders[2].value = TunnelSpring.k_MaxSpeed;
+        else
+            spring.Set(Setting.Speed, TunnelSpring.k_MaxSpeed);
+        movie.StartMovie();
+        yield return Frames(3);
+        Check(movie.state == TunnelMovie.State.Playing, on + $"Start: {movie.message}");
+        bool inside = true;
+        float worstBend = 0f;
+        int turnAt = 0;
+        int[] turns = { 0, 90, -135, 45 };
+        yield return Until(() => spring.shown.spring >= 0.999f, 30f, () =>
+        {
+            inside &= spring.TubeInside(0f);
+            if (Time.frameCount % 40 == 0)
+            {
+                turnAt = (turnAt + 1) % turns.Length;
+                spring.Set(Setting.Turn, turns[turnAt]);
+            }
+        });
+        spring.Set(Setting.Turn, 0);
+        yield return Frames(30);
+        var end1 = spring.ShownCa(0, 912);
+        chTop = spring.ShownCa(0, 1034);
+        float bend = Enumerable.Range(0, 3).Max(spring.HingeBend);
+        worstBend = Mathf.Max(worstBend, bend);
+        Check(spring.shed >= 1f && spring.s1Shown == 0, on + "S1 has let go and gone");
+        Check(spring.spring >= 1f && end1.y > chTop.y + 120f && bend < 35f,
+            on + $"sprung: the end of HR1 {end1.y - chTop.y:0} Å above the top of the central helix, the hinge bent by {bend:0}° at most");
+        Check(movie.message.Contains("Sprung"), on + "and it says so");
+        Check(inside, on + "all of it stays inside the container as it springs, turned round");
+
+        // By hand.
+        if (sliders.Length == 4)
+            sliders[1].value = 40f;
+        else
+            spring.SetByHand(Setting.Spring, 40);
+        yield return Until(() => Mathf.Abs(spring.shown.spring - 0.4f) < 0.01f, 3f);
+        Check(spring.Get(Setting.Spring) == 40 && Mathf.Abs(spring.shown.spring - 0.4f) < 0.01f, on + "the Spring slider at 40% shows it 40% along");
+
+        // The Turn slider.
+        var before = spring.shownRoot.transform.rotation;
+        if (sliders.Length == 4)
+            sliders[3].value = 90f;
+        else
+            spring.Set(Setting.Turn, 90);
+        yield return Until(() => Quaternion.Angle(before, spring.shownRoot.transform.rotation) > 89f, 2f);
+        float turned = Quaternion.Angle(before, spring.shownRoot.transform.rotation);
+        Check(Mathf.Abs(turned - 90f) < 2f && Labels().Contains("Turn: 90°"), on + $"the Turn slider at 90° turns it by {turned:0}°");
+        spring.Set(Setting.Turn, 0);
+
+        // 2P: a fresh spike, held.
+        if (sliders.Length == 4)
+            sliders[0].value = 1f;
+        else
+            spring.Set(Setting.Prolines, 1);
+        yield return Frames(3);
+        Check(spring.prolines == 1 && spring.spring == 0f && spring.shed == 0f && spring.prolinesShown == 6 && spring.s1Shown == 6,
+            on + $"2P: a fresh spike, S1 on, {spring.prolinesShown} glowing prolines");
+        Check(Labels().Contains("K986P, V987P"), on + "the menu says which");
+        movie.PlayAgain();
+        yield return Frames(3);
+        float most = 0f, highest = float.MinValue;
+        worstBend = float.MaxValue;
+        bool fellBack = false;
+        yield return Until(() => movie.message.StartsWith("Held"), 40f, () =>
+        {
+            most = Mathf.Max(most, spring.shown.spring);
+            highest = Mathf.Max(highest, spring.ShownCa(0, 912).y - spring.ShownCa(0, 1034).y);
+            worstBend = Mathf.Min(worstBend, Enumerable.Range(0, 3).Min(spring.HingeBend));
+            inside &= spring.TubeInside(0f);
+            if (most > 0.9f && spring.shown.spring < 0.05f)
+                fellBack = true;
+        });
+        Check(most > 0.9f && fellBack, on + $"Start: HR1 strains (pushed {most * 100f:0}%) and falls back");
+        Check(worstBend > 50f && highest < 120f, on + $"the hinge stays bent ({worstBend:0}° at least) and the end of HR1 stays low ({highest:0} Å above the central helix at most)");
+        Check(movie.message.StartsWith("Held"), on + $"and it says so ({movie.message})");
+        Check(inside, on + "all of it stays inside the container");
+
+        // HexaPro.
+        spring.Set(Setting.Prolines, 2);
+        yield return Frames(3);
+        Check(spring.prolinesShown == 9, on + $"HexaPro: {spring.prolinesShown} glowing prolines (A942P in HR1 too)");
+
+        if (shared)
+        {
+            Check(spring.IsSpawned && spring.Get(Setting.Prolines) == 2, on + "the host shares the prolines");
+        }
+
+        // Play again; another movie.
+        spring.Set(Setting.Prolines, 0);
+        spring.SetByHand(Setting.Spring, 100);
+        yield return Frames(5);
+        movie.PlayAgain();
+        yield return Frames(5);
+        Check(spring.s1Shown == 6 && spring.shown.spring < 0.05f, on + "Play again: S1 back on, not sprung");
+        movie.SetMovie(MovieDefinition.PiezoChannel);
+        yield return Frames(3);
+        Check(!spring.active && spring.shownRoot == null, on + "choosing another movie takes it away");
+    }
+}

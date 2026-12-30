@@ -18,6 +18,8 @@ using UnityEngine.XR.Templates.MRTTabletopAssets;
 /// changes everything (Clear all, a third segment, another colour, the paint wiped), checks the saved state and
 /// presses Restore twice. Then it compares what's in the tunnel with what was there when it was saved: each thing's
 /// kind and settings, its segment, its pose in that segment and its size; the segments' number, colours and paint.
+/// Then it puts back a state of one segment, turns and moves the tunnel so the person stands outside it beyond the
+/// Viewer's wall, and restores again: the second segment is added back and the things on its walls keep their side.
 /// Saved states go to a folder of the test's own, removed afterwards; sharing them sees an empty repository and no
 /// token, so nothing goes to GitHub (SharedStatesEditorTests checks sharing). Runs from Tunnel > Menu > Test Saved States (in
 /// Play mode, SampleScene; not connected, or with this Editor hosting a session) and logs PASS or FAIL with the tag
@@ -383,38 +385,86 @@ static class SaveStateEditorTests
         for (int i = 0; i < 5; i++)
             yield return null;
 
-        var restored = Describe(out string restoredSegments);
-        Check(restoredSegments == savedSegments, $"segments as saved: {restoredSegments}" + (restoredSegments == savedSegments ? "" : $" (saved: {savedSegments})"));
-        var unmatched = new List<Thing>(restored);
-        int matched = 0;
-        foreach (var thing in saved)
+        // What's in the tunnel against what was saved: each thing's kind and settings, segment, pose in it and size.
+        void CompareWithSaved(string how, bool listThem)
         {
-            int best = -1;
-            for (int i = 0; i < unmatched.Count; i++)
+            var restored = Describe(out string restoredSegments);
+            Check(restoredSegments == savedSegments, $"segments as saved{how}: {restoredSegments}" + (restoredSegments == savedSegments ? "" : $" (saved: {savedSegments})"));
+            var unmatched = new List<Thing>(restored);
+            int matched = 0;
+            foreach (var thing in saved)
             {
-                var other = unmatched[i];
-                if (other.key != thing.key || other.segment != thing.segment || Vector3.Distance(other.position, thing.position) > thing.tolerance
-                    || Quaternion.Angle(other.rotation, thing.rotation) > 1f || (other.scale - thing.scale).magnitude > 0.002f * Mathf.Max(1f, thing.scale.magnitude))
-                    continue;
-                best = i;
-                break;
+                int best = -1;
+                for (int i = 0; i < unmatched.Count; i++)
+                {
+                    var other = unmatched[i];
+                    if (other.key != thing.key || other.segment != thing.segment || Vector3.Distance(other.position, thing.position) > thing.tolerance
+                        || Quaternion.Angle(other.rotation, thing.rotation) > 1f || (other.scale - thing.scale).magnitude > 0.002f * Mathf.Max(1f, thing.scale.magnitude))
+                        continue;
+                    best = i;
+                    break;
+                }
+                if (best >= 0)
+                {
+                    unmatched.RemoveAt(best);
+                    matched++;
+                }
+                else
+                {
+                    var near = unmatched.Where(u => u.key == thing.key).OrderBy(u => Vector3.Distance(u.position, thing.position)).Cast<Thing?>().FirstOrDefault();
+                    Check(false, $"not put back as saved: {thing}" + (near.HasValue ? $"; nearest of its kind: {near.Value}" : "; none of its kind"));
+                }
             }
-            if (best >= 0)
-            {
-                unmatched.RemoveAt(best);
-                matched++;
-            }
-            else
-            {
-                var near = unmatched.Where(u => u.key == thing.key).OrderBy(u => Vector3.Distance(u.position, thing.position)).Cast<Thing?>().FirstOrDefault();
-                Check(false, $"not put back as saved: {thing}" + (near.HasValue ? $"; nearest of its kind: {near.Value}" : "; none of its kind"));
-            }
+            foreach (var extra in unmatched)
+                Check(false, $"put back but not saved: {extra}");
+            Check(matched == saved.Count && unmatched.Count == 0, $"{matched} of {saved.Count} things back where and as they were{how}");
+            if (listThem)
+                foreach (var thing in saved)
+                    report.AppendLine($"        {thing}");
         }
-        foreach (var extra in unmatched)
-            Check(false, $"put back but not saved: {extra}");
-        Check(matched == saved.Count && unmatched.Count == 0, $"{matched} of {saved.Count} things back where and as they were");
-        foreach (var thing in saved)
-            report.AppendLine($"        {thing}");
+        CompareWithSaved("", true);
+
+        // Into a tunnel of one segment, turned and moved so that the person stands outside it, beyond the Viewer's wall:
+        // State 1 adds its second segment back at the tunnel's end, and what hangs on that segment's walls (the Viewer,
+        // the painting copy) keeps the side of the wall it faced, rather than turning to face the person outside.
+        var oneSegment = new TunnelSavedState { name = "one segment", id = "test-one-segment" };
+        oneSegment.segments.Add(new SegmentState());
+        TunnelSaveState.Restore(oneSegment, menu.prefabs, 0, null);
+        until = Time.realtimeSinceStartup + 30f;
+        while (TunnelSaveState.busy && Time.realtimeSinceStartup < until)
+            yield return null;
+        for (int i = 0; i < 5; i++)
+            yield return null;
+        var only = TunnelSaveState.Segments();
+        Check(only.Count == 1, $"put back a state of one segment first ({only.Count} now)");
+        var camera = Camera.main;
+        if (only.Count == 1 && camera != null)
+        {
+            var geometry = only[0].transform;
+            var tunnelRoot = only[0].GetComponentInParent<TunnelSegmentLink>(true).transform;
+            tunnelRoot.rotation = Quaternion.Euler(0f, 37f, 0f) * tunnelRoot.rotation;
+            var headLocal = geometry.InverseTransformPoint(camera.transform.position);
+            // Beyond the wall the Viewer hangs on (in its segment's frame, as saved).
+            float viewerSide = saved.Where(t => t.key.StartsWith("Viewer")).Select(t => Mathf.Sign(t.position.x)).DefaultIfEmpty(-1f).First();
+            var outside = new Vector3(viewerSide * (only[0].width * 0.5f + 0.8f), headLocal.y, 1f);
+            tunnelRoot.position += camera.transform.position - geometry.TransformPoint(outside);
+            for (int i = 0; i < 5; i++)
+                yield return null;
+            headLocal = geometry.InverseTransformPoint(camera.transform.position);
+            Check(Mathf.Abs(headLocal.x) > only[0].width * 0.5f, $"the tunnel turned 37° and moved: the person stands outside the Viewer's wall ({headLocal.x:F2} m across)");
+            menu.CheckSaved(firstId);
+            restore.onClick.Invoke();
+            restore.onClick.Invoke();
+            until = Time.realtimeSinceStartup + 30f;
+            while (TunnelSaveState.busy && Time.realtimeSinceStartup < until)
+                yield return null;
+            for (int i = 0; i < 5; i++)
+                yield return null;
+            Check(!TunnelSaveState.busy && TunnelSaveState.Segments().Count == 2, "State 1 put back into it, adding its second segment");
+            CompareWithSaved(" (segment added, tunnel turned, person outside)", false);
+        }
+        else
+            Check(false, "no camera to stand the person outside the tunnel");
 
         // Delete.
         menu.CheckSaved(secondId);

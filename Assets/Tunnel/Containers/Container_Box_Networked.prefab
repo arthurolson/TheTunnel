@@ -27,6 +27,7 @@ GameObject:
   - component: {fileID: 9093547821108628276}
   - component: {fileID: 4759640755865310922}
   - component: {fileID: 4096115742213024723}
+  - component: {fileID: 4318654846264394296}
   m_Layer: 0
   m_Name: Container_Box_Networked
   m_TagString: Untagged
@@ -902,3 +903,33 @@ MonoBehaviour:
   m_StalkLength: 80
   m_FabTip: {x: 15.327248, y: -77.9422, z: -55.061428}
   m_FabOut: {x: 0.2691935, y: -0.8686015, z: -0.41601235}
+--- !u!114 &4318654846264394296
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2873252042790380236}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 12a91d8f6abcd4bd0a08fbb704beb0e4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TunnelSpring
+  ShowTopMostFoldoutHeaderGroup: 1
+  m_Material: {fileID: 2100000, guid: 55cb5215356ad4ae99f05b61407ba27d, type: 2}
+  m_FadeMaterial: {fileID: 2100000, guid: f72ff7024d62e482f9181ebe452d1692, type: 2}
+  m_GlowMaterial: {fileID: 2100000, guid: 25c6ec8c962554b7082cc90b54847cfc, type: 2}
+  m_S1:
+  - {fileID: -4490146962250688021, guid: f17a35446b7d44cd587feee3eb488391, type: 2}
+  - {fileID: -5139026203297669183, guid: f17a35446b7d44cd587feee3eb488391, type: 2}
+  - {fileID: -6198522686544388035, guid: f17a35446b7d44cd587feee3eb488391, type: 2}
+  m_Rbd: {fileID: 8578052974455176128, guid: f17a35446b7d44cd587feee3eb488391, type: 2}
+  m_RbdDownAt:
+  - {x: -0.45775774, y: 125.1261, z: 20.730518}
+  - {x: -23.138071, y: 123.701675, z: -9.130842}
+  - {x: 14.768441, y: 125.33741, z: -12.827643}
+  m_RbdDownTurn:
+  - {x: -0.35655376, y: 0.21080448, z: 0.20312642, w: 0.88722634}
+  - {x: 0.3138606, y: 0.6746539, z: 0.19110972, w: -0.6401646}
+  - {x: -0.016896876, y: 0.8739306, z: 0.40436652, w: 0.26916078}
+  m_Path: {fileID: 4900000, guid: e33490423c8444f2684c3191f56a3df6, type: 3}

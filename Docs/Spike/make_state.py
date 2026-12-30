@@ -2,7 +2,9 @@
 the tunnel's end (index 6 here), on Andrew Ward's cryo-EM of the coronavirus spike and the two prolines that hold it in
 the COVID-19 vaccines. On its left wall: a title sign, one Viewer limited to the five spike slides (a menu of their
 headings beside it), and the Spike: locked or sprung movie in a box set into the wall as a mixed reality box, with its
-sign: laid out as the Piezo, transthyretin and ribosome walls are. Everything in the first six segments stays as it is.
+sign: laid out as the Piezo, transthyretin and ribosome walls are, but the box is taller than it is wide (45 cm across,
+70 cm high, its floor where theirs is), for room above the spikes. On the right wall opposite, the second movie, Spike:
+the spring, close up, in a box of the same size set into the wall, with its own sign. Everything in the first six segments stays as it is.
 
     python3 make_state.py ["../Ribosome/State 10 + ribosome 20261228-170000-rib.json"]      (run it in this folder)
 
@@ -17,7 +19,9 @@ base = sys.argv[1] if len(sys.argv) > 1 else '../Ribosome/State 10 + ribosome 20
 s = json.load(open(base, encoding='utf-8'))
 NEW_ID, SAVED, NAME = '20261228-190000-spk', '2026-12-28 19:00', 'State 10 + ribosome + spike'
 MOVIE, TITLE = 'spike-locked-or-sprung', 'Spike: locked or sprung'   # MovieDefinition.SpikeLockedOrSprung
+SPRING, SPRING_TITLE = 'spike-spring', 'Spike: the spring, close up'  # MovieDefinition.SpikeSpring
 L = {"x": 0.0, "y": -0.7071067, "z": 0.0, "w": 0.7071068}  # a Viewer or sign on the left wall (x<0), facing in
+R = {"x": 0.0, "y": 0.7071068, "z": 0.0, "w": 0.7071067}   # one on the right wall (x>0), facing in
 ONE = {"x": 1.0, "y": 1.0, "z": 1.0}
 P = json.load(open('layout.json'))
 SEG = P['segment']
@@ -54,16 +58,30 @@ s['signs'] = s['signs'] + [
     sign("SARS-CoV-2 spikes on the virus's envelope.\nPress Start: now and then a native spike springs,\nS1 drifting off and S2 shooting up into a rod.\n"
          "Slide Prolines to 2P or HexaPro: they stay put.\nThe check row lets antibodies in: grab one.\n"
          "PDB 6XKL, 6XRA, 1IGT · Hsieh et al. 2020 · Cai et al. 2020",
-         P['boxSign'], L, False, P['signScale'])]
+         P['boxSign'], L, False, P['signScale']),
+    sign("The spring, close up: S2 under its three S1s.\nPress Start: S1 lets go, and HR1 (orange) swings up\nat the hinge to join the central helix (blue).\n"
+         "Slide Prolines to 2P: the hinge can't straighten.\nThe check row shows the parts' names.\n"
+         "PDB 6XKL, 6XRA · Hsieh et al. 2020 · Cai et al. 2020",
+         P['springBoxSign'], R, False, P['signScale'])]
 template = [c for c in s['containers'] if c['movie'] and 'tafamidis-transthyretin' in c['movie']][0]
 box = copy.deepcopy(template)
-size = P['boxSize']
-box['at'] = at(P['box'], {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0}, {"x": size, "y": size, "z": size})
+size = P['boxSize'] if isinstance(P['boxSize'], list) else [P['boxSize']] * 3     # across (into the wall), up, along
+box['at'] = at(P['box'], {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0}, dict(zip("xyz", size)))
+box['state']['container']['size'] = dict(zip("xyz", size))
 movie = json.loads(box['movie'])
 movie.update(id=MOVIE, name=TITLE, reaction="Spike", receptors=4, binders=10, colour={"r": 0.95, "g": 0.25, "b": 0.85, "a": 1.0})
 box['movie'] = json.dumps(movie, separators=(',', ':'))
 box['state'].update(scenario=TITLE, movie=MOVIE, molecules=[])
-s['containers'] = s['containers'] + [box]
+# The second movie, Spike: the spring, close up, in a box of the same size set into the right wall opposite, its front
+# (-x) facing into the tunnel.
+spring = copy.deepcopy(box)
+spring['at'] = at(P['springBox'], {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0}, dict(zip("xyz", size)))
+movie = json.loads(spring['movie'])
+movie.update(id=SPRING, name=SPRING_TITLE, reaction="S2 spring", receptors=1, binders=0, colour={"r": 0.94, "g": 0.61, "b": 0.17, "a": 1.0})
+spring['movie'] = json.dumps(movie, separators=(',', ':'))
+spring['state'].update(scenario=SPRING_TITLE, movie=SPRING)
+spring['state']['container']['frontFace'] = 0
+s['containers'] = s['containers'] + [box, spring]
 s.update(id=NEW_ID, name=NAME, saved=SAVED, savedFrom="")
 out = f'{NAME} {NEW_ID}.json'
 json.dump(s, open(out, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)

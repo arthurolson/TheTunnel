@@ -13,12 +13,13 @@ using Stage = TunnelSpike.Stage;
 /// <list type="bullet">
 /// <item>it is the twelfth built-in movie, and the Box and Sphere containers carry it with its meshes;</item>
 /// <item>each RBD's swing up ends where the RBD is up in the structure (PDB 6XKL);</item>
-/// <item>choosing it leaves the antibodies out (the check row says so) and brings out its menu with four sliders;</item>
-/// <item>Start stands four native spikes on the membrane (a lipid bilayer), with no prolines shown; one that springs
-/// sheds S1 and becomes a rod, and is heard;</item>
+/// <item>choosing it leaves the antibodies out (the check row says so) and brings out its menu with five sliders;</item>
+/// <item>Start stands four native spikes on the membrane (a lipid bilayer curved as a large virion is, 120 nm across), with no
+/// prolines shown, apart from each other, each standing on the envelope and tilting by up to 15°; the Turn slider turns
+/// them round; one that springs sheds S1 and becomes a rod, and is heard;</item>
 /// <item>2P holds a spike 25 times longer than none, HexaPro longer still; the Prolines slider gives fresh spikes, with
 /// two glowing prolines on each copy for 2P and six for HexaPro;</item>
-/// <item>antibodies let in are all there and can reach every RBD; one brought to an up RBD binds it and is heard;
+/// <item>antibodies let in are all there and can reach every RBD, however the spikes tilt and are turned; one brought to an up RBD binds it and is heard;
 /// when that spike springs it lets go; everything stays inside the container;</item>
 /// <item>the Spikes slider changes how many there are; Play again gives fresh spikes; choosing another movie takes it
 /// all away;</item>
@@ -144,12 +145,14 @@ static class SpikeEditorTests
         var at = head != null ? head.position + Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized * 1.2f : new Vector3(-40f, 1.5f, -40f);
         var box = Object.Instantiate(prefab, at, Quaternion.Euler(0f, 30f, 0f));
         made(box);
-        box.transform.localScale = Vector3.one * 0.45f;
+        // A box as segment 7's is, 45 cm across and 70 cm high; a Sphere 45 cm across.
+        var size = ball ? Vector3.one * 0.45f : new Vector3(0.45f, 0.7f, 0.45f);
+        box.transform.localScale = size;
         if (shared && box.TryGetComponent(out Unity.Netcode.NetworkObject networkObject))
             networkObject.Spawn(true);
         yield return null;
         var container = box.GetComponent<TunnelContainer>();
-        container.Resize(Vector3.one * 0.45f);
+        container.Resize(size);
         yield return null;
         var movie = container.movie;
         var spikes = box.GetComponent<TunnelSpike>();
@@ -172,8 +175,8 @@ static class SpikeEditorTests
         Check(Labels().Contains("□  Antibodies"), on + "the check row reads Antibodies, off");
         var menu = panel != null ? panel.transform.Find("Spike Menu") : null;
         var sliders = menu != null ? menu.GetComponentsInChildren<UnityEngine.UI.Slider>(true) : new UnityEngine.UI.Slider[0];
-        Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 4 && sliders.All(x => x.interactable), on + $"its menu is out with {sliders.Length} sliders");
-        Check(new[] { "Click Menu", "Piezo Menu", "Transthyretin Menu", "Ribosome Menu" }.All(n => panel == null || panel.transform.Find(n) == null
+        Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 5 && sliders.All(x => x.interactable), on + $"its menu is out with {sliders.Length} sliders");
+        Check(new[] { "Click Menu", "Piezo Menu", "Transthyretin Menu", "Ribosome Menu", "Spring Menu" }.All(n => panel == null || panel.transform.Find(n) == null
             || !panel.transform.Find(n).gameObject.activeInHierarchy), on + "the other movies' menus are not");
 
         // Start: native spikes; one springs.
@@ -184,6 +187,71 @@ static class SpikeEditorTests
         Check(spikes.prolinesShown == 0 && spikes.membraneSize.x > 0f, on + "on a membrane, with no prolines shown");
         var lipids = spikes.membraneLipids;
         Check(lipids.top > 1000 && lipids.edge > 200, on + $"the membrane is a lipid bilayer ({lipids.top} heads on top, {lipids.edge} along its cut edge)");
+        {
+            // Curved as the virion is: every vertex within the bilayer's thickness of a ball of the virion's radius.
+            float s = spikes.Scale(), middle = (TunnelSpike.k_VirionRadius - 20f) * s, off = 0f;
+            var mesh = spikes.membraneMesh;
+            var vertices = mesh != null ? mesh.vertices : new Vector3[0];
+            foreach (var v in vertices)
+                off = Mathf.Max(off, Mathf.Abs((v + Vector3.up * middle).magnitude - middle));
+            int triangles = mesh != null ? (int)(mesh.GetIndexCount(0) / 3) : 0;
+            Check(vertices.Length > 0 && off <= 21f * s && mesh.bounds.size.y > 1.5f * 40f * s, on +
+                $"the membrane curves as a {2f * TunnelSpike.k_VirionRadius / 10f:0} nm virion does (within {off / s:0.0} Å of its bilayer; {mesh?.bounds.size.y / s:0} Å from its top to its rim; {triangles} triangles)");
+            var (centre, radius) = spikes.virion;
+            float worstFoot = 0f, closest = float.MaxValue;
+            var list = spikes.spikes;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var (foot, _) = spikes.SpikePlace(i, list.Count, list[i].id);
+                worstFoot = Mathf.Max(worstFoot, Mathf.Abs((foot - centre).magnitude - radius));
+                for (int j = 0; j < i; j++)
+                    closest = Mathf.Min(closest, (foot - spikes.SpikePlace(j, list.Count, list[j].id).at).magnitude);
+            }
+            Check(worstFoot < 0.5f * s && closest >= 95f * s, on + $"each spike stands on the envelope, {closest / s:0} Å from the nearest at least");
+            var fits = Enumerable.Range(1, TunnelSpike.k_MaxSpikes).Select(n => spikes.MeasureFit(n, ball)).ToArray();
+            Check(fits.All(f => f >= 0.4f), on + $"drawn at {string.Join(", ", fits.Select(f => f.ToString("0.00")))} of full size for 1 to {TunnelSpike.k_MaxSpikes} spikes");
+            if (!ball)
+            {
+                // The box set into segment 7's wall is taller than it is wide: the spikes are drawn no smaller for that.
+                var tall = Enumerable.Range(1, TunnelSpike.k_MaxSpikes).Select(n => spikes.MeasureFit(n, false, 1.6f)).ToArray();
+                Check(tall.Zip(fits, (t, f) => t >= f - 0.005f).All(x => x), on + $"in a box 1.6 times as tall as wide, drawn at {string.Join(", ", tall.Select(f => f.ToString("0.00")))}");
+            }
+        }
+        {
+            // Each tilts, by up to 15°, and moves.
+            var least = new float[spikes.spikes.Count];
+            var most = new float[spikes.spikes.Count];
+            for (int i = 0; i < least.Length; i++)
+                least[i] = float.MaxValue;
+            yield return Until(() => false, 4f, () =>
+            {
+                for (int i = 0; i < least.Length; i++)
+                {
+                    float tilt = spikes.TiltOf(i);
+                    least[i] = Mathf.Min(least[i], tilt);
+                    most[i] = Mathf.Max(most[i], tilt);
+                }
+            });
+            float swing = Enumerable.Range(0, least.Length).Min(i => most[i] - least[i]);
+            Check(most.Max() <= TunnelSpike.k_MaxTilt + 0.05f && swing > 1f, on + $"each spike tilts on its hinge, by {most.Max():0.0}° at most, each moving by {swing:0.0}° or more");
+        }
+        {
+            // The Turn slider turns the patch round.
+            int far = Enumerable.Range(0, spikes.spikes.Count).OrderByDescending(i => spikes.SiteOf(i).magnitude).First();
+            float Bearing()
+            {
+                var (foot, _) = spikes.SpikePlace(far, spikes.spikes.Count, spikes.spikes[far].id);
+                return Mathf.Atan2(foot.x, foot.z) * Mathf.Rad2Deg;
+            }
+            float before = Bearing();
+            if (sliders.Length == 5)
+                sliders[4].value = 90f;
+            else
+                spikes.Set(Setting.Turn, 90);
+            yield return new WaitForSecondsRealtime(1.2f);
+            float turned = Mathf.Abs(Mathf.DeltaAngle(before, Bearing()));
+            Check(spikes.Get(Setting.Turn) == 90 && Mathf.Abs(turned - 90f) < 3f && Labels().Contains("Turn: 90°"), on + $"the Turn slider at 90° turns the spikes round by {turned:0}°");
+        }
         int heard = spikes.springsHeard, sprungBefore = spikes.sprung;
         spikes.SpringNowAt(0);
         yield return Until(() => spikes.spikes[0].stage == (byte)Stage.Postfusion && spikes.ShownAsRod(0), TunnelSpike.k_Shed + TunnelSpike.k_Refold + 3f);
@@ -194,7 +262,7 @@ static class SpikeEditorTests
         float none = spikes.SpringRate(0, 0), twoP = spikes.SpringRate(1, 0), hexa = spikes.SpringRate(2, 0);
         Check(Mathf.Abs(none / twoP - 25f) < 0.01f && hexa < twoP && spikes.SpringRate(0, 3) > none, on +
             $"2P holds a spike 25 times longer than none, HexaPro longer still, and up RBDs make it spring sooner ({none * 60f:0.00}, {twoP * 60f:0.000}, {hexa * 60f:0.0000} a minute)");
-        if (sliders.Length == 4)
+        if (sliders.Length == 5)
             sliders[0].value = 1f;
         else
             spikes.Set(Setting.Prolines, 1);
@@ -215,21 +283,31 @@ static class SpikeEditorTests
         yield return new WaitForSecondsRealtime(0.6f);
         Check(Labels().Contains("■  Antibodies"), on + "the check row reads Antibodies, on");
         {
-            // Every RBD that is up can be reached: an antibody bound there is inside the walls by its own reach (52 Å).
-            var scale = container.transform.lossyScale;
-            var half = new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z)) * 0.5f;
-            if (ball)
-                half = Vector3.one * Mathf.Min(half.x, Mathf.Min(half.y, half.z));
-            var room = half - Vector3.one * (52f * spikes.Scale());
+            // Every RBD that is up can be reached: an antibody bound there is inside the walls by its own reach (52 Å),
+            // as the spikes tilt, at several turns.
             float furthest = 0f;
-            for (int s = 0; s < spikes.spikes.Count; s++)
-                for (int c = 0; c < 3; c++)
-                {
-                    var p = spikes.BoundPlace(s, c);
-                    furthest = Mathf.Max(furthest, ball ? p.magnitude / room.x
-                        : Mathf.Max(Mathf.Abs(p.x) / room.x, Mathf.Max(Mathf.Abs(p.y) / room.y, Mathf.Abs(p.z) / room.z)));
-                }
-            Check(furthest <= 1f, on + $"every RBD can be reached by an antibody ({furthest * 100f:0}% of the room it has at most)");
+            void Reach()
+            {
+                var scale = container.transform.lossyScale;
+                var half = new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z)) * 0.5f;
+                if (ball)
+                    half = Vector3.one * Mathf.Min(half.x, Mathf.Min(half.y, half.z));
+                var room = half - Vector3.one * (52f * spikes.Scale());
+                for (int s = 0; s < spikes.spikes.Count; s++)
+                    for (int c = 0; c < 3; c++)
+                    {
+                        var p = spikes.BoundPlace(s, c);
+                        furthest = Mathf.Max(furthest, ball ? p.magnitude / room.x
+                            : Mathf.Max(Mathf.Abs(p.x) / room.x, Mathf.Max(Mathf.Abs(p.y) / room.y, Mathf.Abs(p.z) / room.z)));
+                    }
+            }
+            foreach (int turn in new[] { 90, -135, 45, 0 })
+            {
+                spikes.Set(Setting.Turn, turn);
+                yield return new WaitForSecondsRealtime(1f);
+                yield return Until(() => false, 1.5f, Reach);
+            }
+            Check(furthest <= 1f, on + $"every RBD can be reached by an antibody, however the spikes tilt and are turned ({furthest * 100f:0}% of the room it has at most)");
         }
         // One antibody brought by hand to an RBD put up; if another antibody drifting by takes that RBD first, try the
         // next one that is free.
@@ -297,7 +375,26 @@ static class SpikeEditorTests
         movie.SetShowSites(false);
         yield return Until(() => spikes.shownAntibodies == 0, 3f);
         Check(spikes.antibodies.Count == 0 && spikes.shownAntibodies == 0, on + "taken away, all the antibodies go");
-        if (sliders.Length == 4)
+        // The most spikes: all on the envelope, apart, and in the container.
+        if (sliders.Length == 5)
+            sliders[1].value = TunnelSpike.k_MaxSpikes;
+        else
+            spikes.Set(Setting.Spikes, TunnelSpike.k_MaxSpikes);
+        yield return Until(() => spikes.shownSpikes == TunnelSpike.k_MaxSpikes, 3f);
+        yield return Frames(3);
+        {
+            float s = spikes.Scale();
+            var list = spikes.spikes;
+            float closest = float.MaxValue;
+            for (int i = 0; i < list.Count; i++)
+                for (int j = 0; j < i; j++)
+                    closest = Mathf.Min(closest, (spikes.SpikePlace(i, list.Count, list[i].id).at - spikes.SpikePlace(j, list.Count, list[j].id).at).magnitude);
+            Check(list.Count == TunnelSpike.k_MaxSpikes && spikes.shownSpikes == TunnelSpike.k_MaxSpikes && closest >= 95f * s,
+                on + $"the Spikes slider at {TunnelSpike.k_MaxSpikes} stands {spikes.shownSpikes}, {closest / s:0} Å apart at least, drawn at {s * 1000f:0.00} mm per Å");
+            float farthest = Enumerable.Range(0, list.Count).Max(i => spikes.SiteOf(i).magnitude);
+            Check(farthest <= spikes.patchReach - 30f, on + $"each stands on the patch ({farthest:0} Å from its top at most, its rim {spikes.patchReach:0} Å)");
+        }
+        if (sliders.Length == 5)
             sliders[1].value = 2f;
         else
             spikes.Set(Setting.Spikes, 2);

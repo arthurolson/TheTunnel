@@ -758,7 +758,9 @@ namespace UnityEngine.XR.Templates.MRTTabletopAssets
             public float distance;
         }
 
-        bool TryFindClosestWall(out WallTarget best)
+        // keepFacing: the face of the wall the panel already faces (a panel put somewhere on purpose, such as a saved
+        // state's Viewer being put back, keeps its side whoever stands where); otherwise the face the viewer sees.
+        bool TryFindClosestWall(out WallTarget best, bool keepFacing = false)
         {
             best = new WallTarget { distance = float.MaxValue };
             float halfPanelW = m_Width * 0.5f + m_FrameThickness;
@@ -786,8 +788,11 @@ namespace UnityEngine.XR.Templates.MRTTabletopAssets
                     if (distance >= best.distance || distance > m_MaxSnapDistance)
                         continue;
 
-                    // Viewer on the inside of this wall -> inner face; otherwise the outer face.
-                    bool inside = viewer.x * side < halfWidth;
+                    // Viewer on the inside of this wall -> inner face; otherwise the outer face. Kept facing: inner face
+                    // if the panel looks into this wall from inside (its forward points out through it).
+                    bool inside = keepFacing
+                        ? tunnel.transform.InverseTransformDirection(transform.forward).x * side > 0f
+                        : viewer.x * side < halfWidth;
                     float x = side * (halfWidth + (inside ? -m_WallOffset : m_WallOffset));
                     float z = halfPanelW <= halfLength ? Mathf.Clamp(local.z, -halfLength + halfPanelW, halfLength - halfPanelW) : 0f;
                     float y = below + halfPanelH <= tunnel.wallHeight
@@ -864,9 +869,10 @@ namespace UnityEngine.XR.Templates.MRTTabletopAssets
             Attach(target.tunnel, target.localPosition, target.localYaw);
         }
 
+        // Already on a wall where it was put (in the scene, or by a saved state): it keeps the side it faces.
         void AttachToClosestWallAtCurrentPose()
         {
-            if (!TryFindClosestWall(out var target) || target.distance > m_WallOffset * 4f)
+            if (!TryFindClosestWall(out var target, true) || target.distance > m_WallOffset * 4f)
                 return;
             Attach(target.tunnel, target.localPosition, target.localYaw);
         }

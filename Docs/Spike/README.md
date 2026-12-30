@@ -1,7 +1,8 @@
 # The SARS-CoV-2 spike: Andrew Ward and the prolines that hold it still
 
 The seventh tunnel segment (index 6 in a saved state): a title sign, five slides in one Viewer, and the built-in movie
-**Spike: locked or sprung** in a box set into the left wall. It is about why the COVID-19 vaccines carry a spike held in
+**Spike: locked or sprung** in a box set into the left wall, and opposite it, in a box set into the right wall, the
+built-in movie **Spike: the spring, close up**. It is about why the COVID-19 vaccines carry a spike held in
 its first (prefusion) shape, and Andrew Ward's part in that, as a structural biologist at Scripps Research.
 
 ## What Ward's lab did, and what it didn't
@@ -42,32 +43,83 @@ stays a turn.
 ## The movie: Spike: locked or sprung
 
 TunnelSpike on the Box and Sphere containers (Tunnel > Movie > Build Spike). Spikes stand on a lavender patch of the
-virus's envelope at the bottom of the box (a disc low in the Sphere), drawn at 0.8 mm per Å in a 45 cm box.
+virus's envelope at the bottom of the box (low in the Sphere), drawn at up to 0.8 mm per Å in a 45 cm box.
+
+- The patch is round and curved as a virion's surface is, at the spikes' own scale: a large virion, 120 nm across, so
+  the envelope's outside is a ball 600 Å in radius. Ke et al. (Nature 588:498 (2020), PMID 32805734; Briggs lab, cryo-ET
+  of intact virions) measured 91 ± 11 nm across to the outside of the bilayer for virions from Vero E6 cells and
+  104 ± 13 nm from Calu-3 lung cells (Extended Data Fig. 2a); a large one gives more envelope to stand spikes on. The patch is the top of that
+  ball out to 35° from its middle (344 Å across from its top to its rim, 109 Å high): in a box its rim rests on the
+  floor; in the Sphere it sits low, its rim clear of the wall. The box set into segment 7's wall is 45 cm across and
+  70 cm high: the spikes are drawn by its width, so the height is room above them.
+- The spikes stand at random places on it (each at least 100 Å from the others, now and then one a little closer;
+  the same on every headset, a fresh pattern with each fresh set, and one added or taken away leaves the others where
+  they are), each straight out of the curved envelope and slowly tilting on its stalk's hinge by up to 15°, never
+  toward a near neighbour, and those near the patch's edge never outward, off it. Ke et al. found the spikes scattered at random with no clustering, about one
+  per 1,000 nm² (24 ± 9 on a virion), tilting on a flexible stalk by up to 90°, though tilts over 50° are rarer.
 
 - Each RBD swings up and down now and then (a hinge: one turn about one axis and a slide along it, fitted between the
   down and up RBDs of 6XKL; within 4 Å of the up RBD's place).
 - A native spike now and then springs: its three S1s (with their RBDs) drift away and fade, and S2 shoots up into the
   postfusion rod of 6XRA. Blue flash, a falling twang, a buzz in the hand that's near. More RBDs up, sooner; warmer,
   sooner (it doubles every 10 °C).
-- The **Spike menu**: Prolines (none, 2P, HexaPro; a fresh set of spikes each time), Spikes (1 to 6; 4), Antibodies (1
-  to 20; 10) and Speed (10 to 100%; 50). 2P holds a spike 25 times longer than none, HexaPro 125 times. The prolines
+- The **Spike menu**: Prolines (none, 2P, HexaPro; a fresh set of spikes each time), Spikes (1 to 12; 4), Antibodies (1
+  to 20; 10), Speed (10 to 100%; 50) and Turn (-180° to 180°; 0), which turns the patch and its spikes round to see
+  them from every side. 2P holds a spike 25 times longer than none, HexaPro 125 times. The prolines
   glow magenta through the spike (Tunnel/Glow Through), two on each copy for 2P, six for HexaPro.
 - The **check row** lets antibodies in (IgG, PDB 1IGT, green). They drift; one that comes near an up RBD is drawn to it
   and binds its tip (gold flash, click) and holds that RBD up. They can be grabbed and brought to an RBD. When a spike
   springs, its antibodies let go: what they grip is gone.
-- Shared: the spikes (stage, RBDs up, antibodies bound, prolines), the antibodies (where, bound to what), the four
-  settings and the count sprung. The host runs it, 10 times a second; not connected, this headset runs it.
+- Shared: the spikes (stage, RBDs up, antibodies bound, prolines), the antibodies (where, bound to what), the five
+  settings and the count sprung, and the clock the spikes tilt by. The host runs it, 10 times a second; not connected, this headset runs it.
 
 ### Simplified
 
 - Rates are for watching, not measured: a native spike springs about once a minute, far sooner than in a real sample.
-- Spikes stand in a row, not packed as on a virion; the stalk is three twisting tubes, not the HR2 helices. The
-  membrane is a lipid bilayer drawn simply: one kind of lipid (a round head and two tails, one kinked) about 40 Å thick,
-  heads 8.7 Å apart, with no cholesterol, no M, E or other proteins, and flat, where the real envelope is curved.
+- The spikes stand several times closer together than on a virion (about one per 1,000 nm² there), and tilt by no more than 15° where real ones tilt much further, so they fit in the box; the stalk is three
+  twisting tubes, not the HR2 helices. The virion is drawn as a perfect ball, a large one. The membrane is a
+  lipid bilayer drawn simply: one kind of lipid (a round head and two tails, one kinked) about 40 Å thick, heads 8.7 Å
+  apart, with no cholesterol, and no M, E or other proteins.
 - The RBD is a separate rigid piece; S1 drifts off whole. In the real spike, S1 is cut from S2 by furin first, and
   ACE2 or the cell's proteases set off the spring; here it springs by itself, as purified spikes do.
 - Native spikes are drawn with the prefusion shape of HexaPro (6XKL), the prolines hidden.
 - The antibody grips the RBD's tip, where ACE2 binds (residues 438–506); real antibodies grip many places.
+
+## The movie: Spike: the spring, close up
+
+TunnelSpring on the Box and Sphere containers (Build Spike puts it there too). The spring itself, close up: the three
+S2 chains from residue 912 to 1146, as tubes through their Cα atoms, so a helix shows as a coil. HR1 (912–984) is
+orange, the hinge (986–987) pale, the central helix CH (985–1034) blue, and below it, down to the stalk, grey. Before
+it springs, the three S1s (with their RBDs, down) sit on top, see-through, holding HR1 folded back down beside CH.
+
+- Start: S1 lets go and drifts up, fading (on a cell, ACE2 and the cell's proteases set this off). Then, native, HR1
+  swings up at the hinge and joins CH in one long helix, a turn at a time from the hinge outward, until the end of HR1
+  (912, where the fusion peptide hangs on) stands about 176 Å above the top of CH: the shape that, in a cell, throws
+  the fusion peptide into the cell's membrane. It goes off once.
+- With 2P (K986P, V987P) or HexaPro, the prolines glow magenta at the hinge (HexaPro's A942P, in HR1, too; its other
+  three are outside the part drawn). A proline can't sit inside a helix, so the hinge can't straighten (it stays bent
+  by about 100°, against 21° once sprung): HR1 strains three times and falls back each time.
+- The **Spring menu**: Prolines (none, 2P, HexaPro; each change makes a fresh spike, S1 back on), Spring (0 to 100%:
+  how far along it is, by hand; with prolines, how hard HR1 pushes), Speed (10 to 100%; 50) and Turn (-180° to 180°).
+  The check row shows the parts' names (S1, HR1, the hinge, the central helix, 912).
+- Shared: the settings, how far S1 has gone and how far along the spring is; the host runs Start's program and every
+  headset eases to it. Not connected, this headset runs it.
+- Drawn as large as fits at every point and turn: 2.6 mm per Å in the 45 × 70 cm box (the sprung spike, about
+  250 Å from its foot to the end of HR1, stands some 65 cm tall), 1.5 mm per Å in a 45 cm Sphere.
+
+### How the motion is made, and what is drawn rather than measured
+
+- Both ends are the structures: prefusion HexaPro (6XKL, with its prolines) and the native postfusion spike (6XRA),
+  put together on residues 1015–1055 of all three chains, which barely change (0.76 Å apart).
+- In between is a drawing, not a simulation: each chain is grown out both ways from there by its Cα bond lengths,
+  angles and twists, each a mix of the two shapes, so a helix stays a helix and turns only at its ends; HR1 goes over
+  from the hinge outward. Each frame is then eased, starting from the frame before, to push apart Cα closer than
+  4.6 Å (except neighbours along a chain; at worst two still come 2.1 Å apart for a moment) and to keep everything
+  within about 36 Å of the spike's axis, so the chains are kept from passing through one another and what is not yet
+  helix stays beside the helix as it grows. Docs/Spike/spring_path.py makes the 61 frames, and 21 for
+  the held path, in which residues 980–992 keep their prefusion shape and the rest gets only a fifth of the way.
+- What is left out: residues 686–911 (the fusion peptide and the region before HR1, not in 6XRA), and HR2, which in
+  a cell folds back along the long helix afterwards to pull the two membranes together. The speed is for watching.
 
 ## Files
 
@@ -75,8 +127,11 @@ virus's envelope at the bottom of the box (a disc low in the Sphere), drawn at 0
   spike_meshes.bin. The PDB files are downloaded from RCSB; they are not kept here.
 - spike_images.py: the five slides (uses ../Transthyretin/ttr_images.py), written as PNGs here and copied to
   Assets/StreamingAssets/Viewer/Images, with entries in its index.json.
+- spring_path.py: the spring's two paths, from 6XKL and 6XRA, to spring_path.bin (copied by Build Spike to
+  Assets/Tunnel/Movie/Spike/Spring Path.bytes).
 - make_state.py, layout.json: the "State 10 + ribosome + spike" saved state (20261228-190000-spk), "State 10 +
-  ribosome" with this segment added. Never adb-push a state to a headset whose app folder has github-token.txt.
-- Code: Assets/Tunnel/Scripts/TunnelSpike.cs, Assets/Tunnel/Editor/SpikeBuilder.cs and SpikeEditorTests.cs,
+  ribosome" with this segment added: both movies' boxes (45 × 70 × 45 cm) and their signs. Never adb-push a state to a headset whose app folder has github-token.txt.
+- Code: Assets/Tunnel/Scripts/TunnelSpike.cs and TunnelSpring.cs, Assets/Tunnel/Editor/SpikeBuilder.cs,
+  SpikeEditorTests.cs and SpringEditorTests.cs,
   Assets/Tunnel/Shaders/GlowThrough.shader; the movie is wired into MovieDefinition, TunnelMovie, TunnelMoviePanel,
   MovieBuilder and ContainerBuilder.

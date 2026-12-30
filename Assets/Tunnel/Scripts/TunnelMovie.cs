@@ -516,6 +516,14 @@ public class TunnelMovie : NetworkBehaviour
                 "then try 2P or HexaPro on the Spike menu beside this one, and let antibodies in with the check row.");
             return;
         }
+        if (movie.spring)
+        {
+            SetShowSites(true); // the parts' names
+            GetComponent<TunnelSpring>()?.UseDefaults();
+            Announce($"{movie.name} chosen: the spike's S2, close up, under its three S1s (see-through). Press Start: S1 lets go and HR1 (orange) springs up " +
+                "to join the central helix (blue). Then try 2P on the Spring menu beside this one: the prolines at the hinge hold it.");
+            return;
+        }
         if (movie.selfAssembly)
         {
             SetShowSites(true); // the charges are what it is about
@@ -970,6 +978,11 @@ public class TunnelMovie : NetworkBehaviour
         if (movie.spike)
         {
             StartSpike(movie);
+            return;
+        }
+        if (movie.spring)
+        {
+            StartSpring(movie);
             return;
         }
         int capsids = CountCapsids();
@@ -1583,8 +1596,8 @@ public class TunnelMovie : NetworkBehaviour
     // log shows whether binders reach their sites at all, and why not if they don't.
     void Report()
     {
-        if (!isPlaying || (IsSpawned && !IsServer) || definition.selfAssembly || definition.clicks || definition.piezo || definition.transthyretin || definition.ribosome || definition.spike)
-            return; // Poliovirus assembly, the Click reaction, the Piezo channel, transthyretin, the ribosome and the spikes report for themselves (see PentamerAssembly, TunnelClick, TunnelPiezo, TunnelTransthyretin, TunnelRibosome, TunnelSpike)
+        if (!isPlaying || (IsSpawned && !IsServer) || definition.selfAssembly || definition.clicks || definition.piezo || definition.transthyretin || definition.ribosome || definition.spike || definition.spring)
+            return; // Poliovirus assembly, the Click reaction, the Piezo channel, transthyretin, the ribosome, the spikes and the spring report for themselves (see PentamerAssembly, TunnelClick, TunnelPiezo, TunnelTransthyretin, TunnelRibosome, TunnelSpike, TunnelSpring)
         m_PlayedFor += Time.deltaTime;
         if (m_PlayedFor < m_NextReport)
             return;
@@ -1685,6 +1698,15 @@ public class TunnelMovie : NetworkBehaviour
             string filled = spikes != null ? spikes.Fill() : "";
             SetState(State.Playing);
             Announce($"Playing again: {filled}");
+            return;
+        }
+        if (definition.spring)
+        {
+            // The spring starts again at once: S1 back on, not sprung.
+            var spring = GetComponent<TunnelSpring>();
+            string begun = spring != null ? spring.Begin() : "";
+            SetState(State.Playing);
+            Announce($"Playing again: {begun}");
             return;
         }
         int released = ReleaseAll("Play again");
@@ -1842,6 +1864,35 @@ public class TunnelMovie : NetworkBehaviour
     {
         if (state == State.Ready || state == State.Ended)
             StartSpike(definition);
+    }
+
+    /// <summary>
+    /// Start for Spike: the spring, close up: the host (or this headset, not connected) puts S1 back on and runs the
+    /// program (see <see cref="TunnelSpring.Begin"/>): S1 lets go, then the spring goes off, or strains against the prolines.
+    /// </summary>
+    void StartSpring(MovieDefinition movie)
+    {
+        if (IsSpawned && !IsServer)
+        {
+            StartSpringRpc();
+            return;
+        }
+        var spring = GetComponent<TunnelSpring>();
+        if (spring == null || !spring.ready)
+        {
+            Announce("This container can't play Spike: the spring, close up (run Tunnel > Movie > Build Spike).");
+            return;
+        }
+        string begun = spring.Begin();
+        SetState(State.Playing);
+        Announce($"{movie.name}: {begun}");
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void StartSpringRpc()
+    {
+        if (state == State.Ready || state == State.Ended)
+            StartSpring(definition);
     }
 
     /// <summary>On the host (or here, not connected): every antibody bound to a virus (and ligand bound to a protein) in the container lets go. Returns how many.</summary>
