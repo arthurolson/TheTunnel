@@ -116,6 +116,10 @@ public class ViewerPanel : NetworkBehaviour
     Material m_Material;
     Texture2D m_Image;
     Texture2D m_RightImage;
+    LookAroundScreen m_LookAround;
+
+    /// <summary>The look-around image's quad while one is showing (see <see cref="LookAroundImage"/>), else null.</summary>
+    public LookAroundScreen lookAround => m_LookAround != null && m_LookAround.image != null ? m_LookAround : null;
     // What the file being shown says about itself (stereo layout, pairs, multi-view); default for web addresses.
     ViewerMediaProbe.Info m_Probe;
     RenderTexture m_VideoTexture;
@@ -793,6 +797,13 @@ public class ViewerPanel : NetworkBehaviour
         }
 
         byte[] data = request.downloadHandler.data;
+        // A look-around image: pictures from all round, each eye showing its own (LookAroundImage).
+        if (LookAroundImage.IsLookAround(address))
+        {
+            ShowLookAround(state, data);
+            yield break;
+        }
+
         // A stereo photo pair (MPO): each eye gets its own picture.
         if (ViewerLibrary.IsSpatialKind(state.kind) && ViewerMediaProbe.TryGetStereoPair(data, out var left, out var right))
         {
@@ -928,6 +939,40 @@ public class ViewerPanel : NetworkBehaviour
             SetStatus($"Couldn't play {m_Title}:\n{message}");
     }
 
+    // A look-around image on its own quad in place of the screen: over an arc it hangs as the screen does; all the way
+    // round, the player who chose it stands the Viewer free with only its content showing, so it can be walked round.
+    void ShowLookAround(MediaState state, byte[] data)
+    {
+        var image = LookAroundImage.Read(data, out string error);
+        if (image == null)
+        {
+            SetStatus($"Couldn't open {m_Title}: {error}.");
+            return;
+        }
+        if (m_LookAround == null && m_Screen != null)
+            m_LookAround = LookAroundScreen.Make(m_Screen.transform);
+        if (m_LookAround == null || !m_LookAround.Show(image, out error))
+        {
+            SetStatus($"Couldn't show {m_Title}: {error ?? "this Viewer has no screen"}.");
+            return;
+        }
+        if (m_Screen != null)
+            m_Screen.enabled = false;
+        ShowBackdrop(false);
+        SetStatus(string.Empty);
+        Debug.Log($"[Viewer] showing {m_Title} as a look-around image: {image.frames} pictures {image.step:0.#}° apart over " +
+            $"{(image.wraps ? "all the way round, standing free" : $"{image.span:0.#}°")}, {image.width}x{image.height} {image.format}");
+        if (isMine && m_Panel != null)
+        {
+            m_Panel.SetContentAspect((float)image.width / image.height);
+            if (image.wraps)
+            {
+                m_Panel.SetFree(true);
+                SetContentOnly(true);
+            }
+        }
+    }
+
     /// <summary>Puts the picture on the screen (one half per eye for spatial media) and reshapes the panel to it.</summary>
     void Show(MediaState state, Texture texture, int width, int height, ViewerLibrary.StereoLayout? knownLayout = null)
     {
@@ -1000,6 +1045,8 @@ public class ViewerPanel : NetworkBehaviour
     void ReleaseMedia()
     {
         m_VideoReady = false;
+        if (m_LookAround != null)
+            m_LookAround.Clear();
         ShowBackdrop(true);
         if (m_Screen != null)
             m_Screen.enabled = false;

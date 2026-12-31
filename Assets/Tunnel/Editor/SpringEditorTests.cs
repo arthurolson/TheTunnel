@@ -12,13 +12,17 @@ using Setting = TunnelSpring.Setting;
 /// Sphere:
 /// <list type="bullet">
 /// <item>it is the thirteenth built-in movie, and the containers carry it with its two paths (from 6XKL to 6XRA, and held);</item>
-/// <item>choosing it brings out its menu with four sliders and the parts' names; it starts native, prefusion, S1 on, the
-/// end of HR1 low beside the central helix;</item>
-/// <item>Start: S1 lets go, then the spring goes off: HR1 joins the central helix, the hinge straightens, and the end of
-/// HR1 (912) stands high above it; it says so; all of it stays inside the container at every point and turn;</item>
+/// <item>choosing it brings out its menu with four sliders, the Antibody button (on) and the parts' names; it starts
+/// native, prefusion, S1 on, the end of HR1 low beside the central helix, no antibody yet;</item>
+/// <item>Start: S1 lets go, the antibody comes in and binds the top of S2 (its tip there, inside the container), then
+/// the spring goes off and pushes it off: HR1 joins the central helix, the hinge straightens, and the end of HR1 (912)
+/// stands high above it; the antibody has gone; it says so; all of it stays inside the container at every point and
+/// turn;</item>
 /// <item>the Spring slider by hand sets how far along it is;</item>
-/// <item>2P: a fresh spike, six glowing prolines at the hinge; Start: HR1 strains and falls back three times, the hinge
-/// never straightens, 912 never rises far; HexaPro: nine glowing prolines;</item>
+/// <item>2P: a fresh spike, six prolines flashing at the hinge, the hinge flashing with them; Start: the antibody binds
+/// and stays on while HR1 strains and falls back three times, the hinge never straightens, 912 never rises far;
+/// HexaPro: nine prolines;</item>
+/// <item>the Antibody button hides it and shows it again, for everyone;</item>
 /// <item>the Turn slider turns it round; Play again brings S1 back; choosing another movie takes it all away;</item>
 /// <item>in a session, the host shares the settings and how far along it is.</item>
 /// </list>
@@ -160,6 +164,10 @@ static class SpringEditorTests
         var menu = panel != null ? panel.transform.Find("Spring Menu") : null;
         var sliders = menu != null ? menu.GetComponentsInChildren<UnityEngine.UI.Slider>(true) : new UnityEngine.UI.Slider[0];
         Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 4 && sliders.All(x => x.interactable), on + $"its menu is out with {sliders.Length} sliders");
+        var antibodyRow = menu != null ? menu.Find("Antibody Row")?.GetComponent<UnityEngine.UI.Button>() : null;
+        Check(antibodyRow != null && antibodyRow.interactable && spring.antibodyShown && Labels().Contains("■  Antibody"),
+            on + "and the Antibody button, on");
+        Check(spring.fabIn == 0f && spring.fabShown.alpha == 0f, on + "no antibody while S1 is on");
         Check(new[] { "Spike Menu", "Click Menu", "Piezo Menu", "Transthyretin Menu", "Ribosome Menu" }.All(n => panel == null || panel.transform.Find(n) == null
             || !panel.transform.Find(n).gameObject.activeInHierarchy), on + "the other movies' menus are not");
 
@@ -179,13 +187,26 @@ static class SpringEditorTests
         movie.StartMovie();
         yield return Frames(3);
         Check(movie.state == TunnelMovie.State.Playing, on + $"Start: {movie.message}");
-        bool inside = true;
+        bool inside = true, fabInside = true;
         float worstBend = 0f;
         int turnAt = 0;
         int[] turns = { 0, 90, -135, 45 };
+        // The antibody binds once S1 has gone, before the spring starts.
+        float boundGap = float.NaN, springWhenBound = 1f;
+        yield return Until(() => spring.fabShown.arrive >= 0.999f, 20f, () => inside &= spring.TubeInside(0f));
+        boundGap = spring.FabTipGap();
+        springWhenBound = spring.shown.spring;
+        fabInside &= spring.FabInside(0f);
+        Check(spring.shed >= 1f && spring.fabIn >= 1f && spring.fabShown.alpha > 0.99f && springWhenBound < 0.05f && boundGap < 8f,
+            on + $"S1 gone, the antibody comes in and binds the top of S2 before the spring (its tip {boundGap:0.0} Å from residues 984-989; spring {springWhenBound * 100f:0}%)");
+        Check(spring.status.Contains("antibody holds"), on + $"and the menu says so ({spring.status})");
+        float leftAt = -1f;
         yield return Until(() => spring.shown.spring >= 0.999f, 30f, () =>
         {
             inside &= spring.TubeInside(0f);
+            fabInside &= spring.FabInside(0f);
+            if (leftAt < 0f && spring.fabShown.alpha <= 0.01f)
+                leftAt = spring.shown.spring;
             if (Time.frameCount % 40 == 0)
             {
                 turnAt = (turnAt + 1) % turns.Length;
@@ -201,8 +222,9 @@ static class SpringEditorTests
         Check(spring.shed >= 1f && spring.s1Shown == 0, on + "S1 has let go and gone");
         Check(spring.spring >= 1f && end1.y > chTop.y + 120f && bend < 35f,
             on + $"sprung: the end of HR1 {end1.y - chTop.y:0} Å above the top of the central helix, the hinge bent by {bend:0}° at most");
-        Check(movie.message.Contains("Sprung"), on + "and it says so");
-        Check(inside, on + "all of it stays inside the container as it springs, turned round");
+        Check(movie.message.Contains("Sprung") && movie.message.Contains("pushed off"), on + "and it says so");
+        Check(leftAt > 0f && leftAt < 0.4f && spring.fabShown.alpha == 0f, on + $"the spring pushes the antibody off (gone by {leftAt * 100f:0}% of the way)");
+        Check(inside && fabInside, on + "all of it, the antibody too, stays inside the container as it springs, turned round");
 
         // By hand.
         if (sliders.Length == 4)
@@ -229,36 +251,72 @@ static class SpringEditorTests
         else
             spring.Set(Setting.Prolines, 1);
         yield return Frames(3);
-        Check(spring.prolines == 1 && spring.spring == 0f && spring.shed == 0f && spring.prolinesShown == 6 && spring.s1Shown == 6,
-            on + $"2P: a fresh spike, S1 on, {spring.prolinesShown} glowing prolines");
+        Check(spring.prolines == 1 && spring.spring == 0f && spring.shed == 0f && spring.prolinesShown == 6 && spring.s1Shown == 6 && spring.fabShown.alpha == 0f,
+            on + $"2P: a fresh spike, S1 on, {spring.prolinesShown} prolines, no antibody");
         Check(Labels().Contains("K986P, V987P"), on + "the menu says which");
+        // They flash: the balls swell and shrink, and the hinge lights and goes out with them.
+        float smallest = float.MaxValue, largest = 0f;
+        bool litSeen = false, darkSeen = false;
+        yield return Until(() => false, 1.2f / 1.25f + 0.2f, () =>
+        {
+            var (across, hingeLit) = spring.flashShown;
+            smallest = Mathf.Min(smallest, across);
+            largest = Mathf.Max(largest, across);
+            litSeen |= hingeLit;
+            darkSeen |= !hingeLit;
+        });
+        Check(largest > 10f && smallest < 7f && litSeen && darkSeen,
+            on + $"the prolines flash ({smallest:0.0} to {largest:0.0} Å across), and the hinge with them");
         movie.PlayAgain();
         yield return Frames(3);
-        float most = 0f, highest = float.MinValue;
+        float most = 0f, highest = float.MinValue, leastFab = 1f;
         worstBend = float.MaxValue;
-        bool fellBack = false;
+        bool fellBack = false, fabStayed = true;
         yield return Until(() => movie.message.StartsWith("Held"), 40f, () =>
         {
             most = Mathf.Max(most, spring.shown.spring);
             highest = Mathf.Max(highest, spring.ShownCa(0, 912).y - spring.ShownCa(0, 1034).y);
             worstBend = Mathf.Min(worstBend, Enumerable.Range(0, 3).Min(spring.HingeBend));
             inside &= spring.TubeInside(0f);
+            fabInside &= spring.FabInside(0f);
+            if (spring.shown.spring > 0.02f)
+            {
+                leastFab = Mathf.Min(leastFab, spring.fabShown.alpha);
+                fabStayed &= spring.FabTipGap() < 8f;
+            }
             if (most > 0.9f && spring.shown.spring < 0.05f)
                 fellBack = true;
         });
         Check(most > 0.9f && fellBack, on + $"Start: HR1 strains (pushed {most * 100f:0}%) and falls back");
+        Check(leastFab > 0.99f && fabStayed && spring.fabShown.alpha > 0.99f, on + "and the antibody stays on through every strain, its tip on the top of S2");
+        Check(movie.message.Contains("still on"), on + "the message says the antibody is still on");
         Check(worstBend > 50f && highest < 120f, on + $"the hinge stays bent ({worstBend:0}° at least) and the end of HR1 stays low ({highest:0} Å above the central helix at most)");
         Check(movie.message.StartsWith("Held"), on + $"and it says so ({movie.message})");
-        Check(inside, on + "all of it stays inside the container");
+        Check(inside && fabInside, on + "all of it, the antibody too, stays inside the container");
+
+        // The Antibody button: hidden, then shown again (it comes back, S1 being gone).
+        if (antibodyRow != null)
+            antibodyRow.onClick.Invoke();
+        else
+            spring.SetAntibody(false);
+        yield return Frames(3);
+        Check(!spring.antibodyShown && spring.fabShown.alpha == 0f && Labels().Contains("□  Antibody"), on + "the Antibody button hides it");
+        if (antibodyRow != null)
+            antibodyRow.onClick.Invoke();
+        else
+            spring.SetAntibody(true);
+        yield return Until(() => spring.fabShown.arrive >= 0.999f, 10f);
+        Check(spring.antibodyShown && spring.fabShown.alpha > 0.99f && Labels().Contains("■  Antibody"), on + "and shows it again: it comes back and binds");
 
         // HexaPro.
         spring.Set(Setting.Prolines, 2);
         yield return Frames(3);
-        Check(spring.prolinesShown == 9, on + $"HexaPro: {spring.prolinesShown} glowing prolines (A942P in HR1 too)");
+        Check(spring.prolinesShown == 9, on + $"HexaPro: {spring.prolinesShown} prolines (A942P in HR1 too)");
 
         if (shared)
         {
             Check(spring.IsSpawned && spring.Get(Setting.Prolines) == 2, on + "the host shares the prolines");
+            Check(spring.antibodyShown && spring.fabIn == 0f, on + "and the antibody shown, away again for the fresh spike");
         }
 
         // Play again; another movie.

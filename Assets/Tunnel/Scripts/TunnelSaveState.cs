@@ -499,52 +499,7 @@ public class TunnelSaveState : MonoBehaviour
 
         // Containers, set up before they appear, then their movies and the molecules in them.
         foreach (var saved in state.containers)
-        {
-            var container = MakeContainer(segments, saved, prefabs);
-            if (container == null)
-            {
-                missing++;
-                continue;
-            }
-            made++;
-            var movie = container.movie;
-            if (movie != null && !string.IsNullOrEmpty(saved.movie))
-            {
-                var definition = JsonUtility.FromJson<MovieDefinition>(saved.movie);
-                if (definition != null && definition.id != movie.definition.id)
-                    movie.SetMovie(definition);
-                var s = saved.state;
-                if (s.bindingTime > 0f)
-                    movie.SetBindingTime(s.bindingTime);
-                if (s.siteDiameter > 0f)
-                    movie.SetSiteDiameter(s.siteDiameter);
-                if (s.captureRadius > 0f)
-                    movie.SetCaptureRadius(s.captureRadius);
-                // A made movie sets the medium when chosen: the saved medium wins.
-                var c = s.container;
-                container.SetViscosity(c.viscosity);
-                container.SetTemperature(c.temperatureSetting);
-                if (Enum.TryParse(c.motion, out TunnelContainer.Motion motion))
-                    container.SetMotion(motion);
-                if (saved.controlsShown)
-                    movie.SetControls(true);
-                // Atorvastatin orbitals: the orbital, its level and the molecule's turn, for everyone.
-                if (saved.orbitals && container.TryGetComponent(out TunnelOrbitals orbitals))
-                {
-                    orbitals.SetOrbital(saved.orbital);
-                    orbitals.SetLevel(saved.orbitalLevel > 0f ? saved.orbitalLevel : TunnelOrbitals.k_DefaultLevel);
-                    orbitals.SetTurn(saved.orbitalTurn, true);
-                }
-            }
-            var t = container.transform;
-            foreach (var m in saved.state.molecules)
-            {
-                if (MakeMolecule(prefabs, m, t.position + t.rotation * m.position, t.rotation * m.rotation, t.rotation * m.velocity, t.rotation * m.spin) != null)
-                    made++;
-                else
-                    missing++;
-            }
-        }
+            MakeContainerAndContents(segments, saved, prefabs, ref made, ref missing);
 
         // Loose molecules.
         var looseMade = new List<GameObject>();
@@ -563,31 +518,7 @@ public class TunnelSaveState : MonoBehaviour
         // Viewers and browsers.
         var viewers = new List<(ViewerPanel viewer, PlacedPanel saved)>();
         foreach (var saved in state.panels)
-        {
-            var panel = MakePanel(segments, saved, prefabs, out var viewer);
-            if (panel == null)
-            {
-                missing++;
-                continue;
-            }
-            made++;
-            if (viewer != null)
-            {
-                viewers.Add((viewer, saved));
-                if (!string.IsNullOrEmpty(saved.mediaSource))
-                    viewer.OpenSaved((ViewerMediaKind)saved.mediaKind, saved.mediaSource, saved.mediaIsUrl, saved.mediaTitle);
-                if (saved.contentOnly)
-                    viewer.SetContentOnly(true);
-                if (saved.slides != null && saved.slides.Count > 0)
-                    viewer.SetSlides(saved.slides.Select(x => new ViewerPanel.Slide { kind = (ViewerMediaKind)x.kind, name = x.name, heading = x.heading }));
-            }
-            else if (saved.contentOnly)
-            {
-                var contentOnly = panel.GetComponentInChildren<BrowserContentOnly>(true);
-                if (contentOnly != null)
-                    contentOnly.SetContentOnly(true);
-            }
-        }
+            MakePanelWithMedia(segments, saved, prefabs, viewers, ref made, ref missing);
 
         // Signs, palettes, painting copies, figures and nozzles.
         foreach (var saved in state.signs)
@@ -633,20 +564,7 @@ public class TunnelSaveState : MonoBehaviour
         // Once everything has appeared: videos to their place, molecules back on the nozzle's cup.
         yield return null;
         yield return null;
-        foreach (var (viewer, saved) in viewers)
-        {
-            if (viewer == null || string.IsNullOrEmpty(saved.mediaSource))
-                continue;
-            if (saved.loop)
-                viewer.SetLoop(true);
-            if (ViewerLibrary.IsVideoKind((ViewerMediaKind)saved.mediaKind))
-            {
-                if (saved.time > 0.1)
-                    viewer.Seek(saved.time);
-                if (!saved.playing)
-                    viewer.SetPlaying(false);
-            }
-        }
+        FinishViewers(viewers);
         foreach (var (nozzle, saved) in nozzles)
         {
             if (nozzle == null || saved.loaded < 0 || saved.loaded >= looseMade.Count || looseMade[saved.loaded] == null)
@@ -664,6 +582,201 @@ public class TunnelSaveState : MonoBehaviour
         LogWhereThingsAre("just put back");
         done?.Invoke(report);
         StartCoroutine(LogWhereThingsAreLater());
+    }
+
+    /// <summary>How far from the middle of a segment (m, across it) a box, panel or sign counts as on a wall.</summary>
+    public const float k_OnWall = 0.9f;
+
+    /// <summary>
+    /// Puts one movie's wall setup into one wall of a segment, for everyone (on the host, or here when not connected):
+    /// first takes away the boxes, Viewers, browsers and signs on that wall of that segment (and the molecules in those
+    /// boxes), then makes the setup's boxes, Viewers and signs. The rest of the tunnel stays as it is. Every thing in
+    /// <paramref name="part"/> is already placed in <paramref name="segment"/>'s frame (see <see cref="MovieContexts"/>).
+    /// False if a state is being put back now.
+    /// </summary>
+    public static bool PutOnWall(TunnelSavedState part, int segment, bool rightWall, Prefabs prefabs, Action<string> done)
+    {
+        if (part == null || busy)
+            return false;
+        busy = true;
+        Run(Guarded(runner.PutOnWallRoutine(part, segment, rightWall, prefabs, done), done));
+        return true;
+    }
+
+    /// <summary>Which segment (in <see cref="Segments"/>' order) a point is in; -1 if there are none.</summary>
+    public static int SegmentIndexOf(Vector3 world)
+    {
+        var segments = Segments();
+        return segments.Count == 0 ? -1 : SegmentOf(segments, world);
+    }
+
+    /// <summary>The boxes, panels and signs on one wall of a segment now (each thing's top object).</summary>
+    public static List<GameObject> OnWall(int segment, bool rightWall)
+    {
+        var result = new List<GameObject>();
+        var segments = Segments();
+        if (segment < 0 || segment >= segments.Count)
+            return result;
+        var frame = segments[segment].transform;
+        var inverse = Quaternion.Inverse(frame.rotation);
+        foreach (var go in Removables())
+        {
+            Component part = go.GetComponentInChildren<TunnelContainer>(true);
+            if (part == null)
+                part = go.GetComponentInChildren<TunnelSign>(true);
+            if (part == null)
+                part = go.GetComponentInChildren<BrowserPanel>(true);
+            if (part == null || SegmentOf(segments, part.transform.position) != segment)
+                continue;
+            float across = (inverse * (part.transform.position - frame.position)).x;
+            if (rightWall ? across > k_OnWall : across < -k_OnWall)
+                result.Add(go);
+        }
+        return result;
+    }
+
+    IEnumerator PutOnWallRoutine(TunnelSavedState part, int segment, bool rightWall, Prefabs prefabs, Action<string> done)
+    {
+        string wall = rightWall ? "right" : "left";
+        var segments = Segments();
+        if (segment < 0 || segment >= segments.Count)
+        {
+            done?.Invoke($"Couldn't set up {part.name}: there's no segment {segment + 1}.");
+            yield break;
+        }
+        var taken = OnWall(segment, rightWall);
+        var boxes = taken.Select(go => go.GetComponentInChildren<TunnelContainer>(true)).Where(c => c != null).ToList();
+        int inBoxes = 0;
+        if (boxes.Count > 0)
+            foreach (var molecule in FindObjectsByType<MoleculeGravity>(FindObjectsSortMode.None))
+                if (molecule != null && boxes.Any(b => b != null && b.Contains(molecule.transform.position)))
+                {
+                    var root = molecule.GetComponentInParent<NetworkObject>(true);
+                    Remove(root != null ? root.gameObject : molecule.gameObject);
+                    inBoxes++;
+                }
+        foreach (var go in taken)
+            Remove(go);
+        Debug.Log($"[SaveState] setting up {part.name} on segment {segment + 1}'s {wall} wall: took away {taken.Count} things there" +
+            (inBoxes > 0 ? $" and {inBoxes} molecules in its boxes" : "") + $" ({(online ? "for everyone" : "not connected, here only")})");
+        yield return null;
+        yield return null;
+
+        segments = Segments();
+        int made = 0, missing = 0;
+        foreach (var saved in part.containers)
+            MakeContainerAndContents(segments, saved, prefabs, ref made, ref missing);
+        var viewers = new List<(ViewerPanel viewer, PlacedPanel saved)>();
+        foreach (var saved in part.panels)
+            MakePanelWithMedia(segments, saved, prefabs, viewers, ref made, ref missing);
+        foreach (var saved in part.signs)
+            if (MakeSign(segments, saved, prefabs) != null) made++; else missing++;
+        yield return null;
+        yield return null;
+        FinishViewers(viewers);
+
+        string report = $"Set up {part.name} on segment {segment + 1}'s {wall} wall: {made} thing{(made == 1 ? "" : "s")}" +
+            (missing > 0 ? $"; {missing} couldn't be made (see the log)" : "") + ". Press Start on its menu.";
+        Debug.Log($"[SaveState] {report}");
+        LogWhereThingsAre($"after setting up {part.name}");
+        done?.Invoke(report);
+    }
+
+    // A container where it was saved, then its movie, medium and controls, then the molecules that were in it.
+    static TunnelContainer MakeContainerAndContents(List<TunnelSegmentGeometry> segments, PlacedContainer saved, Prefabs prefabs, ref int made, ref int missing)
+    {
+        var container = MakeContainer(segments, saved, prefabs);
+        if (container == null)
+        {
+            missing++;
+            return null;
+        }
+        made++;
+        var movie = container.movie;
+        if (movie != null && !string.IsNullOrEmpty(saved.movie))
+        {
+            var definition = JsonUtility.FromJson<MovieDefinition>(saved.movie);
+            if (definition != null && definition.id != movie.definition.id)
+                movie.SetMovie(definition);
+            var s = saved.state;
+            if (s.bindingTime > 0f)
+                movie.SetBindingTime(s.bindingTime);
+            if (s.siteDiameter > 0f)
+                movie.SetSiteDiameter(s.siteDiameter);
+            if (s.captureRadius > 0f)
+                movie.SetCaptureRadius(s.captureRadius);
+            // A made movie sets the medium when chosen: the saved medium wins.
+            var c = s.container;
+            container.SetViscosity(c.viscosity);
+            container.SetTemperature(c.temperatureSetting);
+            if (Enum.TryParse(c.motion, out TunnelContainer.Motion motion))
+                container.SetMotion(motion);
+            if (saved.controlsShown)
+                movie.SetControls(true);
+            // Atorvastatin orbitals: the orbital, its level and the molecule's turn, for everyone.
+            if (saved.orbitals && container.TryGetComponent(out TunnelOrbitals orbitals))
+            {
+                orbitals.SetOrbital(saved.orbital);
+                orbitals.SetLevel(saved.orbitalLevel > 0f ? saved.orbitalLevel : TunnelOrbitals.k_DefaultLevel);
+                orbitals.SetTurn(saved.orbitalTurn, true);
+            }
+        }
+        var t = container.transform;
+        foreach (var m in saved.state.molecules)
+        {
+            if (MakeMolecule(prefabs, m, t.position + t.rotation * m.position, t.rotation * m.rotation, t.rotation * m.velocity, t.rotation * m.spin) != null)
+                made++;
+            else
+                missing++;
+        }
+        return container;
+    }
+
+    // A Viewer or browser where it was saved, with what it showed; a Viewer is added to the list for FinishViewers.
+    static void MakePanelWithMedia(List<TunnelSegmentGeometry> segments, PlacedPanel saved, Prefabs prefabs, List<(ViewerPanel viewer, PlacedPanel saved)> viewers, ref int made, ref int missing)
+    {
+        var panel = MakePanel(segments, saved, prefabs, out var viewer);
+        if (panel == null)
+        {
+            missing++;
+            return;
+        }
+        made++;
+        if (viewer != null)
+        {
+            viewers.Add((viewer, saved));
+            if (!string.IsNullOrEmpty(saved.mediaSource))
+                viewer.OpenSaved((ViewerMediaKind)saved.mediaKind, saved.mediaSource, saved.mediaIsUrl, saved.mediaTitle);
+            if (saved.contentOnly)
+                viewer.SetContentOnly(true);
+            if (saved.slides != null && saved.slides.Count > 0)
+                viewer.SetSlides(saved.slides.Select(x => new ViewerPanel.Slide { kind = (ViewerMediaKind)x.kind, name = x.name, heading = x.heading }));
+        }
+        else if (saved.contentOnly)
+        {
+            var contentOnly = panel.GetComponentInChildren<BrowserContentOnly>(true);
+            if (contentOnly != null)
+                contentOnly.SetContentOnly(true);
+        }
+    }
+
+    // Once the Viewers have appeared: looping, the place in a video, and paused or playing, as saved.
+    static void FinishViewers(List<(ViewerPanel viewer, PlacedPanel saved)> viewers)
+    {
+        foreach (var (viewer, saved) in viewers)
+        {
+            if (viewer == null || string.IsNullOrEmpty(saved.mediaSource))
+                continue;
+            if (saved.loop)
+                viewer.SetLoop(true);
+            if (ViewerLibrary.IsVideoKind((ViewerMediaKind)saved.mediaKind))
+            {
+                if (saved.time > 0.1)
+                    viewer.Seek(saved.time);
+                if (!saved.playing)
+                    viewer.SetPlaying(false);
+            }
+        }
     }
 
     static IEnumerator LogWhereThingsAreLater()

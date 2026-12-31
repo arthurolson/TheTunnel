@@ -41,7 +41,7 @@ public static class ViewerLibrary
     public static readonly string[] KindFolders = { "Images", "Videos", "Spatial Images", "Spatial Videos" };
     public static readonly string[] KindLabels = { "Images", "Videos", "Spatial Images", "Spatial Videos" };
 
-    public static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg", ".mpo" };
+    public static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg", ".mpo", LookAroundImage.Extension };
     public static readonly string[] VideoExtensions = { ".mp4", ".m4v", ".mov", ".webm", ".mkv" };
     public static readonly string[] LinkExtensions = { ".url", ".webloc", ".txt" };
 

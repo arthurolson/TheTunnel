@@ -22,17 +22,18 @@ DOMAINS = ["5' domain", "Central domain", "3' major domain", "3' minor domain"]
 CLASS = {"S4": 0, "S17": 0, "S20": 0, "S8": 0, "S15": 0, "S7": 0, "S16": 1, "S6": 1, "S18": 1, "S9": 1, "S13": 1, "S19": 1,
          "S5": 2, "S12": 2, "S11": 2, "S10": 2, "S14": 2, "S3": 2, "S2": 2, "S21": 2}
 COLOURS = [PRIMARY, SECONDARY, TERTIARY]
-# The order the movie goes in (TunnelRibosome.order): the map's order, the faster binder first where there is a choice.
-ORDER = ["S4", "S17", "S20", "S8", "S16", "S15", "S6", "S18", "S5", "S11", "S12", "S7", "S9", "S19", "S10", "S13", "S3",
-         "S14", "S21", "S2"]
+# The order the movie goes in (TunnelRibosome.order): by binding time (slide 3), never before those it needs.
+ORDER = ["S4", "S17", "S20", "S8", "S16", "S15", "S6", "S18", "S5", "S7", "S9", "S10", "S11", "S19", "S13", "S3", "S14",
+         "S12", "S21", "S2"]
 # Front: the side away from the large subunit, where most proteins are (the movie's default view).
 FRONT = rot(-8, 180 + 18, 0)
 
 
 def shapes():
-    """The movie's meshes by name (right-handed again): points, normals, colours, triangles; and the loose shape of each domain."""
+    """The movie's meshes by name (right-handed again): points, normals, colours, triangles; and each domain apart, as the
+    movie starts it (each ring moved by its apart offset, ribosome_meshes.bin's RIB2 apart shape)."""
     b = open(os.path.join(HERE, "ribosome_meshes.bin"), "rb").read()
-    assert b[:4] == b"RIB1"
+    assert b[:4] == b"RIB2"
     o, out, loose = 8, {}, {}
 
     def take(dtype, n, shape):
@@ -47,9 +48,18 @@ def shapes():
         v, t = map(int, take("<i4", 2, 2))
         P, N, C, Tr = take("<f4", v * 3, (v, 3)), take("<f4", v * 3, (v, 3)), take("u1", v * 4, (v, 4)), take("<i4", t * 3, (t, 3))
         out[name] = (P * [1, 1, -1], N * [1, 1, -1], C.astype(float), Tr)
-        if int(take("<i4", 1, 1)[0]):
-            LP, LN = take("<f4", v * 3, (v, 3)), take("<f4", v * 3, (v, 3))
-            loose[name] = (LP * [1, 1, -1], LN * [1, 1, -1], C.astype(float), Tr)
+        assert int(take("<i4", 1, 1)[0]) == 0
+    for _ in range(int(take("<i4", 1, 1)[0])):          # the places: name, 13 floats, domain
+        k = int(take("<i4", 1, 1)[0])
+        o += k + 13 * 4 + 4
+    sides = int(take("<i4", 1, 1)[0])
+    for name in DOMAINS:
+        rings = int(take("<i4", 1, 1)[0])
+        apart = take("<f4", rings * 3, (rings, 3)) * [1, 1, -1]
+        take("<i4", rings * 3, (rings, 3))
+        take("<f4", rings * 3, (rings, 3))
+        P, N, C, Tr = out[name]
+        loose[name] = (P + apart[np.arange(len(P)) // sides], N, C, Tr)
     return out, loose
 
 
@@ -113,7 +123,7 @@ def assembly_map():
     for name in ("S4", "S17", "S20", "S8", "S15", "S7"):
         x, y = box(name)
         s.arrow(x + 40, 316, x + 40, y - 6, "#c8d0dc", 3, 12)
-    s.text(800, 930, "S6 and S18 bind as a pair. S21, S3 and S2 come last.", 24, DIM)
+    s.text(800, 930, "S6 and S18 bind as a pair. S3, S12, S21 and S2 come last.", 24, DIM)
     s.text(800, 964, "S1 binds loosely and isn't on the map.", 24, DIM)
     s.save(NAMES[0])
 
@@ -169,13 +179,13 @@ def roads():
     body = ["S4", "S16", "S17", "S20"]
     platform = ["S8", "S15", "S6", "S18", "S11"]
     stages = [("Body", "S4, S16, S17, S20", subunit(body, DOMAINS[:1])),
-              ("Body and platform", "head just starting", subunit(body + platform + ["S5", "S12"], DOMAINS[:2] + [DOMAINS[2]], loose=[DOMAINS[2]])),
-              ("Nearly there", "S2, S3, S14 and S21 to come", subunit([p for p in CLASS if p not in ("S2", "S3", "S21", "S14")])),
+              ("Body and platform", "head just starting", subunit(body + platform + ["S5"], DOMAINS[:2] + [DOMAINS[2]], loose=[DOMAINS[2]])),
+              ("Nearly there", "S2, S3, S12, S14 and S21 to come", subunit([p for p in CLASS if p not in ("S2", "S3", "S12", "S21", "S14")])),
               ("30S", "all twenty", subunit(CLASS))]
     for i, (t, u, parts) in enumerate(stages):
         x = 80 + i * 450
         s.rect(x, 230, 410, 470, CARD)
-        s.model(parts, FRONT, x + 205, 440, 1.3)
+        s.model(parts, FRONT, x + 205, 458 if i == 1 else 440, 1.3)   # the loose head reaches higher
         s.text(x + 205, 640, t, 34, GOLD, "bold", "middle")
         s.text(x + 205, 680, u, 24, DIM, "normal", "middle")
         if i < 3:

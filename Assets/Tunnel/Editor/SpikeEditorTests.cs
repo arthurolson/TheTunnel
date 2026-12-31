@@ -20,7 +20,7 @@ using Stage = TunnelSpike.Stage;
 /// <item>2P holds a spike 25 times longer than none, HexaPro longer still; the Prolines slider gives fresh spikes, with
 /// two glowing prolines on each copy for 2P and six for HexaPro;</item>
 /// <item>antibodies let in are all there and can reach every RBD, however the spikes tilt and are turned; one brought to an up RBD binds it and is heard;
-/// when that spike springs it lets go; everything stays inside the container;</item>
+/// a spike holding one never springs, and one made to spring lets it go; everything stays inside the container;</item>
 /// <item>the Spikes slider changes how many there are; Play again gives fresh spikes; choosing another movie takes it
 /// all away;</item>
 /// <item>in a session, the host shares every spike and antibody.</item>
@@ -358,9 +358,11 @@ static class SpikeEditorTests
         }
         yield return Until(() => false, 3f, Watch);
         Check(worst <= 1.001f, on + $"the antibodies stay inside ({worst * 100f:0}% of the way to the wall at most)");
+        Check(spikes.SpringRateAt(slot) == 0f && Bound() && spikes.spikes[slot].stage == (byte)Stage.Prefusion,
+            on + "a spike holding an antibody never springs, so the antibody stays on");
         spikes.SpringNowAt(slot);
         yield return Until(() => !Bound(), TunnelSpike.k_Shed + 2f);
-        Check(!Bound() && spikes.antibodies.Count == TunnelSpike.k_DefaultAntibodies, on + "when that spike springs, it lets go");
+        Check(!Bound() && spikes.antibodies.Count == TunnelSpike.k_DefaultAntibodies, on + "made to spring all the same, it lets go");
 
         // In a session.
         if (shared)

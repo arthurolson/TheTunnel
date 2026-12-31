@@ -1297,7 +1297,7 @@ static class MovieBuilder
                 new[] { spikeProlinesText, spikeCountText, spikeAntibodiesText, spikeSpeedText, spikeTurnText });
 
             // Spike: the spring, close up's own menu, in the same place (out only for that movie): the prolines, how far
-            // along the spring is, how fast Start goes, and the turn (see TunnelSpring).
+            // along the spring is, how fast Start goes, the turn, and the Antibody button (see TunnelSpring).
             var springMenu = new GameObject("Spring Menu", typeof(RectTransform));
             springMenu.layer = canvasObject.layer;
             var springCanvas = (RectTransform)springMenu.transform;
@@ -1308,7 +1308,7 @@ static class MovieBuilder
                 if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
                     UnityEditorInternal.ComponentUtility.PasteComponentAsNew(springMenu);
             }
-            var springSize = new Vector2(k_CanvasSize.x, 680f);
+            var springSize = new Vector2(k_CanvasSize.x, 780f);
             springCanvas.sizeDelta = springSize;
             springCanvas.localScale = Vector3.one * k_CanvasScale;
             springCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - springSize.y) * 0.5f * k_CanvasScale, 0f);
@@ -1317,16 +1317,27 @@ static class MovieBuilder
             springBackground.sprite = menuPanel.sprite;
             springBackground.type = menuPanel.type;
             springBackground.color = menuPanel.color;
-            var springTitle = Text(titleTemplate, springCanvas, "Title", "Spring", new Vector2(0f, 290f), new Vector2(560f, 64f));
+            var springTitle = Text(titleTemplate, springCanvas, "Title", "Spring", new Vector2(0f, 340f), new Vector2(560f, 64f));
             springTitle.alignment = TextAlignmentOptions.Left;
-            var (springProlines, springProlinesText) = AssemblySlider("Prolines", 170f, 0f, 2f, 0f, new[] { 0, 1, 2 }, "", 1f, springCanvas);
-            var (springAlong, springAlongText) = AssemblySlider("Spring", 30f, 0f, 100f, 0f, new[] { 0, 25, 50, 75, 100 }, "%", 1f, springCanvas);
-            var (springSpeed, springSpeedText) = AssemblySlider("Speed", -110f, TunnelSpring.k_MinSpeed, TunnelSpring.k_MaxSpeed, TunnelSpring.k_DefaultSpeed,
+            var (springProlines, springProlinesText) = AssemblySlider("Prolines", 220f, 0f, 2f, 0f, new[] { 0, 1, 2 }, "", 1f, springCanvas);
+            var (springAlong, springAlongText) = AssemblySlider("Spring", 80f, 0f, 100f, 0f, new[] { 0, 25, 50, 75, 100 }, "%", 1f, springCanvas);
+            var (springSpeed, springSpeedText) = AssemblySlider("Speed", -60f, TunnelSpring.k_MinSpeed, TunnelSpring.k_MaxSpeed, TunnelSpring.k_DefaultSpeed,
                 new[] { 10, 30, 50, 75, 100 }, "%", 1f, springCanvas);
-            var (springTurn, springTurnText) = AssemblySlider("Turn", -250f, TunnelSpring.k_MinTurn, TunnelSpring.k_MaxTurn, 0f, new[] { -180, -90, 0, 90, 180 }, "°", 1f, springCanvas);
+            var (springTurn, springTurnText) = AssemblySlider("Turn", -200f, TunnelSpring.k_MinTurn, TunnelSpring.k_MaxTurn, 0f, new[] { -180, -90, 0, 90, 180 }, "°", 1f, springCanvas);
+            var springAntibody = Object.Instantiate(rowTemplate, springCanvas, false);
+            springAntibody.name = "Antibody Row";
+            var springAntibodyRect = (RectTransform)springAntibody.transform;
+            springAntibodyRect.anchorMin = springAntibodyRect.anchorMax = springAntibodyRect.pivot = new Vector2(0.5f, 0.5f);
+            springAntibodyRect.anchoredPosition = new Vector2(0f, -330f);
+            springAntibodyRect.sizeDelta = new Vector2(560f, 56f);
+            var springAntibodyButton = springAntibody.GetComponent<Button>();
+            springAntibodyButton.onClick = new Button.ButtonClickedEvent();
+            var springAntibodyLabel = springAntibody.GetComponentInChildren<TMP_Text>(true);
+            springAntibodyLabel.text = "■  Antibody";
+            springAntibodyLabel.richText = true;
             springMenu.SetActive(false);
             component.ConfigureSpring(springMenu, new[] { springProlines, springAlong, springSpeed, springTurn },
-                new[] { springProlinesText, springAlongText, springSpeedText, springTurnText });
+                new[] { springProlinesText, springAlongText, springSpeedText, springTurnText }, springAntibodyButton);
 
             assemblyMenu.SetActive(false);
             component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText, boxRow, sphereRow,

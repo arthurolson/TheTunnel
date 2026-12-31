@@ -11,7 +11,9 @@ the movie draws the prolines of 2P or HexaPro on it, or none. Each of its three 
 pieces: S1 without its RBD (the NTD and the two small domains under the RBD, residues 27-318 and 542-685), the RBD
 (319-541) and S2 (686-1146). One RBD mesh serves all three: for each copy it has a "down" place and an "up" place,
 and the movie swings it between them by turning it about one axis while sliding along it (a screw), the way a hinge
-would. The postfusion spike is PDB 6XRA (Cai et al. 2020), S2 alone after S1 has gone.
+would. The postfusion spike is PDB 6XRA (Cai et al. 2020), S2 alone after S1 has gone. The antibody is an IgG (PDB
+1IGT), and one of its Fab arms is also a mesh of its own ("Fab", in the IgG's frame) for the spring movie close up,
+drawn as its backbone: a tube through each chain's Cα.
 
 Axes (Unity's, left-handed: the structures' z turned round): y along the spike's three-fold axis, from the membrane
 end up; the origin on that axis at the membrane end of the structure (residue 1146 for prefusion, 1197 for
@@ -94,15 +96,65 @@ def place(atoms, origin, axes):
         a["xyz"] = axes @ (a["xyz"] - origin)
 
 
-def surface(X, colour, grid=None):
-    """A smooth surface round these atoms, in one colour; grid: a coarser step (Å) than the spike's, for a smaller mesh."""
+def surface(X, colour, grid=None, sigma=None):
+    """A smooth surface round these atoms, in one colour; grid: another step (Å) than the spike's, and sigma how far
+    each atom spreads (Å; three quarters of the step if not given)."""
     saved = ttr.GRID, ttr.SIGMA
     if grid:
-        ttr.GRID, ttr.SIGMA = grid, grid * .75
+        ttr.GRID, ttr.SIGMA = grid, sigma if sigma else grid * .75
     try:
         P, T, N = ttr.smooth_surface(X)
     finally:
         ttr.GRID, ttr.SIGMA = saved
+    C = np.empty((len(P), 4), np.uint8)
+    C[:] = (*colour, 255)
+    return P, ttr.facing(P, T, N), N, C
+
+
+def backbone(ca, colour, radius=1.7, sides=6, steps=3):
+    """A tube through these Cα (residue number to position), as TunnelSpring draws S2: Catmull-Rom, steps points from
+    one Cα to the next, its rings kept from twisting; broken where residues are missing (Cα more than 4.3 Å apart)."""
+    numbers = sorted(ca)
+    pieces, piece = [], [numbers[0]]
+    for a, b in zip(numbers, numbers[1:]):
+        if np.linalg.norm(ca[b] - ca[a]) > 4.3:
+            pieces.append(piece)
+            piece = []
+        piece.append(b)
+    pieces.append(piece)
+    P, N, T = [], [], []
+    ring = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    for piece in pieces:
+        if len(piece) < 2:
+            continue
+        Q = np.array([ca[n] for n in piece])
+        Q = np.vstack([Q[0], Q, Q[-1]])
+        start = len(P)
+        normal = prev = None
+        count = 0
+        for i in range(1, len(Q) - 2):
+            for k in range(steps if i < len(Q) - 3 else steps + 1):
+                u = k / steps
+                p0, p1, p2, p3 = Q[i - 1], Q[i], Q[i + 1], Q[i + 2]
+                point = 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (3 * p1 - p0 - 3 * p2 + p3) * u ** 3)
+                t = 0.5 * ((p2 - p0) + 2 * (2 * p0 - 5 * p1 + 4 * p2 - p3) * u + 3 * (3 * p1 - p0 - 3 * p2 + p3) * u * u)
+                t = t / (np.linalg.norm(t) or 1)
+                if normal is None:
+                    normal = np.cross(t, [0, 1, 0] if abs(t[1]) < .9 else [1, 0, 0])
+                else:
+                    normal = normal - (normal @ t) * t
+                normal = normal / np.linalg.norm(normal)
+                binormal = np.cross(t, normal)
+                for r in ring:
+                    o = normal * np.cos(r) + binormal * np.sin(r)
+                    P.append(point + o * radius)
+                    N.append(o)
+                count += 1
+        for k in range(count - 1):
+            for j in range(sides):
+                a, b = start + k * sides + j, start + k * sides + (j + 1) % sides
+                T += [(a, b + sides, b), (a, a + sides, b + sides)]
+    P, N, T = np.array(P), np.array(N), np.array(T)
     C = np.empty((len(P), 4), np.uint8)
     C[:] = (*colour, 255)
     return P, ttr.facing(P, T, N), N, C
@@ -237,8 +289,15 @@ def main(source, out):
     parts = []
     for c in sorted({a["chain"] for a in igg}):
         heavy = max(a["n"] for a in igg if a["chain"] == c) > 300
-        parts.append(surface(xyz([a for a in igg if a["chain"] == c]), HEAVY if heavy else LIGHT, grid=5.2))
+        # (as fine as transthyretin's surfaces, so its domains show: 3.0 Å steps, 2.1 Å spread; until 31.12.2026 it was
+        # 5.2 Å, half the triangles but a blob)
+        parts.append(surface(xyz([a for a in igg if a["chain"] == c]), HEAVY if heavy else LIGHT, grid=3.0, sigma=2.1))
     meshes["IgG"] = ttr.join(parts)
+    # One Fab arm alone (light chain A with heavy chain B up to 225, as below), in the IgG's own frame so its tip is the
+    # IgG's: the antibody of the spring movie close up, where a whole IgG would not fit beside the spike. Drawn as its
+    # backbone, a tube through each chain's Cα as the spring's S2 is, in the IgG's colours.
+    meshes["Fab"] = ttr.join([backbone(cas(igg, "A"), LIGHT),
+                              backbone(cas(igg, "B", hi=225), HEAVY)])
     # The first Fab's tip (light chain A with heavy chain B): the middle of its six CDR loops, pushed out along the Fab
     # to the surface, and the way out of the tip.
     cdr = {"A": [(24, 34), (50, 56), (89, 97)], "B": [(26, 35), (50, 65), (95, 102)]}

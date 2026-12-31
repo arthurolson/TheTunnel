@@ -13,8 +13,11 @@ using UnityEngine.Rendering;
 /// smooth surfaces coloured by their class in the assembly map: red for the primary binders, which bind the rRNA by
 /// themselves; amber for the secondary binders, which need a primary one there first; blue for the tertiary ones,
 /// which need both. Each carries its name.
-/// Before any protein binds, the rRNA's pieces float apart, each domain cut into a few pieces moved out and turned, the
-/// chain stretched between them, all jostling, and all twenty proteins swim free round it in the container, tumbling.
+/// Before any protein binds, only the body is there (the 5' domain, as slide 4 begins): its pieces float apart, cut into a
+/// few pieces moved out and turned, the chain stretched between them, all jostling, and all twenty proteins swim free
+/// round it in the container, tumbling. Each of the other three domains fades in, still apart, as the first protein that
+/// holds it lands (S20 brings the 3' minor domain, S8 the platform, S7 the head; see DomainComesAt), and closes up as its
+/// proteins bind, as the body does.
 /// Start runs the assembly by the clock: each protein leaves the swim and lands on the rRNA it touches in the finished
 /// subunit at the time its binding rate gives (the Williamson lab's pulse-chase rates, slide 3), never before the proteins
 /// it needs, and pulls those pieces in to their places, where they jostle less. The rates span more than a hundredfold, so
@@ -235,6 +238,10 @@ public class TunnelRibosome : NetworkBehaviour
     // A protein takes this long at the default speed to go from where it swims to its place (seconds).
     const float k_FlyTime = 1.6f;
 
+    // A domain other than the body comes in with the first protein to land that holds this share of its rings, or rides it
+    // this much (of its anchors' weight).
+    const float k_BringsHold = 0.1f, k_BringsRide = 0.5f;
+
     // Free proteins swim about spots this far from the middle (Å), clear of the rRNA apart.
     const float k_SwimRadius = 255f;
 
@@ -247,7 +254,7 @@ public class TunnelRibosome : NetworkBehaviour
 
     [SerializeField] Material m_Material;
     [SerializeField]
-    [Tooltip("The molecules' look, see-through by its tint's alpha (not used now: every protein is drawn solid, free or bound).")]
+    [Tooltip("The molecules' look, see-through by its tint's alpha: an rRNA domain while it fades in (every protein is drawn solid, free or bound).")]
     Material m_FadeMaterial;
 
     [SerializeField]
@@ -284,6 +291,9 @@ public class TunnelRibosome : NetworkBehaviour
     readonly float[] m_In = new float[20];
     readonly float[] m_Settle = new float[20];
     readonly float[] m_Fold = new float[4];
+    readonly float[] m_DomainIn = new float[4];      // each domain: 0 not there yet, 1 faded in
+    int[] m_DomainComes;                              // the step each domain comes in at (0: from the start)
+    readonly List<MeshRenderer> m_DomainRenderers = new();
     GameObject m_Root;
     readonly List<Mesh> m_DomainShown = new();      // this movie's own copies of the domain meshes, moved each frame
     Vector3[][] m_DomainFolded, m_DomainNow;        // their vertices in place, and as drawn now
@@ -420,7 +430,7 @@ public class TunnelRibosome : NetworkBehaviour
         Set(Setting.Step, 0);
         m_Clock = 0f;
         Warm();
-        return $"the 16S rRNA apart and its {steps} proteins free; each lands when its binding rate says (slide 3), never before those it needs.";
+        return $"the body alone, its rRNA apart, and its {steps} proteins free; each lands when its binding rate says (slide 3), never before those it needs, and brings in the rRNA it holds.";
     }
 
     #endregion
@@ -437,6 +447,52 @@ public class TunnelRibosome : NetworkBehaviour
         return i >= 0 && i < m_ProteinDomains.Length ? m_ProteinDomains[i] : -1;
     }
 
+    /// <summary>
+    /// The step at which a domain of the 16S rRNA comes in (index into k_DomainNames): 0 for the body (the 5' domain),
+    /// there from the start; each other one with the first protein to land that holds a tenth of its rRNA or rides it
+    /// mostly (in 7K00), so S20 brings the 3' minor domain, S8 the platform and S7 the head.
+    /// </summary>
+    public int DomainComesAt(int domain)
+    {
+        if (domain <= 0 || domain >= k_DomainNames.Length)
+            return 0;
+        if (m_DomainComes == null && m_Shapes != null && m_Shapes.Fits(m_Domains, k_ProteinNames.Length))
+        {
+            var come = new int[k_DomainNames.Length];
+            int start = 0;
+            for (int d = 0; d < come.Length; d++)
+            {
+                int rings = m_Shapes.domainRings[d];
+                var hold = new float[k_ProteinNames.Length];
+                var ride = new float[k_ProteinNames.Length];
+                for (int r = start; r < start + rings; r++)
+                    for (int k = 0; k < 3; k++)
+                        if (m_Shapes.held[r * 3 + k] >= 0)
+                            hold[m_Shapes.held[r * 3 + k]] += m_Shapes.heldWeights[r * 3 + k];
+                for (int p = 0; p < k_ProteinNames.Length; p++)
+                    for (int k = 0; k < 6; k++)
+                    {
+                        int ring = m_Shapes.anchors[p * 6 + k];
+                        if (ring >= start && ring < start + rings)
+                            ride[p] += m_Shapes.anchorWeights[p * 6 + k];
+                    }
+                come[d] = d == 0 ? 0 : steps;
+                for (int s = 0; d > 0 && s < order.Count; s++)
+                {
+                    int p = System.Array.IndexOf(k_ProteinNames, order[s]);
+                    if (hold[p] >= k_BringsHold * rings || ride[p] >= k_BringsRide)
+                    {
+                        come[d] = s + 1;
+                        break;
+                    }
+                }
+                start += rings;
+            }
+            m_DomainComes = come;
+        }
+        return m_DomainComes != null ? m_DomainComes[domain] : 0;
+    }
+
     /// <summary>A class in words: primary, secondary or tertiary.</summary>
     public static string BinderWord(Binder b) => b == Binder.Primary ? "primary" : b == Binder.Secondary ? "secondary" : "tertiary";
 
@@ -447,14 +503,18 @@ public class TunnelRibosome : NetworkBehaviour
         {
             int n = step;
             if (n <= 0)
-                return $"Step 0 of {steps}: the 16S rRNA apart, its {steps} proteins swimming free. Its helices have formed, but its pieces are not yet together.";
+                return $"Step 0 of {steps}: the body alone (the 16S rRNA's 5' domain), its pieces apart, and its {steps} proteins swimming free. The rest of the rRNA comes in with the proteins that hold it.";
             var p = Of(ProteinAt(n));
             int d = DomainOf(p.name);
             string where = d >= 0 ? $" on the {k_DomainNames[d]} ({k_DomainParts[d]})" : "";
             string needs = p.needs.Length == 0 ? "binds the rRNA by itself" : $"needs {string.Join(" and ", p.needs)}";
             string done = n >= steps ? " The 30S subunit is complete." : "";
             string rate = p.perMinute > 0f ? $" About {p.perMinute:0.##} a minute at 40 °C." : " Its rate wasn't measured.";
-            return $"Step {n} of {steps}: {p.name} binds{where}. A {BinderWord(p.binder)} binder: it {needs}.{rate}{done}";
+            string brings = "";
+            for (int k = 1; k < k_DomainNames.Length; k++)
+                if (DomainComesAt(k) == n)
+                    brings += $" It brings in the {k_DomainNames[k]} ({k_DomainParts[k]}).";
+            return $"Step {n} of {steps}: {p.name} binds{where}. A {BinderWord(p.binder)} binder: it {needs}.{brings}{rate}{done}";
         }
     }
 
@@ -643,6 +703,8 @@ public class TunnelRibosome : NetworkBehaviour
             if (mesh != null)
                 Destroy(mesh);
         m_DomainShown.Clear();
+        m_DomainRenderers.Clear();
+        m_DomainComes = null;
         m_ProteinShown.Clear();
         m_Names.Clear();
         m_WasStep = -1;
@@ -685,6 +747,7 @@ public class TunnelRibosome : NetworkBehaviour
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = m_Material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
+            m_DomainRenderers.Add(renderer);
             m_DomainShown.Add(mesh);
             m_DomainFolded[d] = m_Domains[d].vertices;
             m_DomainNow[d] = (Vector3[])m_DomainFolded[d].Clone();
@@ -697,6 +760,7 @@ public class TunnelRibosome : NetworkBehaviour
             }
             start += m_Shapes.domainRings[d];
             m_Fold[d] = 0f;
+            m_DomainIn[d] = DomainComesAt(d) == 0 ? 1f : 0f;
         }
         for (int i = 0; i < m_Proteins.Length; i++)
         {
@@ -760,6 +824,25 @@ public class TunnelRibosome : NetworkBehaviour
         }
         all /= k_ProteinNames.Length;
         m_Jostle += dt * Pace();
+
+        // The body is there from the start; each other domain fades in, still apart, as the protein that brings it flies
+        // in to land (and out again if Step goes back before it).
+        for (int d = 0; d < m_DomainRenderers.Count; d++)
+        {
+            m_DomainIn[d] = Mathf.MoveTowards(m_DomainIn[d], n >= DomainComesAt(d) ? 1f : 0f, dt * pace / k_FlyTime);
+            var renderer = m_DomainRenderers[d];
+            renderer.enabled = m_DomainIn[d] > 0f;
+            bool solid = m_DomainIn[d] >= 1f || m_FadeMaterial == null;
+            renderer.sharedMaterial = solid ? m_Material : m_FadeMaterial;
+            m_Block.Clear();
+            if (!solid)
+            {
+                Color tint = m_Material != null && m_Material.HasProperty(k_Tint) ? m_Material.GetColor(k_Tint) : Color.white;
+                tint.a = Mathf.SmoothStep(0f, 1f, m_DomainIn[d]);
+                m_Block.SetColor(k_Tint, tint);
+            }
+            renderer.SetPropertyBlock(m_Block);
+        }
 
         // Each ring of the rRNA: as far in as the proteins that hold it have closed it (what no protein holds follows the
         // whole), drawn that far from its place, and jostled, less the further in it is.
@@ -873,6 +956,10 @@ public class TunnelRibosome : NetworkBehaviour
 
     /// <summary>How far in each domain's rRNA is shown here, on average over its rings (0 apart, 1 as in the finished subunit).</summary>
     public float ShownFold(int domain) => domain >= 0 && domain < m_Fold.Length ? m_Fold[domain] : -1f;
+
+    /// <summary>How far each domain of the rRNA has faded in here (0 not there, 1 there), and whether it is drawn at all.</summary>
+    public (float shown, bool drawn) ShownDomain(int domain) => domain >= 0 && domain < m_DomainRenderers.Count && m_DomainRenderers[domain] != null
+        ? (m_DomainIn[domain], m_DomainRenderers[domain].enabled) : (-1f, false);
 
     /// <summary>How many proteins are drawn here now, and how many names.</summary>
     public (int proteins, int names) shownCount

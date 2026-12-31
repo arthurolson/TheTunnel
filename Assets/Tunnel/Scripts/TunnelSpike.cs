@@ -22,7 +22,7 @@ using Random = UnityEngine.Random;
 /// The Spike menu's Prolines slider gives a fresh set of spikes: native, 2P (K986P and V987P, at the hinge that S2 has to
 /// straighten to spring) or HexaPro (2P and four more). The prolines glow magenta through the spike, and a spike that has
 /// them hardly ever springs. The movie menu's check row lets antibodies in (IgGs, PDB 1IGT): one that meets an RBD that is
-/// up holds it with a Fab tip; antibodies on a spike that springs leave with S1, and the rod has no place for them.
+/// up holds it with a Fab tip, and keeps it: a spike holding an antibody stays in its first shape, so it never springs.
 /// A hand (or a laser) can take an antibody and move it, for everyone: brought to an RBD that is up, it binds.
 /// Speeded up and simplified to be watched, not measured: the rates, the stalk and the swing of the RBDs are drawn,
 /// and the antibody binds only where ACE2 would. The host decides and shares what happens ten times a second; works
@@ -1032,7 +1032,17 @@ public class TunnelSpike : NetworkBehaviour
     /// <summary>How often a spike with these prolines and RBDs up springs here now (per second of the movie's time).</summary>
     public float SpringRate(int prolinesOf, int rbdsUp) => k_Springs * k_ProlineHold[Mathf.Clamp(prolinesOf, 0, 2)] * (1f + rbdsUp) * 0.5f * HeatFactor();
 
-    // Now and then a spike springs: its RBDs go up, S1 lets go and drifts off (its antibodies with it, until they let go), and S2 refolds.
+    /// <summary>How often the spike in this slot springs here now: never once an antibody holds it, or once it has sprung.</summary>
+    public float SpringRateAt(int slot)
+    {
+        if (slot < 0 || slot >= m_Spikes.Count)
+            return 0f;
+        var s = m_Spikes[slot].s;
+        return s.stage != (byte)Stage.Prefusion || s.bound != 0 ? 0f : SpringRate(s.prolines, Bits(s.up));
+    }
+
+    // Now and then a spike springs: its RBDs go up, S1 lets go and drifts off, and S2 refolds. A spike an antibody holds
+    // never does (so its antibodies stay on); if one is made to (a test), they go with S1 and then let go.
     void Spring(float pace)
     {
         for (int slot = 0; slot < m_Spikes.Count; slot++)
@@ -1058,7 +1068,7 @@ public class TunnelSpike : NetworkBehaviour
                 Share();
                 continue;
             }
-            if (live.s.stage != (byte)Stage.Prefusion || Random.value >= SpringRate(live.s.prolines, Bits(live.s.up)) * pace)
+            if (Random.value >= SpringRateAt(slot) * pace)
                 continue;
             SpringNow(slot);
         }

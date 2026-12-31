@@ -212,6 +212,13 @@ static class RibosomeEditorTests
         Check(container.temperature > 0f, on + "a new container, with no heat, is warmed to 20 °C (nothing would move at absolute zero)");
         Check(ribosome.shown != null && ribosome.shownBound == 0 && ribosome.shownCount == (20, 20) && Enumerable.Range(0, 4).All(d => ribosome.ShownFold(d) < 0.05f),
             on + $"the 16S rRNA is there, its pieces apart, and all twenty proteins free and named ({ribosome.shownCount.proteins} drawn, {ribosome.shownCount.names} names, {ribosome.shownBound} landed)");
+        // As slide 4 begins: the body alone; the other domains come in with the first protein that holds them.
+        var landing = TunnelRibosome.order.ToList();
+        Check(ribosome.DomainComesAt(0) == 0 && ribosome.DomainComesAt(1) == landing.IndexOf("S8") + 1 && ribosome.DomainComesAt(2) == landing.IndexOf("S7") + 1
+            && ribosome.DomainComesAt(3) == landing.IndexOf("S20") + 1,
+            on + $"the body is there from the start; S20 brings in the 3' minor domain (step {ribosome.DomainComesAt(3)}), S8 the platform (step {ribosome.DomainComesAt(1)}), S7 the head (step {ribosome.DomainComesAt(2)})");
+        Check(ribosome.ShownDomain(0) == (1f, true) && Enumerable.Range(1, 3).All(d => ribosome.ShownDomain(d) == (0f, false)),
+            on + "at step 0 only the body (the 5' domain) is drawn");
         // Every bit of the rRNA, apart and jostling, inside the container.
         float outside = 0f;
         foreach (var filter in ribosome.shown.GetComponentsInChildren<MeshFilter>().Where(f => f.name.StartsWith("16S")))
@@ -292,6 +299,8 @@ static class RibosomeEditorTests
         });
         Check(inside, on + "they are inside it");
         Check(ribosome.ShownFold(0) > 0.6f && ribosome.ShownFold(2) < 0.2f, on + $"the 5' domain has closed up round them ({ribosome.ShownFold(0):0.00}); the head is still apart ({ribosome.ShownFold(2):0.00})");
+        Check(ribosome.ShownDomain(1) == (1f, true) && ribosome.ShownDomain(3) == (1f, true) && ribosome.ShownDomain(2) == (0f, false),
+            on + "the platform and the 3' minor domain have faded in with S8 and S20; the head isn't there yet");
         yield return new WaitForSecondsRealtime(0.4f);
         Check(Labels().Contains($"Step 5 of 20: {order[4]} binds"), on + "the menu says what has just bound");
 
@@ -299,6 +308,7 @@ static class RibosomeEditorTests
         ribosome.Set(Setting.Step, 3);
         yield return Until(() => ribosome.ShownIn(order[3]) == 0f && ribosome.ShownIn(order[4]) == 0f, 8f);
         Check(ribosome.shownBound == 3 && ribosome.shownCount.proteins == 20 && ribosome.ShownIn(order[2]) >= 1f, on + "stepping back to 3 sends the last two back to the swim");
+        Check(ribosome.ShownDomain(1) == (0f, false) && ribosome.ShownDomain(3) == (1f, true), on + "and the platform fades out with S8; the 3' minor domain stays with S20");
 
         // Start goes through the steps by itself.
         ribosome.Set(Setting.Speed, 100);
@@ -314,6 +324,7 @@ static class RibosomeEditorTests
         yield return Frames(2);
         Check(ribosome.complete && TunnelRibosome.k_ProteinNames.All(p => ribosome.ShownIn(p) >= 1f) && Enumerable.Range(0, 4).All(d => ribosome.ShownFold(d) > 0.999f),
             on + "the last step: all twenty in, every domain closed up");
+        Check(Enumerable.Range(0, 4).All(d => ribosome.ShownDomain(d) == (1f, true)), on + "and all four domains drawn, solid");
         var root = ribosome.shown.transform;
         float off = 0f;
         var middles = new SerializedObject(ribosome).FindProperty("m_ProteinMiddles");

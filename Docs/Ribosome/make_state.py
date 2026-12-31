@@ -50,7 +50,7 @@ s['panels'] = s['panels'] + [slides_viewer(P['viewer'], L, P['viewerWidth'])]
 s['signs'] = s['signs'] + [
     sign("How a ribosome builds itself\nJamie Williamson, Scripps Research\nThe order in which the small subunit's\nproteins bind its RNA",
          P['title'], L, True, P['titleScale']),
-    sign("The small ribosomal subunit assembling.\nPress Start: its 20 proteins swim, and each binds\nthe 16S rRNA at its measured rate, or slide Step.\n"
+    sign("The small ribosomal subunit assembling, body first.\nPress Start: its 20 proteins swim, and each binds\nthe 16S rRNA at its measured rate, or slide Step.\n"
          "Red: primary binders, amber: secondary, blue: tertiary.\nOne route of many; the RNA apart is a drawing.\n"
          "PDB 7K00 · Talkington et al. 2005 · Mulder et al. 2010",
          P['boxSign'], L, False, P['signScale'])]

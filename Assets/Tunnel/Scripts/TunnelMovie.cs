@@ -504,8 +504,8 @@ public class TunnelMovie : NetworkBehaviour
         {
             SetShowSites(true); // the proteins' names
             GetComponent<TunnelRibosome>()?.UseDefaults();
-            Announce($"{movie.name} chosen: the 16S rRNA of the small ribosomal subunit, its pieces apart, and its {TunnelRibosome.steps} proteins swimming free. " +
-                "Press Start to watch each land when its binding rate says, or slide Step on the Ribosome menu beside this one. Red: primary binders, amber: secondary, blue: tertiary.");
+            Announce($"{movie.name} chosen: the body of the small ribosomal subunit alone (its 16S rRNA's 5' domain, its pieces apart), and its {TunnelRibosome.steps} proteins swimming free. " +
+                "Press Start to watch each land when its binding rate says and bring in the rest of the rRNA, or slide Step on the Ribosome menu beside this one. Red: primary binders, amber: secondary, blue: tertiary.");
             return;
         }
         if (movie.spike)
@@ -1684,7 +1684,7 @@ public class TunnelMovie : NetworkBehaviour
         }
         if (definition.ribosome)
         {
-            // The ribosome starts again at once from the 16S rRNA apart, its proteins free.
+            // The ribosome starts again at once from the body alone, its rRNA apart, its proteins free.
             var ribosome = GetComponent<TunnelRibosome>();
             string begun = ribosome != null ? ribosome.Begin() : "";
             SetState(State.Playing);

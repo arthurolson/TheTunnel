@@ -435,6 +435,48 @@ public class TunnelSaveStateMenu : NetworkBehaviour
         });
     }
 
+    /// <summary>
+    /// Puts a 3D movie's wall setup (its box set into the wall, with its slides and signs: see <see cref="MovieContexts"/>)
+    /// on its wall of the segment this menu is in, for everyone, taking away what is on that wall first. Asks the host
+    /// when connected; works here when not.
+    /// </summary>
+    public void PutMovieOnWall(string movieId)
+    {
+        Debug.Log($"[Movie] set up {movieId} on its wall: {(IsSpawned ? (IsServer ? "for everyone" : "asking the host") : "not connected, here only")}");
+        if (IsSpawned)
+            PutMovieOnWallRpc(movieId);
+        else
+            PutMovieOnWallHere(movieId);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void PutMovieOnWallRpc(string movieId) => PutMovieOnWallHere(movieId);
+
+    /// <summary>On the host (or here when not connected): see <see cref="PutMovieOnWall"/>. False if it can't now.</summary>
+    public bool PutMovieOnWallHere(string movieId)
+    {
+        var context = MovieContexts.For(movieId);
+        if (context == null)
+        {
+            ShareStatus("That movie has no wall setup to put in.");
+            return false;
+        }
+        if (TunnelSaveState.busy || m_Fetching)
+        {
+            ShareStatus("A saved state is being put back: wait for it to finish.");
+            return false;
+        }
+        int segment = TunnelSaveState.SegmentIndexOf(transform.position);
+        if (segment < 0)
+            return false;
+        var part = MovieContexts.Place(context, segment);
+        return TunnelSaveState.PutOnWall(part, segment, context.rightWall, prefabs, report =>
+        {
+            var menu = this != null && isActiveAndEnabled ? this : s_Menus.FirstOrDefault(m => m != null && m.isActiveAndEnabled);
+            menu?.HudRpcOrLocal(report);
+        });
+    }
+
     #endregion
 
     #region Deleting

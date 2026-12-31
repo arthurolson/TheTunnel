@@ -8,13 +8,14 @@ using UnityEngine;
 /// Puts the "Spike: locked or sprung" movie (see <see cref="TunnelSpike"/> and <see cref="MovieDefinition.SpikeLockedOrSprung"/>)
 /// on the Box and Sphere containers, so it can be chosen on their 3D movie menu. Its shapes come from
 /// Docs/Spike/spike_meshes.bin (made by Docs/Spike/spike_meshes.py from PDB 6XKL, 6XRA and 1IGT): the prefusion spike's
-/// three copies in three pieces each (S1, RBD, S2), its stalk, the postfusion rod and an IgG, with simpler versions of each
+/// three copies in three pieces each (S1, RBD, S2), its stalk, the postfusion rod, an IgG and one of its Fab arms (for
+/// the spring close up), with simpler versions of each
 /// for when they are small in view. They go into Assets/Tunnel/Movie/Spike/Spike Meshes.asset. Drawn with the Atorvastatin
 /// orbitals' vertex-colour material, Spike Fade.mat (Tunnel/Model Fade) for S1 drifting away and S2 refolding, and Spike
 /// Glow.mat (Tunnel/Glow Through) for the prolines.
 /// It puts "Spike: the spring, close up" on them too (see <see cref="TunnelSpring"/>): its two paths from
 /// Docs/Spike/spring_path.bin (made by Docs/Spike/spring_path.py from 6XKL and 6XRA), copied to
-/// Assets/Tunnel/Movie/Spike/Spring Path.bytes, with S1 and the RBD from the spike's shapes.
+/// Assets/Tunnel/Movie/Spike/Spring Path.bytes, with S1, the RBD and the Fab from the spike's shapes.
 /// Runs from Tunnel > Movie > Build Spike; Build Containers adds it too.
 /// </summary>
 static class SpikeBuilder
@@ -177,6 +178,10 @@ static class SpikeBuilder
             at.GetArrayElementAtIndex(i).vector3Value = places.downAt[i];
             turn.GetArrayElementAtIndex(i).quaternionValue = places.downTurn[i];
         }
+        // The antibody: one Fab arm of the IgG, in the IgG's frame, so its tip is the IgG's.
+        so.FindProperty("m_Fab").objectReferenceValue = meshes.TryGetValue("Fab", out var fab) ? fab : null;
+        so.FindProperty("m_FabTip").vector3Value = places.fabTip;
+        so.FindProperty("m_FabOut").vector3Value = places.fabOut;
         so.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(spring);
     }

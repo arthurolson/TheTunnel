@@ -205,7 +205,7 @@ public class TunnelMoviePanel : MonoBehaviour
     bool m_SpikeAntibodiesShown;
 
     [SerializeField]
-    [Tooltip("Spike: the spring, close up's own menu beside this one (shown only for that movie): the prolines, how far along the spring is, how fast, and the turn.")]
+    [Tooltip("Spike: the spring, close up's own menu beside this one (shown only for that movie): the prolines, how far along the spring is, how fast, the turn, and the antibody.")]
     GameObject m_SpringMenu;
 
     [SerializeField]
@@ -214,6 +214,10 @@ public class TunnelMoviePanel : MonoBehaviour
 
     [SerializeField]
     TMP_Text[] m_SpringTexts = new TMP_Text[0];
+
+    [SerializeField]
+    [Tooltip("The Spring menu's Antibody button: shows the antibody that binds S2's first shape, or hides it.")]
+    Button m_SpringAntibodyRow;
 
     readonly int[] m_SpringShown = { -1, -1, -1, int.MinValue };
 
@@ -419,6 +423,11 @@ public class TunnelMoviePanel : MonoBehaviour
             slider.wholeNumbers = true;
             slider.onValueChanged.AddListener(v => Spring()?.SetByHand(setting, Mathf.RoundToInt(v)));
         }
+        m_SpringAntibodyRow?.onClick.AddListener(() =>
+        {
+            var spring = Spring();
+            spring?.SetAntibody(!spring.antibodyShown);
+        });
         if (m_BindingTimeSlider != null)
         {
             // Whole seconds.
@@ -1100,6 +1109,9 @@ public class TunnelMoviePanel : MonoBehaviour
             if (i < m_SpringTexts.Length)
                 SetText(m_SpringTexts[i], SpringLabel(setting, value, prolines));
         }
+        SetRow(m_SpringAntibodyRow, spring.antibodyShown
+            ? "■  Antibody  <color=#AAA>binds S2's first shape once S1 has gone</color>"
+            : "□  Antibody  <color=#AAA>(off: none)</color>", true);
     }
 
     static string SpringLabel(TunnelSpring.Setting setting, int value, int prolines) => setting switch
@@ -1463,11 +1475,12 @@ public class TunnelMoviePanel : MonoBehaviour
         m_SpikeTexts = texts;
     }
 
-    public void ConfigureSpring(GameObject menu, Slider[] sliders, TMP_Text[] texts)
+    public void ConfigureSpring(GameObject menu, Slider[] sliders, TMP_Text[] texts, Button antibody)
     {
         m_SpringMenu = menu;
         m_SpringSliders = sliders;
         m_SpringTexts = texts;
+        m_SpringAntibodyRow = antibody;
     }
 
     public void ConfigureLeaderboard(Button header, GameObject body, TMP_Text text)
