@@ -9,10 +9,13 @@ using UnityEngine.XR.Templates.MRTTabletopAssets;
 using XRMultiplayer;
 
 /// <summary>
-/// The Tunnel Segment's "TS Menu" button: opens and closes the panel holding the segment's buttons
-/// (Colors, Textures, Molecules, Containers, Signage, Delete, Clear all, New figure, Saved states, New Browser, New Viewer, Add
-/// Segment, Remove Segment, Align to QR). The colour chooser, the texture list, the molecule list, the container list, the signage
-/// list and the saved states list open beside it, one at a time; closing the menu also closes them. Everyone sees
+/// The Tunnel Segment's "TS Menu" button: opens and closes the panel holding the segment's buttons in three groups
+/// (see <see cref="TunnelMenuGroups"/>): Tunnel segment (Colors, Textures, Add Segment, Remove Segment, Align to QR),
+/// Content (Molecules, Containers, 3D movies, Signage, Paint, New figure, New Browser, New Viewer) and Global ops (Saved
+/// states, Delete, Clear all). The menu opens with only the three group buttons; pressing one shows its buttons under it
+/// and closes any other group. The colour chooser, the texture list, the molecule list, the container list, the 3D movies
+/// list, the signage list and the saved states list open beside it, one at a time; changing group or closing the menu
+/// also closes them. Everyone sees
 /// the same menu: whoever presses a button opens or closes it for all players (the colour chooser shares itself the
 /// same way). Works locally when not connected.
 /// Delete is one switch for everyone, like the rest of the menu: turning it on (the label reads Delete: ON in red)
@@ -38,6 +41,7 @@ public class TunnelMenu : NetworkBehaviour
         Signage,
         SavedStates,
         FigureMoves,
+        Movies,
     }
 
     [SerializeField]
@@ -143,6 +147,19 @@ public class TunnelMenu : NetworkBehaviour
     [SerializeField]
     TunnelSignageMenu m_Signage;
 
+    [SerializeField]
+    [Tooltip("The 3D movies button and list (made by Tunnel > Menu > Build Menu Groups; found by name if empty).")]
+    Button m_MoviesButton;
+
+    [SerializeField]
+    TMP_Text m_MoviesLabel;
+
+    [SerializeField]
+    TunnelMovieListMenu m_MovieList;
+
+    // The three group buttons (Tunnel segment, Content, Global ops), found by name in the menu panel.
+    readonly Button[] m_GroupButtons = new Button[3];
+
     readonly NetworkVariable<bool> m_Open = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<SidePanel> m_Panel = new(SidePanel.None, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
@@ -154,6 +171,11 @@ public class TunnelMenu : NetworkBehaviour
     bool m_ShownOpen;
 
     readonly NetworkVariable<bool> m_Delete = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+    // Which group's buttons show (shared, like the rest of the menu).
+    readonly NetworkVariable<TunnelMenuGroups.Group> m_Group = new(TunnelMenuGroups.Group.None, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    TunnelMenuGroups.Group m_LocalGroup;
+    TunnelMenuGroups.Group m_ShownGroup = (TunnelMenuGroups.Group)255;
 
     // The menu whose switch everyone reads (every segment's menu holds the same value), or the local one when not
     // connected.
@@ -171,9 +193,30 @@ public class TunnelMenu : NetworkBehaviour
 
     bool isOpen => IsSpawned ? m_Open.Value : m_LocalOpen;
     SidePanel panel => IsSpawned ? m_Panel.Value : m_LocalPanel;
+    TunnelMenuGroups.Group group => IsSpawned ? m_Group.Value : m_LocalGroup;
 
     void Awake()
     {
+        if (m_MenuPanel != null)
+        {
+            var menuPanel = m_MenuPanel.transform;
+            for (int g = 0; g < m_GroupButtons.Length; g++)
+            {
+                var found = menuPanel.Find(TunnelMenuGroups.k_GroupButtons[g]);
+                m_GroupButtons[g] = found != null ? found.GetComponent<Button>() : null;
+                var which = (TunnelMenuGroups.Group)(g + 1);
+                if (m_GroupButtons[g] != null)
+                    m_GroupButtons[g].onClick.AddListener(() => ToggleGroup(which));
+            }
+            if (m_MoviesButton == null && menuPanel.Find("3D Movies Button") is Transform movies)
+                m_MoviesButton = movies.GetComponent<Button>();
+            if (m_MoviesButton != null && m_MoviesLabel == null)
+                m_MoviesLabel = m_MoviesButton.GetComponentInChildren<TMP_Text>(true);
+        }
+        if (m_MovieList == null && transform.parent != null)
+            m_MovieList = transform.parent.GetComponentInChildren<TunnelMovieListMenu>(true);
+        if (m_MoviesButton != null)
+            m_MoviesButton.onClick.AddListener(() => ToggleSidePanel(SidePanel.Movies));
         if (m_MenuButton != null)
             m_MenuButton.onClick.AddListener(ToggleMenu);
         if (m_TexturesButton != null)
@@ -193,11 +236,11 @@ public class TunnelMenu : NetworkBehaviour
         if (m_SavedStatesButton != null)
             m_SavedStatesButton.onClick.AddListener(() => ToggleSidePanel(SidePanel.SavedStates));
         if (m_FigureMoves != null && m_FigureMoves.closeButton != null)
-            m_FigureMoves.closeButton.onClick.AddListener(() => SetState(isOpen, SidePanel.None));
+            m_FigureMoves.closeButton.onClick.AddListener(() => SetState(isOpen, SidePanel.None, group));
         // The appearance component toggles the chooser itself; just keep the lists out of its way.
         if (m_ColorsButton != null)
-            m_ColorsButton.onClick.AddListener(() => SetState(isOpen, SidePanel.None));
-        Apply(false, SidePanel.None);
+            m_ColorsButton.onClick.AddListener(() => SetState(isOpen, SidePanel.None, group));
+        Apply(false, SidePanel.None, TunnelMenuGroups.Group.None);
     }
 
     public override void OnNetworkSpawn()
@@ -205,7 +248,8 @@ public class TunnelMenu : NetworkBehaviour
         base.OnNetworkSpawn();
         m_Open.OnValueChanged += OnOpenChanged;
         m_Panel.OnValueChanged += OnPanelChanged;
-        Apply(m_Open.Value, m_Panel.Value);
+        m_Group.OnValueChanged += OnGroupChanged;
+        Apply(m_Open.Value, m_Panel.Value, m_Group.Value);
         if (s_Shared == null || !s_Shared.IsSpawned)
         {
             s_Shared = this;
@@ -220,6 +264,7 @@ public class TunnelMenu : NetworkBehaviour
         base.OnNetworkDespawn();
         m_Open.OnValueChanged -= OnOpenChanged;
         m_Panel.OnValueChanged -= OnPanelChanged;
+        m_Group.OnValueChanged -= OnGroupChanged;
         if (s_Shared == this)
         {
             m_Delete.OnValueChanged -= OnDeleteChanged;
@@ -320,7 +365,7 @@ public class TunnelMenu : NetworkBehaviour
         if (m_FigureMoves != null && panel != SidePanel.FigureMoves)
         {
             CloseChooser();
-            SetState(true, SidePanel.FigureMoves);
+            SetState(true, SidePanel.FigureMoves, group);
         }
     }
 
@@ -505,7 +550,16 @@ public class TunnelMenu : NetworkBehaviour
         bool open = !isOpen;
         if (!open)
             CloseChooser();
-        SetState(open, SidePanel.None);
+        SetState(open, SidePanel.None, TunnelMenuGroups.Group.None);
+    }
+
+    // A group button: shows its buttons, or hides them if they show; any list beside the menu closes.
+    void ToggleGroup(TunnelMenuGroups.Group which)
+    {
+        var next = group == which ? TunnelMenuGroups.Group.None : which;
+        Debug.Log($"[TS Menu] {(next == TunnelMenuGroups.Group.None ? $"{which} group closed" : $"{next} group opened")}");
+        CloseChooser();
+        SetState(true, SidePanel.None, next);
     }
 
     void ToggleTextures() => ToggleSidePanel(SidePanel.Textures);
@@ -517,7 +571,7 @@ public class TunnelMenu : NetworkBehaviour
         bool show = panel != side;
         if (show)
             CloseChooser();
-        SetState(true, show ? side : SidePanel.None);
+        SetState(true, show ? side : SidePanel.None, group);
     }
 
     // Only the player who pressed a button does this: the chooser shares its own open state.
@@ -527,41 +581,54 @@ public class TunnelMenu : NetworkBehaviour
             m_Appearance.SetChooserOpen(false);
     }
 
-    void SetState(bool open, SidePanel side)
+    void SetState(bool open, SidePanel side, TunnelMenuGroups.Group showGroup)
     {
         if (!open)
+        {
             side = SidePanel.None;
+            showGroup = TunnelMenuGroups.Group.None;
+        }
         if (IsSpawned)
         {
-            SetStateRpc(open, side);
+            SetStateRpc(open, side, showGroup);
         }
         else
         {
             m_LocalOpen = open;
             m_LocalPanel = side;
-            Apply(open, side);
+            m_LocalGroup = showGroup;
+            Apply(open, side, showGroup);
         }
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    void SetStateRpc(bool open, SidePanel side)
+    void SetStateRpc(bool open, SidePanel side, TunnelMenuGroups.Group showGroup)
     {
         m_Open.Value = open;
         m_Panel.Value = open ? side : SidePanel.None;
+        m_Group.Value = open ? showGroup : TunnelMenuGroups.Group.None;
     }
 
-    void OnOpenChanged(bool previous, bool current) => Apply(current, m_Panel.Value);
+    void OnOpenChanged(bool previous, bool current) => Apply(current, m_Panel.Value, m_Group.Value);
 
-    void OnPanelChanged(SidePanel previous, SidePanel current) => Apply(m_Open.Value, current);
+    void OnPanelChanged(SidePanel previous, SidePanel current) => Apply(m_Open.Value, current, m_Group.Value);
 
-    void Apply(bool open, SidePanel side)
+    void OnGroupChanged(TunnelMenuGroups.Group previous, TunnelMenuGroups.Group current) => Apply(m_Open.Value, m_Panel.Value, current);
+
+    void Apply(bool open, SidePanel side, TunnelMenuGroups.Group showGroup)
     {
         if (!open)
+        {
             side = SidePanel.None;
-        if (m_Shown == side && m_ShownOpen == open)
+            showGroup = TunnelMenuGroups.Group.None;
+        }
+        if (m_Shown == side && m_ShownOpen == open && m_ShownGroup == showGroup)
             return;
         m_Shown = side;
         m_ShownOpen = open;
+        if (m_ShownGroup != showGroup && m_MenuPanel != null)
+            TunnelMenuGroups.Arrange(m_MenuPanel.transform, showGroup);
+        m_ShownGroup = showGroup;
 
         if (m_MenuPanel != null)
             m_MenuPanel.SetActive(open);
@@ -574,6 +641,15 @@ public class TunnelMenu : NetworkBehaviour
         ShowSavedStates(side == SidePanel.SavedStates);
         if (m_FigureMoves != null)
             m_FigureMoves.ShowList(side == SidePanel.FigureMoves);
+        ShowMovies(side == SidePanel.Movies);
+    }
+
+    void ShowMovies(bool show)
+    {
+        if (m_MovieList != null)
+            m_MovieList.ShowList(show);
+        if (m_MoviesLabel != null)
+            m_MoviesLabel.text = show ? "Hide 3D movies" : "3D movies";
     }
 
     void ShowSavedStates(bool show)

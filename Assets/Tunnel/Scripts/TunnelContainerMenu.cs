@@ -385,14 +385,52 @@ public class TunnelContainerMenu : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     void SpawnContainerRpc(TunnelContainer.Shape shape) => SpawnContainer(shape);
 
-    void SpawnContainer(TunnelContainer.Shape shape)
+    /// <summary>
+    /// For the 3D movies list: puts a box in the tunnel for everyone, beside that list, with this movie chosen and
+    /// its menu showing, ready for Start (as placing a box and choosing the movie on its menu would).
+    /// </summary>
+    public void PlaceWithMovie(MovieDefinition movie)
+    {
+        if (movie == null)
+            return;
+        Debug.Log($"[Containers] placing a box for the 3D movie {movie.name} ({(IsSpawned ? (IsServer ? "for everyone" : "asking the host") : "not connected, here only")})");
+        if (IsSpawned)
+            PlaceWithMovieRpc(movie.ToEntry());
+        else
+            PlaceWithMovieHere(movie);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void PlaceWithMovieRpc(MovieEntry movie) => PlaceWithMovieHere(movie.ToDefinition());
+
+    // On the host (or here, not connected): beside this segment's 3D movies list, which stands in the same place on
+    // every headset.
+    void PlaceWithMovieHere(MovieDefinition movie)
+    {
+        var movieList = m_ListPanel != null && m_ListPanel.transform.parent != null
+            ? m_ListPanel.transform.parent.GetComponentInChildren<TunnelMovieListMenu>(true) : null;
+        var container = SpawnContainer(TunnelContainer.Shape.Box, movieList != null ? (RectTransform)movieList.transform : null);
+        var movieControls = container != null ? container.GetComponent<TunnelMovie>() : null;
+        if (movieControls == null)
+        {
+            Debug.LogWarning($"[Containers] the box for {movie.name} has no 3D movie to choose");
+            return;
+        }
+        movieControls.SetMovie(movie);
+        movieControls.SetControls(true);
+    }
+
+    GameObject SpawnContainer(TunnelContainer.Shape shape) => SpawnContainer(shape, null);
+
+    // Beside this list (the Containers list), or beside another list of the same segment.
+    GameObject SpawnContainer(TunnelContainer.Shape shape, RectTransform besideList)
     {
         var prefab = shape == TunnelContainer.Shape.SplatBox ? m_SplatBoxPrefab
             : m_Prefabs == null ? null : shape == TunnelContainer.Shape.Box ? m_Prefabs.containerBox : m_Prefabs.containerSphere;
         if (prefab == null || m_Geometry == null)
         {
             Debug.LogWarning($"[Containers] no {ShapeName(shape)} to place (run Tunnel > Containers > Build Containers)");
-            return;
+            return null;
         }
 
         // Placed before it wakes up, as the molecules are (its network transform takes its pose when it's created).
@@ -402,7 +440,8 @@ public class TunnelContainerMenu : NetworkBehaviour
         container.transform.rotation = m_Geometry.transform.rotation;
         var size = prefab.transform.localScale;
         float radius = shape != TunnelContainer.Shape.Sphere ? size.magnitude * 0.5f : Mathf.Max(size.x, Mathf.Max(size.y, size.z)) * 0.5f;
-        container.transform.position = TunnelMoleculeMenu.PlaceBesideList(m_Geometry, (RectTransform)m_ListPanel.transform, container, radius, m_GapFromList, m_GapFromWall);
+        var listRect = besideList != null ? besideList : (RectTransform)m_ListPanel.transform;
+        container.transform.position = TunnelMoleculeMenu.PlaceBesideList(m_Geometry, listRect, container, radius, m_GapFromList, m_GapFromWall);
         if (shape == TunnelContainer.Shape.SplatBox)
         {
             // Its splat's side (+Z) toward the middle of the tunnel, upright.
@@ -418,6 +457,7 @@ public class TunnelContainerMenu : NetworkBehaviour
 
         if (IsSpawned && container.TryGetComponent(out NetworkObject networkObject))
             networkObject.Spawn(true);
+        return container;
     }
 
     /// <summary>
