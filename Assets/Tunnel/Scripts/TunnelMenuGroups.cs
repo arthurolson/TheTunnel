@@ -31,7 +31,7 @@ public static class TunnelMenuGroups
     public static readonly string[][] k_Members =
     {
         new[] { "Colors Button", "Textures Button", "Add Segment Button", "Remove Segment Button", "Align Button" },
-        new[] { "Molecules Button", "Containers Button", "3D Movies Button", "Signage Button", "Paint Button", "New Figure Button", "New Browser Button", "New Viewer Button" },
+        new[] { "Molecules Button", "Containers Button", "3D Movies Button", "Panels Button", "Signage Button", "Paint Button", "New Figure Button", "New Browser Button", "New Viewer Button" },
         new[] { "Saved States Button", "Delete Button", "Clear All Button" },
     };
 

@@ -471,27 +471,134 @@ public class TunnelSaveStateMenu : NetworkBehaviour
         if (segment < 0 || segment >= segments.Count)
             return false;
         // The TS Menu's wall (where this list is now), clear of its TS Menu button.
-        var frame = segments[segment].transform;
-        // The TS Menu is under this segment's root, where this sits (or above it, in older layouts).
-        var tsMenu = GetComponentInChildren<TunnelMenu>(true);
-        if (tsMenu == null)
-            tsMenu = GetComponentInParent<TunnelMenu>(true);
-        bool rightWall = tsMenu != null ? !tsMenu.onLeftWall : frame.InverseTransformPoint(transform.position).x > 0f;
-        Rect? keepClear = null;
-        if (tsMenu != null && tsMenu.menuButton != null)
-        {
-            var corners = new Vector3[4];
-            tsMenu.menuButton.GetWorldCorners(corners);
-            var local = corners.Select(c => frame.InverseTransformPoint(c)).ToArray();
-            float zMin = local.Min(c => c.z), zMax = local.Max(c => c.z), yMin = local.Min(c => c.y), yMax = local.Max(c => c.y);
-            keepClear = Rect.MinMaxRect(zMin - 0.03f, yMin - 0.03f, zMax + 0.03f, yMax + 0.03f);
-        }
+        bool rightWall = MenuWall(segment);
+        var keepClear = MenuButtonRect(segment);
         var part = MovieContexts.Place(context, segment, rightWall, segments[segment].length, keepClear);
         return TunnelSaveState.PutOnWall(part, segment, rightWall, prefabs, report =>
         {
             var menu = this != null && isActiveAndEnabled ? this : s_Menus.FirstOrDefault(m => m != null && m.isActiveAndEnabled);
             menu?.HudRpcOrLocal(report);
         });
+    }
+
+    // The TS Menu in this segment: under its root, where this sits (or above it, in older layouts).
+    TunnelMenu SegmentMenu()
+    {
+        var tsMenu = GetComponentInChildren<TunnelMenu>(true);
+        return tsMenu != null ? tsMenu : GetComponentInParent<TunnelMenu>(true);
+    }
+
+    // The wall the TS Menu is on in this segment: true for the right.
+    bool MenuWall(int segment)
+    {
+        var tsMenu = SegmentMenu();
+        if (tsMenu != null)
+            return !tsMenu.onLeftWall;
+        var frame = TunnelSaveState.Segments()[segment].transform;
+        return frame.InverseTransformPoint(transform.position).x > 0f;
+    }
+
+    /// <summary>
+    /// The TS Menu button of a segment as a part of either wall to keep clear, in the segment's frame (x along the tunnel,
+    /// y up), or null. The button on the menu's wall and the one on the other wall are mirror images across the tunnel,
+    /// so it is the same on both walls.
+    /// </summary>
+    public static Rect? MenuButtonRect(int segment)
+    {
+        var segments = TunnelSaveState.Segments();
+        if (segment < 0 || segment >= segments.Count)
+            return null;
+        var frame = segments[segment].transform;
+        var tsMenu = FindObjectsByType<TunnelMenu>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .FirstOrDefault(m => m != null && m.menuButton != null && TunnelSaveState.SegmentIndexOf(m.menuButton.position) == segment);
+        if (tsMenu == null)
+            return null;
+        var corners = new Vector3[4];
+        tsMenu.menuButton.GetWorldCorners(corners);
+        var local = corners.Select(c => frame.InverseTransformPoint(c)).ToArray();
+        float zMin = local.Min(c => c.z), zMax = local.Max(c => c.z), yMin = local.Min(c => c.y), yMax = local.Max(c => c.y);
+        return Rect.MinMaxRect(zMin - 0.03f, yMin - 0.03f, zMax + 0.03f, yMax + 0.03f);
+    }
+
+    #endregion
+
+    #region Panels
+
+    /// <summary>
+    /// Puts a panel (see <see cref="TunnelPanels"/>) at its first stage on the wall the TS Menu is on in this segment,
+    /// for everyone, taking away what is on that wall first. Asks the host when connected; works here when not.
+    /// </summary>
+    public void PutPanelOnWall(string panelId)
+    {
+        Debug.Log($"[Panel] put up {panelId}: {(IsSpawned ? (IsServer ? "for everyone" : "asking the host") : "not connected, here only")}");
+        if (IsSpawned)
+            PutPanelOnWallRpc(panelId);
+        else
+            PutPanelOnWallHere(panelId);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void PutPanelOnWallRpc(string panelId) => PutPanelOnWallHere(panelId);
+
+    /// <summary>On the host (or here when not connected): see <see cref="PutPanelOnWall"/>. False if it can't now.</summary>
+    public bool PutPanelOnWallHere(string panelId)
+    {
+        var panel = TunnelPanels.For(panelId);
+        if (panel == null)
+        {
+            ShareStatus("There's no such panel.");
+            return false;
+        }
+        if (TunnelSaveState.busy || m_Fetching)
+        {
+            ShareStatus("A saved state is being put back: wait for it to finish.");
+            return false;
+        }
+        int segment = TunnelSaveState.SegmentIndexOf(transform.position);
+        var segments = TunnelSaveState.Segments();
+        if (segment < 0 || segment >= segments.Count)
+            return false;
+        bool rightWall = MenuWall(segment);
+        var part = TunnelPanels.Place(panel, 0, segment, rightWall, segments[segment].length, MenuButtonRect(segment), true);
+        return TunnelSaveState.PutOnWall(part, segment, rightWall, prefabs, report =>
+        {
+            var menu = this != null && isActiveAndEnabled ? this : s_Menus.FirstOrDefault(m => m != null && m.isActiveAndEnabled);
+            menu?.HudRpcOrLocal(report);
+        });
+    }
+
+    /// <summary>
+    /// On the host (or here when not connected): a panel's button sign, at <paramref name="where"/>, was pressed. Takes
+    /// away that panel's stage things on the button's wall (its box and the molecules in it, its stage sign and buttons)
+    /// and puts the stage the button goes to in their place; the slides and the title stay as they are.
+    /// </summary>
+    public static bool PanelButtonPressed(string action, Vector3 where)
+    {
+        if (!TunnelPanels.Parse(action, out string id, out int stage) || stage < 0)
+            return false;
+        var panel = TunnelPanels.For(id);
+        var menu = s_Menus.FirstOrDefault(m => m != null && m.isActiveAndEnabled) ?? s_Menus.FirstOrDefault(m => m != null);
+        if (panel == null || menu == null)
+        {
+            Debug.LogWarning($"[Panel] can't change {id} to stage {stage + 1}: {(panel == null ? "no such panel" : "no Saved states menu in the tunnel")}");
+            return false;
+        }
+        if (TunnelSaveState.busy || menu.m_Fetching)
+        {
+            menu.ShareStatus("A saved state is being put back: wait for it to finish.");
+            return false;
+        }
+        int segment = TunnelSaveState.SegmentIndexOf(where);
+        var segments = TunnelSaveState.Segments();
+        if (segment < 0 || segment >= segments.Count)
+            return false;
+        bool rightWall = segments[segment].transform.InverseTransformPoint(where).x > 0f;
+        var part = TunnelPanels.Place(panel, stage, segment, rightWall, segments[segment].length, MenuButtonRect(segment), false);
+        return TunnelSaveState.PutOnWall(part, segment, rightWall, menu.prefabs, report =>
+        {
+            var shown = s_Menus.FirstOrDefault(m => m != null && m.isActiveAndEnabled);
+            shown?.HudRpcOrLocal(report);
+        }, go => TunnelPanels.IsStageThing(panel, go));
     }
 
     #endregion

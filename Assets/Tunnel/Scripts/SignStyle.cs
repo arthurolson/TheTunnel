@@ -126,6 +126,8 @@ public class SignRecord
     public float padding;
     public float scale = 1f;
     public string saved;
+    [Tooltip("What pressing the sign does (see TunnelSign.action): a panel's button or stage sign; empty for a plain sign.")]
+    public string action;
 
     public static SignRecord From(string name, string text, SignStyle style, SignFontLibrary fonts, float scale) => new()
     {

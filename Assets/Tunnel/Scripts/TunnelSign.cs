@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using TMPro;
 using Unity.Collections;
@@ -79,6 +80,7 @@ public class TunnelSign : NetworkBehaviour
     readonly NetworkVariable<bool> m_SharedKeyboardOpen = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<float> m_SharedFontScroll = new(1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<FixedString512Bytes> m_SharedMessage = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    readonly NetworkVariable<FixedString128Bytes> m_SharedAction = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
     string m_LocalText = "New sign";
     SignStyle m_LocalStyle = SignStyle.Default;
@@ -88,6 +90,8 @@ public class TunnelSign : NetworkBehaviour
     bool m_LocalKeyboardOpen;
     float m_LocalFontScroll = 1f;
     string m_LocalMessage = "";
+    string m_LocalAction = "";
+    Button m_ActionButton;
 
     // This player's latest change, shown at once until the host's copy comes back with it.
     string m_PendingText;
@@ -163,6 +167,45 @@ public class TunnelSign : NetworkBehaviour
 
     public Mesh panelMesh => m_Mesh;
 
+    /// <summary>
+    /// What pressing it does, for a sign that is part of a panel (see <see cref="TunnelPanels"/>): "panel:id:stage" is a
+    /// button, the whole sign pressable, that changes the panel to that stage for everyone; "panel:id" marks a stage's
+    /// own sign, which goes when the stage changes. Empty for an ordinary sign. Kept in saved states.
+    /// </summary>
+    public string action => IsSpawned ? m_SharedAction.Value.ToString() : m_LocalAction;
+
+    /// <summary>The button over a sign whose action is a button (made when needed), or null.</summary>
+    public Button actionButton => m_ActionButton;
+
+    /// <summary>Sets what pressing it does (before it appears, or on the host).</summary>
+    public void SetAction(string value)
+    {
+        m_LocalAction = Fit(value ?? "", 120);
+        if (IsSpawned && IsServer)
+            m_SharedAction.Value = new FixedString128Bytes(m_LocalAction);
+        if (isActiveAndEnabled)
+            Apply();
+    }
+
+    /// <summary>
+    /// Pressing a button sign: changes its panel's stage for everyone (the host does it; see
+    /// <see cref="TunnelSaveStateMenu.PanelButtonPressed"/>). Works here when not connected.
+    /// </summary>
+    public void Press()
+    {
+        string pressed = action;
+        if (!TunnelPanels.IsButton(pressed))
+            return;
+        Debug.Log($"[Panel] \"{FirstLine(text)}\" pressed ({(IsSpawned ? (IsServer ? "here, the host" : "asking the host") : "not connected, here only")})");
+        if (IsSpawned)
+            PressRpc();
+        else
+            TunnelSaveStateMenu.PanelButtonPressed(pressed, transform.position);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void PressRpc() => TunnelSaveStateMenu.PanelButtonPressed(action, transform.position);
+
     void Awake()
     {
         TryGetComponent(out m_Grab);
@@ -207,12 +250,14 @@ public class TunnelSign : NetworkBehaviour
             m_SharedMenuPart.Value = (byte)m_LocalMenuPart;
             m_SharedKeyboardOpen.Value = m_LocalMenuOpen && m_LocalKeyboardOpen;
             m_SharedFontScroll.Value = m_LocalFontScroll;
+            m_SharedAction.Value = new FixedString128Bytes(m_LocalAction);
         }
         m_SharedText.OnValueChanged += OnTextChanged;
         m_SharedStyle.OnValueChanged += OnStyleChanged;
         m_SharedSaveName.OnValueChanged += OnSaveNameChanged;
         m_SharedMenuOpen.OnValueChanged += OnMenuOpenChanged;
         m_SharedMessage.OnValueChanged += OnMessageChanged;
+        m_SharedAction.OnValueChanged += OnActionChanged;
         Apply();
         SyncMenu();
         Debug.Log($"[Sign] \"{FirstLine(text)}\" appeared for everyone at {transform.position:F2}");
@@ -225,6 +270,7 @@ public class TunnelSign : NetworkBehaviour
         m_SharedSaveName.OnValueChanged -= OnSaveNameChanged;
         m_SharedMenuOpen.OnValueChanged -= OnMenuOpenChanged;
         m_SharedMessage.OnValueChanged -= OnMessageChanged;
+        m_SharedAction.OnValueChanged -= OnActionChanged;
         base.OnNetworkDespawn();
     }
 
@@ -491,7 +537,72 @@ public class TunnelSign : NetworkBehaviour
             m_Collider.center = new Vector3(0f, 0f, k_BackZ);
         }
         PlaceEditButton();
+        PlaceActionButton();
         changed?.Invoke();
+    }
+
+    void OnActionChanged(FixedString128Bytes previous, FixedString128Bytes current) => Apply();
+
+    // A button sign: a see-through button over the whole sign (a copy of the Edit button's canvas), lit when pointed
+    // at; the whole sign is what's pressed. Made the first time the sign becomes a button, hidden if it stops being one.
+    void PlaceActionButton()
+    {
+        bool isButton = TunnelPanels.IsButton(action);
+        if (!isButton)
+        {
+            if (m_ActionButton != null)
+                m_ActionButton.transform.parent.gameObject.SetActive(false);
+            return;
+        }
+        if (m_ActionButton == null)
+        {
+            if (m_EditButton == null || !(m_EditButton.transform.parent is RectTransform editRoot))
+                return;
+            var copy = Instantiate(editRoot.gameObject, transform, false);
+            copy.name = "Action Button";
+            var button = copy.GetComponentsInChildren<Button>(true).FirstOrDefault();
+            if (button == null)
+            {
+                Destroy(copy);
+                return;
+            }
+            foreach (Transform child in copy.transform)
+                if (child != button.transform)
+                    Destroy(child.gameObject);
+            foreach (Transform child in button.transform)
+                Destroy(child.gameObject);
+            button.onClick = new Button.ButtonClickedEvent();
+            button.onClick.AddListener(Press);
+            var rect = (RectTransform)button.transform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            rect.localScale = Vector3.one;
+            if (button.targetGraphic is Image image)
+            {
+                image.sprite = null;
+                image.color = Color.white;
+                image.raycastTarget = true;
+            }
+            var colors = button.colors;
+            colors.normalColor = new Color(1f, 1f, 1f, 0f);
+            colors.highlightedColor = new Color(1f, 1f, 1f, 0.22f);
+            colors.selectedColor = new Color(1f, 1f, 1f, 0f);
+            colors.pressedColor = new Color(1f, 1f, 1f, 0.4f);
+            colors.colorMultiplier = 1f;
+            button.colors = colors;
+            button.transition = Selectable.Transition.ColorTint;
+            button.interactable = true;
+            m_ActionButton = button;
+        }
+        var root = (RectTransform)m_ActionButton.transform.parent;
+        root.gameObject.SetActive(true);
+        // 1000 canvas units to the meter, over the sign's face, just in front of its letters and grab box.
+        root.localScale = Vector3.one * 0.001f;
+        root.sizeDelta = m_Outer * 2000f;
+        root.localPosition = new Vector3(0f, 0f, -0.009f);
+        root.localRotation = Quaternion.identity;
     }
 
     void BuildPanel(SignStyle s)

@@ -11,10 +11,10 @@ using XRMultiplayer;
 /// <summary>
 /// The Tunnel Segment's "TS Menu" button: opens and closes the panel holding the segment's buttons in three groups
 /// (see <see cref="TunnelMenuGroups"/>): Tunnel segment (Colors, Textures, Add Segment, Remove Segment, Align to QR),
-/// Content (Molecules, Containers, 3D movies, Signage, Paint, New figure, New Browser, New Viewer) and Global ops (Saved
+/// Content (Molecules, Containers, 3D movies, Panels, Signage, Paint, New figure, New Browser, New Viewer) and Global ops (Saved
 /// states, Delete, Clear all). The menu opens with only the three group buttons; pressing one shows its buttons under it
 /// and closes any other group. The colour chooser, the texture list, the molecule list, the container list, the 3D movies
-/// list, the signage list and the saved states list open beside it, one at a time; changing group or closing the menu
+/// list, the Panels list, the signage list and the saved states list open beside it, one at a time; changing group or closing the menu
 /// also closes them. Everyone sees
 /// the same menu: whoever presses a button opens or closes it for all players (the colour chooser shares itself the
 /// same way). Works locally when not connected.
@@ -32,7 +32,7 @@ using XRMultiplayer;
 /// Each side wall has a TS Menu button: the menu itself is on one wall at a time (the right wall when the app starts),
 /// and the other wall's button brings it across, mirrored, and opens it, for everyone. What the menu's Content buttons
 /// put up goes on the wall the menu is on (the lists place things beside themselves; a 3D movie's wall setup goes on
-/// the menu's wall, clear of its TS Menu button).
+/// the menu's wall, clear of its TS Menu button, and so does a panel from the Panels list: see <see cref="TunnelPanels"/>).
 /// </summary>
 public class TunnelMenu : NetworkBehaviour
 {
@@ -46,6 +46,7 @@ public class TunnelMenu : NetworkBehaviour
         SavedStates,
         FigureMoves,
         Movies,
+        Panels,
     }
 
     [SerializeField]
@@ -162,6 +163,16 @@ public class TunnelMenu : NetworkBehaviour
     TunnelMovieListMenu m_MovieList;
 
     [SerializeField]
+    [Tooltip("The Panels button and list (made by Tunnel > Menu > Build Menu Groups; found by name if empty).")]
+    Button m_PanelsButton;
+
+    [SerializeField]
+    TMP_Text m_PanelsLabel;
+
+    [SerializeField]
+    TunnelPanelListMenu m_PanelList;
+
+    [SerializeField]
     [Tooltip("The TS Menu button on the other side wall, outside this panel (made by Tunnel > Menu > Build Menu Groups): brings the menu to that wall.")]
     Button m_OtherWallButton;
 
@@ -246,11 +257,19 @@ public class TunnelMenu : NetworkBehaviour
                 m_MoviesButton = movies.GetComponent<Button>();
             if (m_MoviesButton != null && m_MoviesLabel == null)
                 m_MoviesLabel = m_MoviesButton.GetComponentInChildren<TMP_Text>(true);
+            if (m_PanelsButton == null && menuPanel.Find("Panels Button") is Transform panels)
+                m_PanelsButton = panels.GetComponent<Button>();
+            if (m_PanelsButton != null && m_PanelsLabel == null)
+                m_PanelsLabel = m_PanelsButton.GetComponentInChildren<TMP_Text>(true);
         }
         if (m_MovieList == null && transform.parent != null)
             m_MovieList = transform.parent.GetComponentInChildren<TunnelMovieListMenu>(true);
         if (m_MoviesButton != null)
             m_MoviesButton.onClick.AddListener(() => ToggleSidePanel(SidePanel.Movies));
+        if (m_PanelList == null && transform.parent != null)
+            m_PanelList = transform.parent.GetComponentInChildren<TunnelPanelListMenu>(true);
+        if (m_PanelsButton != null)
+            m_PanelsButton.onClick.AddListener(() => ToggleSidePanel(SidePanel.Panels));
         if (m_MenuButton != null)
             m_MenuButton.onClick.AddListener(ToggleMenu);
         if (m_TexturesButton != null)
@@ -679,6 +698,15 @@ public class TunnelMenu : NetworkBehaviour
         if (m_FigureMoves != null)
             m_FigureMoves.ShowList(side == SidePanel.FigureMoves);
         ShowMovies(side == SidePanel.Movies);
+        ShowPanels(side == SidePanel.Panels);
+    }
+
+    void ShowPanels(bool show)
+    {
+        if (m_PanelList != null)
+            m_PanelList.ShowList(show);
+        if (m_PanelsLabel != null)
+            m_PanelsLabel.text = show ? "Hide Panels" : "Panels";
     }
 
     void ShowMovies(bool show)

@@ -279,11 +279,9 @@ public class TunnelSaveState : MonoBehaviour
         {
             if (sign == null || !sign.gameObject.activeInHierarchy)
                 continue;
-            state.signs.Add(new PlacedSign
-            {
-                at = Place(segments, sign.transform),
-                record = SignRecord.From(sign.saveName, sign.text, sign.style, sign.fonts, sign.transform.localScale.x),
-            });
+            var record = SignRecord.From(sign.saveName, sign.text, sign.style, sign.fonts, sign.transform.localScale.x);
+            record.action = sign.action;
+            state.signs.Add(new PlacedSign { at = Place(segments, sign.transform), record = record });
         }
 
         foreach (var palette in TunnelPalette.all)
@@ -592,14 +590,15 @@ public class TunnelSaveState : MonoBehaviour
     /// first takes away the boxes, Viewers, browsers and signs on that wall of that segment (and the molecules in those
     /// boxes), then makes the setup's boxes, Viewers and signs. The rest of the tunnel stays as it is. Every thing in
     /// <paramref name="part"/> is already placed in <paramref name="segment"/>'s frame (see <see cref="MovieContexts"/>).
-    /// False if a state is being put back now.
+    /// False if a state is being put back now. With <paramref name="take"/>, only the things on that wall it picks are
+    /// taken away (a panel changing stage leaves its slides and title as they are; see <see cref="TunnelPanels"/>).
     /// </summary>
-    public static bool PutOnWall(TunnelSavedState part, int segment, bool rightWall, Prefabs prefabs, Action<string> done)
+    public static bool PutOnWall(TunnelSavedState part, int segment, bool rightWall, Prefabs prefabs, Action<string> done, Func<GameObject, bool> take = null)
     {
         if (part == null || busy)
             return false;
         busy = true;
-        Run(Guarded(runner.PutOnWallRoutine(part, segment, rightWall, prefabs, done), done));
+        Run(Guarded(runner.PutOnWallRoutine(part, segment, rightWall, prefabs, done, take), done));
         return true;
     }
 
@@ -635,7 +634,7 @@ public class TunnelSaveState : MonoBehaviour
         return result;
     }
 
-    IEnumerator PutOnWallRoutine(TunnelSavedState part, int segment, bool rightWall, Prefabs prefabs, Action<string> done)
+    IEnumerator PutOnWallRoutine(TunnelSavedState part, int segment, bool rightWall, Prefabs prefabs, Action<string> done, Func<GameObject, bool> take)
     {
         string wall = rightWall ? "right" : "left";
         var segments = Segments();
@@ -645,6 +644,8 @@ public class TunnelSaveState : MonoBehaviour
             yield break;
         }
         var taken = OnWall(segment, rightWall);
+        if (take != null)
+            taken = taken.Where(take).ToList();
         var boxes = taken.Select(go => go.GetComponentInChildren<TunnelContainer>(true)).Where(c => c != null).ToList();
         int inBoxes = 0;
         if (boxes.Count > 0)
@@ -955,6 +956,7 @@ public class TunnelSaveState : MonoBehaviour
         var instance = Prepare(prefabs.sign.gameObject, WorldPose(segments, saved.at), saved.at.scale, out var holder);
         var sign = instance.GetComponent<TunnelSign>();
         sign.Configure(r.text, r.ToStyle(sign.fonts), r.name, r.scale > 0f ? r.scale : saved.at.scale.x, ulong.MaxValue);
+        sign.SetAction(r.action);
         Release(instance, holder);
         return sign;
     }

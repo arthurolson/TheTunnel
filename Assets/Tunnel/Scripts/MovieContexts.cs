@@ -58,6 +58,17 @@ public static class MovieContexts
 
     const string k_Resource = "MovieContexts";
     static Dictionary<string, Context> s_Contexts;
+    static TunnelSavedState s_Reference;
+
+    /// <summary>The reference state itself (the tunnel as it ships, its movies' walls), or null if there is none in the app. Panels are made from it (see <see cref="TunnelPanels"/>).</summary>
+    public static TunnelSavedState reference
+    {
+        get
+        {
+            Load();
+            return s_Reference;
+        }
+    }
 
     /// <summary>Room kept along the wall beside each box (meters): its menu on its left, its play buttons on its right.</summary>
     public const float k_MenuRoom = 0.3f, k_ButtonsRoom = 0.08f;
@@ -89,7 +100,12 @@ public static class MovieContexts
     }
 
     /// <summary>Reads the reference state again (after the Editor sets a new one).</summary>
-    public static void Reload() => s_Contexts = null;
+    public static void Reload()
+    {
+        s_Contexts = null;
+        s_Reference = null;
+        TunnelPanels.Reload();
+    }
 
     static void Load()
     {
@@ -105,6 +121,7 @@ public static class MovieContexts
             return;
         }
         source = state.name;
+        s_Reference = state;
         s_Contexts = Make(state);
         Debug.Log($"[Movie] movie wall setups from \"{state.name}\": " +
             string.Join("; ", s_Contexts.Values.Select(c => $"{c.movieName} (segment {c.homeSegment + 1}{(c.partner != null ? $", with {c.partner}" : "")})")));
@@ -328,9 +345,9 @@ public static class MovieContexts
 
     /// <summary>
     /// Leaves the things where they are if they fit along the wall; else lays them out in a row (see the class notes).
-    /// <paramref name="how"/> says which.
+    /// <paramref name="how"/> says which. Used for panels too (see <see cref="TunnelPanels"/>).
     /// </summary>
-    static void Fit(TunnelSavedState part, bool rightWall, float length, Rect? keepClear, out string how)
+    public static void Fit(TunnelSavedState part, bool rightWall, float length, Rect? keepClear, out string how)
     {
         var blocks = Blocks(part, rightWall);
         if (Fits(blocks, length, keepClear))
