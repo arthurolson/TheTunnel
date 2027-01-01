@@ -18,13 +18,13 @@ using Binder = TunnelRibosome.Binder;
 /// the first four fast primary binders, the body's proteins before any of the head's (5' to 3'), and the clock's
 /// landings in that order;</item>
 /// <item>choosing it shows the 16S rRNA, its pieces apart, and all twenty proteins swimming free round it, clear of it,
-/// all inside the box, named, and brings out its menu with three sliders;</item>
+/// all inside the box, named, and brings out its menu with its Step slider (Speed and Turn are on the box);</item>
 /// <item>Step: that many proteins land, in order, coloured by class, inside the box, each on the rRNA it holds and
 /// pulling it in, so their domains close up and the head stays apart, while the rest swim on; stepping back sends the
 /// last ones back to the swim;</item>
-/// <item>Start goes through the steps by itself, faster at a higher Speed; at the last step every protein is in its
+/// <item>Start goes on from the step set by the slider, through the steps by itself, faster at a higher Speed; at the last step every protein is in its
 /// place in the finished subunit and every domain folded, and the menu says it is complete;</item>
-/// <item>the check row hides and shows the names; Turn turns it round; Play again goes back to the start;</item>
+/// <item>the check row hides and shows the names; the Turn slider on the box turns it round; Play again goes back to the start;</item>
 /// <item>choosing another movie takes it all away; in a session the step is shared from the host.</item>
 /// </list>
 /// Runs from Tunnel > Movie > Test Ribosome Assembly (in Play mode); logs PASS or FAIL with the tag [Ribosome].
@@ -259,13 +259,13 @@ static class RibosomeEditorTests
         Check(Labels().Contains("■  Proteins' names") && Labels().Contains("Step 0 of 20"), on + "the check row reads Proteins' names, on; the menu says step 0");
         var menu = panel != null ? panel.transform.Find("Ribosome Menu") : null;
         var sliders = menu != null ? menu.GetComponentsInChildren<UnityEngine.UI.Slider>(true) : new UnityEngine.UI.Slider[0];
-        Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 3 && sliders.All(x => x.interactable)
-            && Mathf.Approximately(sliders[0].maxValue, TunnelRibosome.steps), on + $"its menu is out with {sliders.Length} sliders, Step up to {TunnelRibosome.steps}");
+        Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 1 && sliders.All(x => x.interactable)
+            && Mathf.Approximately(sliders[0].maxValue, TunnelRibosome.steps), on + $"its menu is out with {sliders.Length} slider, Step up to {TunnelRibosome.steps}");
         Check(new[] { "Click Menu", "Piezo Menu", "Transthyretin Menu" }.All(n => panel == null || panel.transform.Find(n) == null || !panel.transform.Find(n).gameObject.activeInHierarchy),
             on + "the Click, Piezo and Transthyretin menus are not");
 
         // Five steps by the slider.
-        if (sliders.Length == 3)
+        if (sliders.Length == 1)
             sliders[0].value = 5f;
         else
             ribosome.Set(Setting.Step, 5);
@@ -310,13 +310,13 @@ static class RibosomeEditorTests
         Check(ribosome.shownBound == 3 && ribosome.shownCount.proteins == 20 && ribosome.ShownIn(order[2]) >= 1f, on + "stepping back to 3 sends the last two back to the swim");
         Check(ribosome.ShownDomain(1) == (0f, false) && ribosome.ShownDomain(3) == (1f, true), on + "and the platform fades out with S8; the 3' minor domain stays with S20");
 
-        // Start goes through the steps by itself.
+        // Start goes on from the step the slider set, through the steps by itself.
         ribosome.Set(Setting.Speed, 100);
         movie.StartMovie();
         yield return Frames(2);
-        Check(movie.state == TunnelMovie.State.Playing && ribosome.step == 0, on + $"Start: back to the start, playing ({movie.message})");
-        yield return Until(() => ribosome.step >= 2, 6f);
-        Check(ribosome.step >= 2, on + $"it goes on by itself: step {ribosome.step} after a few seconds at 100%");
+        Check(movie.state == TunnelMovie.State.Playing && ribosome.step == 3, on + $"Start: goes on from step 3, playing ({movie.message})");
+        yield return Until(() => ribosome.step >= 5, 15f);
+        Check(ribosome.step >= 5, on + $"it goes on by itself: step {ribosome.step} after a few seconds at 100%");
 
         // The end, by the slider.
         ribosome.Set(Setting.Step, TunnelRibosome.steps);
@@ -346,8 +346,13 @@ static class RibosomeEditorTests
         Check(!ribosome.namesShown && ribosome.shownCount == (20, 0), on + "the check row off hides the names");
         movie.SetShowSites(true);
         var turnBefore = root.rotation;
-        ribosome.Set(Setting.Turn, 90);
+        var turnSlider = panel != null && panel.transport != null ? panel.transport.turnSlider : null;
+        if (turnSlider != null)
+            turnSlider.value = 90f; // the Turn slider on the box
+        else
+            ribosome.Set(Setting.Turn, 90);
         yield return Until(() => Quaternion.Angle(root.rotation, turnBefore) > 89f, 3f);
+        Check(turnSlider != null && ribosome.Get(Setting.Turn) == 90, on + "the Turn slider on the box sets Turn");
         Check(Quaternion.Angle(root.rotation, turnBefore) > 89f && Quaternion.Angle(root.rotation, turnBefore) < 91f, on + "Turn 90 turns it round by 90°");
 
         if (shared)

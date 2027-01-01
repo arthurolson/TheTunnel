@@ -12,7 +12,7 @@ using Setting = TunnelTransthyretin.Setting;
 /// <see cref="MovieDefinition.TafamidisTransthyretin"/>) in the Editor, not connected or with this Editor hosting:
 /// <list type="bullet">
 /// <item>it is the tenth built-in movie, and the Box and Sphere containers carry it with its meshes;</item>
-/// <item>choosing it turns tafamidis off (the check row says so), brings out its menu with four sliders, and shows
+/// <item>choosing it turns tafamidis off (the check row says so), brings out its menu with three sliders (Speed is on the box), and shows
 /// transthyretin and a short piece of amyloid before Start; the graph stands above the box;</item>
 /// <item>Start: a transthyretin falls apart into two pairs, four copies, four misfolded ones, and the amyloid grows by
 /// four, each step fading into the next; a new transthyretin takes its place; everything stays inside the box;</item>
@@ -163,7 +163,7 @@ static class TransthyretinEditorTests
         Check(Labels().Contains("□  Tafamidis"), on + "the check row reads Tafamidis, off");
         var menu = panel != null ? panel.transform.Find("Transthyretin Menu") : null;
         var sliders = menu != null ? menu.GetComponentsInChildren<UnityEngine.UI.Slider>(true) : new UnityEngine.UI.Slider[0];
-        Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 4 && sliders.All(x => x.interactable), on + $"its menu is out with {sliders.Length} sliders");
+        Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 3 && sliders.All(x => x.interactable), on + $"its menu is out with {sliders.Length} sliders");
         Check(new[] { "Click Menu", "Piezo Menu" }.All(n => panel == null || panel.transform.Find(n) == null || !panel.transform.Find(n).gameObject.activeInHierarchy), on + "the Click and Piezo menus are not");
         var graph = Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Where(t => t.name.Contains("Amyloid graph")).ToArray();
         Check(graph.Length == 1 && graph[0].position.y > box.transform.position.y + 0.225f, on + "the graph stands above it");
@@ -255,7 +255,7 @@ static class TransthyretinEditorTests
         Check(ttr.Count(Kind.Drug) == 0 && ttr.held.sites == 0 && ttr.amyloid >= amyloidThen, on + "taken away, all the tafamidis goes; the amyloid stays");
 
         // The sliders, Play again, another movie.
-        if (sliders.Length == 4)
+        if (sliders.Length == 3)
         {
             sliders[0].value = 3f;
             yield return Until(() => ttr.Count(Kind.Tetramer) == 3, 3f);
@@ -273,7 +273,7 @@ static class TransthyretinEditorTests
         Check(ttr.full && ttr.amyloid == TunnelTransthyretin.k_MaxLayers, on + $"the last four fill it ({ttr.amyloid} of {TunnelTransthyretin.k_MaxLayers} copies)");
         yield return new WaitForSecondsRealtime(4f);
         Check(ttr.fallenApart == fellBy && ttr.amyloid == TunnelTransthyretin.k_MaxLayers, on + "then nothing more falls apart");
-        Check(Labels().Contains("The amyloid fills the floor. Play again"), on + "and the menu says it is full, and to play again");
+        Check(Labels().Contains("The amyloid fills the floor. Play it again"), on + "and the menu says it is full, and to play again");
         movie.PlayAgain();
         yield return Frames(3);
         Check(movie.state == TunnelMovie.State.Playing && ttr.amyloid == TunnelTransthyretin.k_Seed && ttr.fallenApart == 0 && ttr.graphPoints.before > 5 && ttr.graphPoints.now <= 2,

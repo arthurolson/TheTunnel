@@ -1753,7 +1753,7 @@ public class TunnelPiezo : NetworkBehaviour
     /// <summary>For the movie menu: a line on what to do.</summary>
     public string note => !present
         ? "The gene is silenced, as in the experiment that found it. Turn the check row on to put Piezo1 back."
-        : !filled ? "Press Start to put ions above the membrane, then press the probe down by its handle or slide Tension."
+        : !filled ? "Press ► (play, on the box's right) to put ions above the membrane, then press the probe down by its handle or slide Tension."
         : "Press the probe down into the membrane by its handle, or slide Tension: hold it and the current fades.";
 
     #endregion

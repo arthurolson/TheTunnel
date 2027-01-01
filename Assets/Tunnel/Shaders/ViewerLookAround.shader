@@ -16,6 +16,8 @@ Shader "Tunnel/ViewerLookAround"
         _Center ("Centre (world)", Vector) = (0, 0, 0, 0)
         _Front ("Facing (world)", Vector) = (0, 0, -1, 0)
         _Right ("Right as seen from the front (world)", Vector) = (1, 0, 0, 0)
+        _Flows ("Motion maps", 2DArray) = "" {}
+        _FlowRange ("Largest motion (parts of the width; 0 = no maps)", Float) = 0
     }
 
     SubShader
@@ -38,6 +40,8 @@ Shader "Tunnel/ViewerLookAround"
 
             TEXTURE2D_ARRAY(_Frames);
             SAMPLER(sampler_Frames);
+            TEXTURE2D_ARRAY(_Flows);
+            SAMPLER(sampler_linear_clamp);
 
             CBUFFER_START(UnityPerMaterial)
                 float _Count;
@@ -47,6 +51,7 @@ Shader "Tunnel/ViewerLookAround"
                 float4 _Center;
                 float4 _Front;
                 float4 _Right;
+                float _FlowRange;
             CBUFFER_END
 
             struct Attributes
@@ -97,8 +102,18 @@ Shader "Tunnel/ViewerLookAround"
                 float b = a + 1.0;
                 if (b > _Count - 0.5)
                     b = _Wrap > 0.5 ? 0.0 : a;
-                half4 p = SAMPLE_TEXTURE2D_ARRAY(_Frames, sampler_Frames, input.uv, a);
-                half4 q = SAMPLE_TEXTURE2D_ARRAY(_Frames, sampler_Frames, input.uv, b);
+                float2 uvA = input.uv, uvB = input.uv;
+                if (_FlowRange > 0.0 && b != a)
+                {
+                    // Where this pixel of the in-between picture was in picture a (t of the way back along b's motion
+                    // toward a) and is in picture b (1 - t of the way along a's motion toward b).
+                    float2 aToB = (SAMPLE_TEXTURE2D_ARRAY_LOD(_Flows, sampler_linear_clamp, input.uv, a, 0).rg * 2.0 - 1.0) * _FlowRange;
+                    float2 bToA = (SAMPLE_TEXTURE2D_ARRAY_LOD(_Flows, sampler_linear_clamp, input.uv, b, 0).ba * 2.0 - 1.0) * _FlowRange;
+                    uvA = input.uv + t * bToA;
+                    uvB = input.uv + (1.0 - t) * aToB;
+                }
+                half4 p = SAMPLE_TEXTURE2D_ARRAY(_Frames, sampler_Frames, uvA, a);
+                half4 q = SAMPLE_TEXTURE2D_ARRAY(_Frames, sampler_Frames, uvB, b);
                 // Straight alpha in the pictures: blend them premultiplied, so a clear edge doesn't darken the other.
                 half4 pp = half4(p.rgb * p.a, p.a);
                 half4 qq = half4(q.rgb * q.a, q.a);

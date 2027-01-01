@@ -43,9 +43,9 @@ static class MovieContextsBuilder
         MovieContexts.Reload();
         var all = MovieContexts.all.Values.OrderBy(c => c.homeSegment).ToList();
         Debug.Log($"[Movie] {all.Count} movie wall setups from \"{MovieContexts.source}\":\n" + string.Join("\n", all.Select(c =>
-            $"  {c.movieName}: segment {c.homeSegment + 1}, {c.note}{(c.mirrored ? " (mirrored across)" : "")}; " +
-            $"box {c.box.state.container.size.x:F2} x {c.box.state.container.size.y:F2} x {c.box.state.container.size.z:F2} m, " +
-            $"{c.panels.Count} slide Viewer{(c.panels.Count == 1 ? "" : "s")} ({string.Join(", ", c.panels.Select(p => p.slides.Count + " slides"))}), " +
-            $"{c.signs.Count} sign{(c.signs.Count == 1 ? "" : "s")}")));
+            $"  {c.movieName}: segment {c.homeSegment + 1}{(c.partner != null ? $", with {c.partner} ({(c.group.fromBothWalls ? "from both walls" : "on one wall")})" : "")}; " +
+            string.Join(", ", c.group.boxes.Select(b => $"box {b.at.scale.x:F2} x {b.at.scale.y:F2} x {b.at.scale.z:F2} m at {b.at.position.z:F2}")) + ", " +
+            $"{c.group.panels.Count} slide Viewer{(c.group.panels.Count == 1 ? "" : "s")} ({string.Join(", ", c.group.panels.Select(p => p.slides.Count + " slides"))}), " +
+            $"{c.group.signs.Count} sign{(c.group.signs.Count == 1 ? "" : "s")}")));
     }
 }

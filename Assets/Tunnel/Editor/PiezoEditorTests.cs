@@ -12,7 +12,7 @@ using Debug = UnityEngine.Debug;
 /// <item>it is the ninth built-in movie, and the Box and Sphere containers carry it with the Piezo1 mesh and its
 /// flattened blend shape;</item>
 /// <item>choosing it shows the channel, membrane, probe and recording, turns Piezo1 present on (the check row says so),
-/// brings out the Piezo menu with its four sliders and puts away the binding-site and binding-time sliders;</item>
+/// brings out the Piezo menu with its three sliders (Speed is on the box) and puts away the binding-site and binding-time sliders;</item>
 /// <item>the patch faces the container's front; Cut starts at 50% (through the pore) and its slider moves the cut plane
 /// the channel and membrane are drawn with, parallel to the front, and the recording stands above a box not in a wall;</item>
 /// <item>before Start, Tension flattens the channel and opens it, but no ions come in and no nerve signal fires;</item>
@@ -153,7 +153,7 @@ static class PiezoEditorTests
         Check(labels.Contains("Piezo1 present"), "the movie menu's check row reads Piezo1 present");
         var piezoMenu = panel != null ? panel.transform.Find("Piezo Menu") : null;
         var sliders = piezoMenu != null ? piezoMenu.GetComponentsInChildren<UnityEngine.UI.Slider>(true) : new UnityEngine.UI.Slider[0];
-        Check(piezoMenu != null && piezoMenu.gameObject.activeInHierarchy && sliders.Length == 4 && sliders.All(x => x.interactable),
+        Check(piezoMenu != null && piezoMenu.gameObject.activeInHierarchy && sliders.Length == 3 && sliders.All(x => x.interactable),
             $"the Piezo menu is out beside it with {sliders.Length} sliders");
         var clickMenu = panel != null ? panel.transform.Find("Click Menu") : null;
         Check(clickMenu == null || !clickMenu.gameObject.activeInHierarchy, "the Click menu is not");
@@ -169,22 +169,22 @@ static class PiezoEditorTests
         Check(Vector3.Dot(new Vector3(plane.x, plane.y, plane.z), -front) > 0.999f && Mathf.Abs(piezo.cutAt) < 0.5f && Mathf.Abs(CentreSide()) < 1e-3f,
             $"the cut plane faces the front and goes through the middle ({piezo.cutAt:0.0} Å, centre {CentreSide() * 1000f:0.0} mm)");
         Check(!piezo.scopeOnWall, "the recording stands above a box that is not in a wall");
-        if (sliders.Length == 4)
+        if (sliders.Length == 3)
         {
-            sliders[3].value = 0f;
+            sliders[2].value = 0f;
             yield return Frames(2);
             Check(piezo.Get(TunnelPiezo.Setting.Cut) == 0 && piezo.cutAt > 150f && CentreSide() > 0.05f,
                 $"the Cut slider at 0 moves the plane out to the front: nothing cut away ({piezo.cutAt:0} Å)");
-            sliders[3].value = 75f;
+            sliders[2].value = 75f;
             yield return Frames(2);
             Check(piezo.cutAt < -50f && CentreSide() < -0.02f, $"at 75% only the back half is left ({piezo.cutAt:0} Å)");
-            sliders[3].value = TunnelPiezo.k_DefaultCut;
+            sliders[2].value = TunnelPiezo.k_DefaultCut;
             yield return Frames(2);
         }
         Check(piezo.flatness < 0.01f && piezo.open == 0f && piezo.shownFlatWeight < 1f, $"at rest it is curved and shut ({piezo.flatness:0.00})");
 
         // The menu's slider moves the setting.
-        if (sliders.Length == 4)
+        if (sliders.Length == 3)
         {
             sliders[0].value = 100f;
             yield return Frames(2);

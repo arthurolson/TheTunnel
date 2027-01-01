@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// The Ribosome assembly movie in a container (chosen on the 3D movie menu's picker, see
+/// The Ribosome assembly movie in a container (chosen in TS Menu > Content > 3D movies, see
 /// <see cref="MovieDefinition.RibosomeAssembly"/>): the order in which the small (30S) subunit of the bacterial ribosome
 /// puts itself together, as James R. Williamson's lab at Scripps Research measured it.
 /// The 16S rRNA is a tube along its backbone, its four domains in four pale colours (the 5' domain, the body; the central
@@ -23,8 +23,9 @@ using UnityEngine.Rendering;
 /// it needs, and pulls those pieces in to their places, where they jostle less. The rates span more than a hundredfold, so
 /// the clock runs on a log scale, as slide 3's axis does: the five fastest land within seconds of each other, the slowest
 /// over a minute later. The Ribosome menu's Step slider shows the same assembly one landing at a time: how many proteins
-/// have bound, in the order of their times. Speed sets how fast the clock runs; Turn turns the subunit round to see its
-/// other side; the movie menu's check row shows or hides the names.
+/// have bound, in the order of their times; paused, or before Start, it moves the assembly back or on to that step and
+/// it stays there, and ▶ goes on from there. Speed (⏪ ⏩ on the box) sets how fast the clock runs; Turn (the slider
+/// under the box) turns the subunit round to see its other side; the movie menu's check row shows or hides the names.
 /// The order is by those times, so it follows the assembly map (no protein comes before those it needs). It is one route
 /// among the many in parallel that the lab found. The pieces apart, the order they close in, and the motion are
 /// drawings, not structures: which proteins hold which rRNA is from the finished subunit (PDB 7K00).
@@ -306,6 +307,8 @@ public class TunnelRibosome : NetworkBehaviour
     readonly List<TextMeshPro> m_Names = new();
     MaterialPropertyBlock m_Block;
     float m_ShownTurn;
+    int m_PausedAtStep = -1;                         // the step when it was paused (-1 while it isn't)
+    bool m_Scrubbed;                                 // Step has been moved since it was paused
     static readonly int k_Tint = Shader.PropertyToID("_Color");
 
     /// <summary>The movie chosen is this one: the subunit is shown here.</summary>
@@ -422,14 +425,26 @@ public class TunnelRibosome : NetworkBehaviour
         }
     }
 
-    /// <summary>On the host (or here, not connected), at Start and Play again: back to the 16S rRNA apart with every protein free, and the clock from zero.</summary>
-    public string Begin()
+    /// <summary>
+    /// On the host (or here, not connected), at Start and Play again: back to the 16S rRNA apart with every protein
+    /// free, and the clock from zero. At Start (goOn), a step set by hand before it, part way through, is kept: it goes
+    /// on from there.
+    /// </summary>
+    public string Begin(bool goOn = false)
     {
         if (!runsHere)
             return "";
-        Set(Setting.Step, 0);
+        int from = step;
+        bool keep = goOn && from > 0 && from < steps;
+        if (!keep)
+            Set(Setting.Step, 0);
         m_Clock = 0f;
         Warm();
+        if (keep)
+        {
+            Debug.Log($"[Ribosome] {name}: Start goes on from step {from}, where Step was left");
+            return $"going on from step {from} of {steps}, where Step was left: each protein after it lands when its binding rate says (slide 3), never before those it needs.";
+        }
         return $"the body alone, its rRNA apart, and its {steps} proteins free; each lands when its binding rate says (slide 3), never before those it needs, and brings in the rRNA it holds.";
     }
 
@@ -678,7 +693,7 @@ public class TunnelRibosome : NetworkBehaviour
                 m_Clock = 0f;
                 Set(Setting.Step, step + 1);
                 if (step >= steps)
-                    m_Movie.Announce("The 30S subunit is complete: all twenty proteins in place, the 16S rRNA closed up round them. Play again to watch it once more, or slide Step back.");
+                    m_Movie.Announce("The 30S subunit is complete: all twenty proteins in place, the 16S rRNA closed up round them. Play it again from the start (|◄, the top button on the box's right) to watch it once more, or slide Step back.");
             }
         }
         if (step != m_WasStep)
@@ -796,9 +811,23 @@ public class TunnelRibosome : NetworkBehaviour
     {
         if (m_Root == null && !Make())
             return;
-        float dt = m_Movie != null && m_Movie.state == TunnelMovie.State.Paused ? 0f : Mathf.Min(Time.deltaTime, 0.1f);
-        float pace = Mathf.Max(0.2f, Pace());
         int n = step;
+        // Paused, everything holds still; but Step moved while paused (by anyone) takes the proteins there, back or on,
+        // and they stay until play goes on from there. Seen from the shared step, so the same on every headset.
+        bool paused = m_Movie != null && m_Movie.state == TunnelMovie.State.Paused;
+        if (!paused)
+        {
+            m_PausedAtStep = -1;
+            m_Scrubbed = false;
+        }
+        else if (m_PausedAtStep < 0)
+            m_PausedAtStep = n;
+        else if (n != m_PausedAtStep)
+            m_Scrubbed = true;
+        float real = Mathf.Min(Time.deltaTime, 0.1f);
+        float dt = paused && !m_Scrubbed ? 0f : real;   // proteins landing and leaving, the rRNA closing and opening
+        float jostled = paused ? 0f : real;            // the random motion stays still while paused
+        float pace = Mathf.Max(0.2f, Pace());
         // Each protein comes in toward whether it has bound at this step, and once it has landed the rRNA it holds closes
         // in; going back, the rRNA opens first and then the protein leaves.
         var list = order;
@@ -823,7 +852,7 @@ public class TunnelRibosome : NetworkBehaviour
             all += Mathf.SmoothStep(0f, 1f, m_Settle[i]);
         }
         all /= k_ProteinNames.Length;
-        m_Jostle += dt * Pace();
+        m_Jostle += jostled * Pace();
 
         // The body is there from the start; each other domain fades in, still apart, as the protein that brings it flies
         // in to land (and out again if Step goes back before it).

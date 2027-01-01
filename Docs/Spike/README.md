@@ -94,27 +94,30 @@ S2 chains from residue 912 to 1146, as tubes through their Cα atoms, so a helix
 orange, the hinge (986–987) pale, the central helix CH (985–1034) blue, and below it, down to the stalk, grey. Before
 it springs, the three S1s (with their RBDs, down) sit on top, see-through, holding HR1 folded back down beside CH.
 
-- Start: S1 lets go and drifts up, fading (on a cell, ACE2 and the cell's proteases set this off). Then, native, HR1
-  swings up at the hinge and joins CH in one long helix, a turn at a time from the hinge outward, until the end of HR1
-  (912, where the fusion peptide hangs on) stands about 176 Å above the top of CH: the shape that, in a cell, throws
-  the fusion peptide into the cell's membrane. It goes off once.
+- Start: the antibody, if shown, comes in and binds an RBD (below). Then, native, HR1 swings up at the hinge and, as
+  it reaches S1 (from about 12% to 34% of its path), pushes S1 up 22 Å and off, fading away (on a cell, ACE2 and the
+  cell's proteases loosen S1 first); it joins CH in one long helix, a turn at a time from the hinge outward, until the
+  end of HR1 (912, where the fusion peptide hangs on) stands about 176 Å above the top of CH: the shape that, in a
+  cell, throws the fusion peptide into the cell's membrane. It goes off once.
 - With 2P (K986P, V987P) or HexaPro, the prolines flash magenta at the hinge, a little more than once a second, the
   balls swelling from 6 to 11 Å across as they light and the hinge's tube flashing pale with them (HexaPro's A942P, in
   HR1, too; its other three are outside the part drawn). A proline can't sit inside a helix, so the hinge can't
-  straighten (it stays bent by about 100°, against 21° once sprung): HR1 strains three times and falls back each time.
-- The antibody (on by default): once S1 has gone, one Fab arm of an IgG (1IGT, the same antibody as the other movie's),
-  drawn as its backbone, a tube through each chain's Cα as S2 is, light chain pale green and heavy chain green as in
-  the other movie, comes in over 2.2 s and binds the top of S2, residues 984–989 of the
-  first chain, just above the hinge, as it is in the first shape; Start waits for it before the spring. Native, the
-  spring pushes it off as the hinge straightens (from 3% to 30% of the way), and it drifts away, fading: the shape it
-  bound is gone. With prolines it rides through every strain and stays on. Only the Fab is drawn: a whole IgG, some
-  150 Å across, would not fit beside the spike at this scale.
+  straighten (it stays bent by about 100°, against 21° once sprung): HR1 strains three times and falls back each time,
+  barely moving (it goes only the first fifth of the held path, a few Å, the part before it would meet S1), and S1
+  stays on, with the antibody on its RBD.
+- The antibody (on by default): one Fab arm of an IgG (1IGT, the same antibody as the other movie's), drawn as its
+  backbone, a tube through each chain's Cα as S2 is, light chain pale green and heavy chain green as in the other
+  movie. At Start it comes down over 2.2 s and binds the RBD of the front copy, lying down, at the top of its
+  receptor-binding motif (the same epitope the other movie's IgGs land on); Start waits for it, and a second more,
+  before HR1 moves. Native, HR1 swinging up pushes it off with S1, up and away, fading. With prolines S1 stays on and
+  so does the antibody. Only the Fab is drawn: a whole IgG, some 150 Å across, would not fit beside the spike at this
+  scale. (Until 31.12.2026 it bound the top of S2, once S1 had gone.)
 - The **Spring menu**: Prolines (none, 2P, HexaPro; each change makes a fresh spike, S1 back on), Spring (0 to 100%:
   how far along it is, by hand; with prolines, how hard HR1 pushes), Speed (10 to 100%; 50) and Turn (-180° to 180°),
   and the Antibody button (shown or not). The check row shows the parts' names (S1, HR1, the hinge, the central helix,
   912, the antibody).
-- Shared: the settings, the antibody shown, how far S1 has gone, how far the antibody has come in and how far along
-  the spring is; the host runs Start's program and every headset eases to it. Not connected, this headset runs it.
+- Shared: the settings, the antibody shown, how far the antibody has come in and how far along the spring is (how far
+  S1 has been pushed off follows from it); the host runs Start's program and every headset eases to it. Not connected, this headset runs it.
 - Drawn as large as fits at every point and turn: 2.6 mm per Å in the 45 × 70 cm box (the sprung spike, about
   250 Å from its foot to the end of HR1, stands some 65 cm tall), 1.5 mm per Å in a 45 cm Sphere.
 
@@ -131,16 +134,22 @@ it springs, the three S1s (with their RBDs, down) sit on top, see-through, holdi
   the held path, in which residues 980–992 keep their prefusion shape and the rest gets only a fifth of the way.
 - What is left out: residues 686–911 (the fusion peptide and the region before HR1, not in 6XRA), and HR2, which in
   a cell folds back along the long helix afterwards to pull the two membranes together. The speed is for watching.
-- The antibody is drawn, not taken from a structure of an antibody bound there: an antibody that binds only the first
-  shape of S2's top stands for the many that know only the prefusion spike. Where it sits was chosen by fab_place.py
-  (from 1IGT and the two paths): its loops' tubes 5.5 Å from the nearest Cα of residues 978–1006, leaning 20° from
-  straight up toward the front, turned so it stays clear of every chain through all 21 held frames, and inside the box and the Sphere.
+- The antibody is drawn, not taken from a structure of an antibody bound there: an antibody on the RBD stands for the
+  many that know the prefusion spike. Where it sits was chosen by rbd_fab_place.py (from 6XKL, 1IGT and the two
+  paths): on the front copy's RBD (copy 2), its tip 6 Å inside the epitope point so its loops' tubes come about 4.5 Å
+  from the RBD's atoms, leaning 20° from the epitope's way out, turned so it touches no other atom of S1 or the RBDs
+  and no Cα of S2 as it strains, and inside the box and the Sphere as it comes in (from 20 Å above) and as it is
+  pushed off (22 Å up and 8 Å out).
+- How far S1 is pushed off is drawn from the spring, not measured: it goes as HR1 reaches where S1 sits
+  (rbd_fab_place.py's numbers: HR1 first comes within 4 Å of S1's atoms at about 15–20% of its path).
 
 ## Files
 
 - spike_meshes.py: the shapes, from 6XKL, 6XRA and 1IGT (surfaces through ../Transthyretin/make_meshes.py), to
   spike_meshes.bin, the Fab arm included.
-- fab_place.py: finds where the spring movie's antibody sits (the numbers in TunnelSpring's k_Fab constants). The PDB files are downloaded from RCSB; they are not kept here.
+- rbd_fab_place.py: finds where the spring movie's antibody sits on the RBD (the numbers in TunnelSpring's k_Fab
+  constants, since 31.12.2026). fab_place.py found its earlier place, on top of S2. The PDB files are downloaded from
+  RCSB; they are not kept here.
 - spike_images.py: the five slides (uses ../Transthyretin/ttr_images.py), written as PNGs here and copied to
   Assets/StreamingAssets/Viewer/Images, with entries in its index.json.
 - spring_path.py: the spring's two paths, from 6XKL and 6XRA, to spring_path.bin (copied by Build Spike to

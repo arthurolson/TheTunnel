@@ -29,6 +29,10 @@ using XRMultiplayer;
 /// everything placed in the tunnel that isn't on a tunnel wall (see <see cref="TunnelClearAll"/>).
 /// Saved states opens the list that saves everything set up in every segment and brings a saved setup back for
 /// everyone (see <see cref="TunnelSaveStateMenu"/>).
+/// Each side wall has a TS Menu button: the menu itself is on one wall at a time (the right wall when the app starts),
+/// and the other wall's button brings it across, mirrored, and opens it, for everyone. What the menu's Content buttons
+/// put up goes on the wall the menu is on (the lists place things beside themselves; a 3D movie's wall setup goes on
+/// the menu's wall, clear of its TS Menu button).
 /// </summary>
 public class TunnelMenu : NetworkBehaviour
 {
@@ -157,6 +161,18 @@ public class TunnelMenu : NetworkBehaviour
     [SerializeField]
     TunnelMovieListMenu m_MovieList;
 
+    [SerializeField]
+    [Tooltip("The TS Menu button on the other side wall, outside this panel (made by Tunnel > Menu > Build Menu Groups): brings the menu to that wall.")]
+    Button m_OtherWallButton;
+
+    // Which wall the menu is on (shared, like the rest of the menu): false for its home, the right wall.
+    readonly NetworkVariable<bool> m_OnLeft = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    bool m_LocalOnLeft;
+    bool m_ShownOnLeft;
+    // Where the builder put this panel and the other wall's button (the home side), in the segment's frame.
+    Vector3 m_HomePosition, m_OtherWallHomePosition;
+    Quaternion m_HomeRotation, m_OtherWallHomeRotation;
+
     // The three group buttons (Tunnel segment, Content, Global ops), found by name in the menu panel.
     readonly Button[] m_GroupButtons = new Button[3];
 
@@ -195,8 +211,26 @@ public class TunnelMenu : NetworkBehaviour
     SidePanel panel => IsSpawned ? m_Panel.Value : m_LocalPanel;
     TunnelMenuGroups.Group group => IsSpawned ? m_Group.Value : m_LocalGroup;
 
+    /// <summary>Whether the menu is on the left wall now (it starts on the right), for everyone.</summary>
+    public bool onLeftWall => IsSpawned ? m_OnLeft.Value : m_LocalOnLeft;
+
+    /// <summary>The TS Menu button on the menu's own panel (it moves with the menu).</summary>
+    public RectTransform menuButton => m_MenuButton != null ? (RectTransform)m_MenuButton.transform : null;
+
+    /// <summary>The TS Menu button on the other wall, which brings the menu there.</summary>
+    public Button otherWallButton => m_OtherWallButton;
+
     void Awake()
     {
+        m_HomePosition = transform.localPosition;
+        m_HomeRotation = transform.localRotation;
+        if (m_OtherWallButton != null)
+        {
+            var other = OtherWallCanvas();
+            m_OtherWallHomePosition = other.localPosition;
+            m_OtherWallHomeRotation = other.localRotation;
+            m_OtherWallButton.onClick.AddListener(BringToOtherWall);
+        }
         if (m_MenuPanel != null)
         {
             var menuPanel = m_MenuPanel.transform;
@@ -249,6 +283,8 @@ public class TunnelMenu : NetworkBehaviour
         m_Open.OnValueChanged += OnOpenChanged;
         m_Panel.OnValueChanged += OnPanelChanged;
         m_Group.OnValueChanged += OnGroupChanged;
+        m_OnLeft.OnValueChanged += OnWallChanged;
+        ApplyWall(m_OnLeft.Value);
         Apply(m_Open.Value, m_Panel.Value, m_Group.Value);
         if (s_Shared == null || !s_Shared.IsSpawned)
         {
@@ -265,6 +301,7 @@ public class TunnelMenu : NetworkBehaviour
         m_Open.OnValueChanged -= OnOpenChanged;
         m_Panel.OnValueChanged -= OnPanelChanged;
         m_Group.OnValueChanged -= OnGroupChanged;
+        m_OnLeft.OnValueChanged -= OnWallChanged;
         if (s_Shared == this)
         {
             m_Delete.OnValueChanged -= OnDeleteChanged;
@@ -691,4 +728,72 @@ public class TunnelMenu : NetworkBehaviour
         if (m_TexturesLabel != null)
             m_TexturesLabel.text = show ? "Hide Textures" : "Textures";
     }
+
+    #region Which wall
+
+    // The other wall's button's own canvas (a child of the segment, not of this panel).
+    Transform OtherWallCanvas()
+    {
+        var canvas = m_OtherWallButton.GetComponentInParent<Canvas>(true);
+        return canvas != null ? canvas.transform : m_OtherWallButton.transform;
+    }
+
+    // The other wall's TS Menu button: the menu comes to that wall, open, for everyone.
+    void BringToOtherWall()
+    {
+        bool left = !onLeftWall;
+        Debug.Log($"[TS Menu] brought to the {(left ? "left" : "right")} wall ({(IsSpawned ? "for everyone" : "not connected, here only")})");
+        CloseChooser();
+        if (IsSpawned)
+            SetWallRpc(left);
+        else
+        {
+            m_LocalOnLeft = left;
+            ApplyWall(left);
+            m_LocalOpen = true;
+            m_LocalPanel = SidePanel.None;
+            m_LocalGroup = TunnelMenuGroups.Group.None;
+            Apply(true, SidePanel.None, TunnelMenuGroups.Group.None);
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    void SetWallRpc(bool left)
+    {
+        m_OnLeft.Value = left;
+        m_Open.Value = true;
+        m_Panel.Value = SidePanel.None;
+        m_Group.Value = TunnelMenuGroups.Group.None;
+    }
+
+    void OnWallChanged(bool previous, bool current) => ApplyWall(current);
+
+    /// <summary>
+    /// Puts the menu on the left wall or back on the right (and the other wall's button opposite it): mirrored across
+    /// the tunnel and turned to face in, with the lists beside it swapped to its other side, so they still open along
+    /// the tunnel the same way.
+    /// </summary>
+    void ApplyWall(bool left)
+    {
+        static Vector3 Across(Vector3 p) => new(-p.x, p.y, p.z);
+        var turn = Quaternion.Euler(0f, 180f, 0f);
+        transform.localPosition = left ? Across(m_HomePosition) : m_HomePosition;
+        transform.localRotation = left ? turn * m_HomeRotation : m_HomeRotation;
+        if (m_OtherWallButton != null)
+        {
+            var other = OtherWallCanvas();
+            other.localPosition = left ? Across(m_OtherWallHomePosition) : m_OtherWallHomePosition;
+            other.localRotation = left ? turn * m_OtherWallHomeRotation : m_OtherWallHomeRotation;
+        }
+        if (left != m_ShownOnLeft)
+        {
+            // Seen from the other wall the panel's left is the tunnel's other way: swap the lists to its other side.
+            foreach (Transform child in transform)
+                if (child is RectTransform rect)
+                    rect.anchoredPosition = new Vector2(-rect.anchoredPosition.x, rect.anchoredPosition.y);
+            m_ShownOnLeft = left;
+        }
+    }
+
+    #endregion
 }

@@ -34,17 +34,19 @@ using UnityEngine;
 /// its five hexons each, twice polio's size), assembled by its own <see cref="PentamerAssembly"/>.
 /// A movie someone made fills the container with its receptors and binders when it is created, scattered and moving,
 /// and sets the container's medium and heat whenever it is chosen.
-/// Its controls are a small menu beside the container (shown by the TS Menu's Containers list, see
-/// <see cref="TunnelMoviePanel"/>), which anyone can take by its bar and move, or let go of against a tunnel wall to
-/// lie flat on it, for everyone: the movie picker (choosing another movie stops the one playing and lets everything
-/// bound go); Start makes the binding sites live (bringing a container at absolute zero to room temperature first, as
-/// nothing would move); Pause holds everything in the container still, and Play lets it go on as it was; Play again
-/// lets every bound binder go at once and, after a 5 second countdown, starts again from the starting state (the
-/// container's contents and settings as they were when it started); Show binding sites shows them (to check them), and
-/// the sliders set how wide they are (see <see cref="siteDiameter"/>) or the capture radius, and the binding time; Save
-/// starting state saves the container and every molecule in it as they were just before it started (or as they are,
-/// before it has), under a name typed on the menu's keyboard, as a file in the 3D Movies folder (see
-/// <see cref="folder"/>).
+/// The movie is chosen in TS Menu > Content > 3D movies (choosing another stops the one playing and lets everything
+/// bound go). Its controls are in two places. On the box itself (see <see cref="TunnelMovieTransport"/>), a strip of
+/// video buttons down its right side: ▶ starts it (making the binding sites live, and bringing a container at absolute
+/// zero to room temperature first, as nothing would move) or lets it go on after a pause; ⏸ holds everything in the
+/// container still; ⏮ (Play again) lets every bound binder go at once and, after a 5 second countdown, starts again
+/// from the starting state (the container's contents and settings as they were when it started); ⏪ and ⏩ set the
+/// speed of the movies that have one; and a Turn slider along the bottom of the box for those that turn. Beside the box,
+/// a small menu (shown by the TS Menu's Containers list, see <see cref="TunnelMoviePanel"/>), which anyone can take by
+/// its bar and move, or let go of against a tunnel wall to lie flat on it, for everyone: Show binding sites shows them
+/// (to check them), and the sliders set how wide they are (see <see cref="siteDiameter"/>) or the capture radius, and
+/// the binding time; Save starting state saves the container and every molecule in it as they were just before it
+/// started (or as they are, before it has), under a name typed on the menu's keyboard, as a file in the 3D Movies
+/// folder (see <see cref="folder"/>). A movie's own settings are on a menu of its own beside that one.
 /// In a session everyone shares its state, the movie chosen, the sliders, the sites' visibility, the menu's place and
 /// its messages, and the New movie menu (open or not, where it is, and everything set on it as it is set); the host decides bindings, releases and the restart, and keeps the movies people make; each player
 /// saves starting states to their own headset.
@@ -476,18 +478,18 @@ public class TunnelMovie : NetworkBehaviour
             int azides = click != null ? click.Get(TunnelClick.Setting.Azides) : movie.binders;
             int alkynes = click != null ? click.Get(TunnelClick.Setting.Alkynes) : movie.receptors;
             if (movie.reaction == TunnelClick.k_DnaReaction)
-                Announce($"{movie.name} chosen: Start puts in {alkynes} pieces of DNA, half with an alkyne, and {azides} dye azides (the Click menu beside " +
-                    "this one sets how many, the copper and the speed). Watch the DNA with an alkyne take a dye and light up.");
+                Announce($"{movie.name} chosen: ► (play, on the box's right) puts in {alkynes} pieces of DNA, half with an alkyne, and {azides} dye azides (the Click menu beside " +
+                    "this one sets how many and the copper; ◄◄ ►► on the box, the speed). Watch the DNA with an alkyne take a dye and light up.");
             else
-                Announce($"{movie.name} chosen: Start puts in {azides} azides and {alkynes} alkynes (the Click menu beside this one sets how many, " +
-                    "the copper and the speed). Copper(I) catalyst is on (the check row); turn it off and heat the container to compare.");
+                Announce($"{movie.name} chosen: ► (play, on the box's right) puts in {azides} azides and {alkynes} alkynes (the Click menu beside this one sets how many " +
+                    "and the copper; ◄◄ ►► on the box, the speed). Copper(I) catalyst is on (the check row); turn it off and heat the container to compare.");
             return;
         }
         if (movie.piezo)
         {
             SetShowSites(true); // Piezo1 present
             GetComponent<TunnelPiezo>()?.UseDefaults();
-            Announce($"{movie.name} chosen: one Piezo1 channel in a patch of membrane. Press Start to put ions above it, then take the probe by " +
+            Announce($"{movie.name} chosen: one Piezo1 channel in a patch of membrane. Press ► (play, on the box's right) to put ions above it, then take the probe by " +
                 "its handle at the front and press it down into the membrane, or slide Tension on the Piezo menu beside this one; Cut " +
                 "shows it in cross-section. Piezo1 present is the check row (off: its gene silenced).");
             return;
@@ -496,7 +498,7 @@ public class TunnelMovie : NetworkBehaviour
         {
             SetShowSites(false); // no tafamidis: the disease first
             GetComponent<TunnelTransthyretin>()?.UseDefaults();
-            Announce($"{movie.name} chosen. Press Start and watch transthyretin fall apart and its copies join the amyloid; then let tafamidis in " +
+            Announce($"{movie.name} chosen. Press ► (play, on the box's right) and watch transthyretin fall apart and its copies join the amyloid; then let tafamidis in " +
                 "with the check row, and watch it hold transthyretin together. The Transthyretin menu beside this one sets how much of each there is.");
             return;
         }
@@ -505,14 +507,15 @@ public class TunnelMovie : NetworkBehaviour
             SetShowSites(true); // the proteins' names
             GetComponent<TunnelRibosome>()?.UseDefaults();
             Announce($"{movie.name} chosen: the body of the small ribosomal subunit alone (its 16S rRNA's 5' domain, its pieces apart), and its {TunnelRibosome.steps} proteins swimming free. " +
-                "Press Start to watch each land when its binding rate says and bring in the rest of the rRNA, or slide Step on the Ribosome menu beside this one. Red: primary binders, amber: secondary, blue: tertiary.");
+                "Press ► (play, on the box's right) to watch each land when its binding rate says and bring in the rest of the rRNA, or slide Step on the Ribosome menu beside this one " +
+                "(paused, Step moves it back or on, and ► goes on from there). Turn, under the box, turns it round. Red: primary binders, amber: secondary, blue: tertiary.");
             return;
         }
         if (movie.spike)
         {
             SetShowSites(false); // no antibodies until the check row lets them in
             GetComponent<TunnelSpike>()?.UseDefaults();
-            Announce($"{movie.name} chosen. Press Start to stand native SARS-CoV-2 spikes on a patch of the virus's envelope and watch them spring; " +
+            Announce($"{movie.name} chosen. Press ► (play, on the box's right) to stand native SARS-CoV-2 spikes on a patch of the virus's envelope and watch them spring; " +
                 "then try 2P or HexaPro on the Spike menu beside this one, and let antibodies in with the check row.");
             return;
         }
@@ -520,20 +523,21 @@ public class TunnelMovie : NetworkBehaviour
         {
             SetShowSites(true); // the parts' names
             GetComponent<TunnelSpring>()?.UseDefaults();
-            Announce($"{movie.name} chosen: the spike's S2, close up, under its three S1s (see-through). Press Start: S1 lets go and HR1 (orange) springs up " +
-                "to join the central helix (blue). Then try 2P on the Spring menu beside this one: the prolines at the hinge hold it.");
+            Announce($"{movie.name} chosen: the spike's S2, close up, under its three S1s (see-through). Press ► (play, on the box's right): an antibody binds S1's RBD, " +
+                "then HR1 (orange) swings up, pushes S1 and the antibody off and joins the central helix (blue). Then try 2P on the Spring menu: the prolines " +
+                "at the hinge hold it, and S1 and the antibody stay on.");
             return;
         }
         if (movie.selfAssembly)
         {
             SetShowSites(true); // the charges are what it is about
             int here = CountAssembling(movie);
-            Announce($"{movie.name}{size} chosen: {(here > 0 ? $"{here} {Pieces(movie, here)} in the container" : $"Start puts {movie.receptors} {Pieces(movie, movie.receptors)} in the container")}. " +
-                "Their magnets pull + to − and push like charges apart. Press Start.");
+            Announce($"{movie.name}{size} chosen: {(here > 0 ? $"{here} {Pieces(movie, here)} in the container" : $"► on the box puts {movie.receptors} {Pieces(movie, movie.receptors)} in the container")}. " +
+                "Their magnets pull + to − and push like charges apart. Press ► (play, on the box's right).");
             return;
         }
-        Announce(movie.builtIn ? $"{movie.name}{size} chosen: the Molecules list now makes molecules{size}. Press Start."
-            : $"{movie.name}{size} chosen: {movie.receptors} {movie.ReceptorWord(movie.receptors)} and {movie.binders} {movie.BinderWord(movie.binders)}. Press Start.");
+        Announce(movie.builtIn ? $"{movie.name}{size} chosen: the Molecules list now makes molecules{size}. Press ► (play, on the box's right)."
+            : $"{movie.name}{size} chosen: {movie.receptors} {movie.ReceptorWord(movie.receptors)} and {movie.binders} {movie.BinderWord(movie.binders)}. Press ► (play, on the box's right).");
     }
 
     // A movie someone made sets the container's medium and heat.
@@ -582,7 +586,7 @@ public class TunnelMovie : NetworkBehaviour
         ShareLibrary();
         ChooseHere(stored);
         string filled = Fill(stored, magnification);
-        Announce($"New movie \"{stored.name}\" made and chosen: {filled} Press Start.");
+        Announce($"New movie \"{stored.name}\" made and chosen: {filled} Press ► (play, on the box's right).");
     }
 
     #region Size
@@ -996,11 +1000,11 @@ public class TunnelMovie : NetworkBehaviour
                 Debug.Log($"[Movie] {name}: Start with {movie.name} chosen, but the container holds {fits.name}'s molecules: choosing {fits.name}");
                 SetMovie(fits);
                 Announce($"{movie.name} was chosen, but the container holds {CountReceptors(fits, true)} {fits.ReceptorWord(CountReceptors(fits, true))} and " +
-                    $"{CountBinders(fits, true)} {fits.BinderWord(CountBinders(fits, true))}: {fits.name} is chosen now. Press Start.");
+                    $"{CountBinders(fits, true)} {fits.BinderWord(CountBinders(fits, true))}: {fits.name} is chosen now. Press ► (play, on the box's right).");
                 return;
             }
             Announce($"{movie.name} is chosen: it needs {Needs(movie)} inside the container.{Outside(movie)} " +
-                "To play another movie, choose it with ◄ ► at the top of this menu.");
+                "To play another movie, choose it in TS Menu > Content > 3D movies.");
             return;
         }
         string warmed = "";
@@ -1823,7 +1827,7 @@ public class TunnelMovie : NetworkBehaviour
             Announce("This container can't play Ribosome assembly (run Tunnel > Movie > Build Ribosome Assembly).");
             return;
         }
-        string begun = ribosome.Begin();
+        string begun = ribosome.Begin(true); // a step set by hand before Start: it goes on from there
         SetState(State.Playing);
         Announce($"{movie.name}: {begun} Watch each protein leave the swim, land, and pull its rRNA in.");
     }
@@ -1868,7 +1872,8 @@ public class TunnelMovie : NetworkBehaviour
 
     /// <summary>
     /// Start for Spike: the spring, close up: the host (or this headset, not connected) puts S1 back on and runs the
-    /// program (see <see cref="TunnelSpring.Begin"/>): S1 lets go, then the spring goes off, or strains against the prolines.
+    /// program (see <see cref="TunnelSpring.Begin"/>): an antibody binds S1's RBD, then HR1 swings up and pushes S1 and the
+    /// antibody off, or strains against the prolines and they stay on.
     /// </summary>
     void StartSpring(MovieDefinition movie)
     {
@@ -1883,7 +1888,7 @@ public class TunnelMovie : NetworkBehaviour
             Announce("This container can't play Spike: the spring, close up (run Tunnel > Movie > Build Spike).");
             return;
         }
-        string begun = spring.Begin();
+        string begun = spring.Begin(true); // the spring set by hand before Start: it goes on from there
         SetState(State.Playing);
         Announce($"{movie.name}: {begun}");
     }
@@ -2283,10 +2288,6 @@ public class TunnelMovie : NetworkBehaviour
         if (m_Panel == null)
             return;
         var t = m_Container != null ? m_Container.transform : transform;
-        var half = t.lossyScale * 0.5f;
-        float Extent(Vector3 direction) => m_Container != null && m_Container.shape == TunnelContainer.Shape.Sphere
-            ? half.x
-            : Mathf.Abs(Vector3.Dot(t.right, direction)) * half.x + Mathf.Abs(Vector3.Dot(t.up, direction)) * half.y + Mathf.Abs(Vector3.Dot(t.forward, direction)) * half.z;
         float halfWidth = m_Panel.width * 0.5f;
 
         if (m_Container != null && m_Container.isSetInWall)
@@ -2314,6 +2315,64 @@ public class TunnelMovie : NetworkBehaviour
         m_Panel.transform.SetPositionAndRotation(t.position + side * (Extent(side) + m_PanelGap + halfWidth),
             Quaternion.LookRotation(-facing, Vector3.up));
         m_Panel.PlaceKeyboard(0.12f);
+    }
+
+    // How far the container reaches from its middle along a direction (its half size that way; a sphere's radius).
+    float Extent(Vector3 direction)
+    {
+        var t = m_Container != null ? m_Container.transform : transform;
+        var half = t.lossyScale * 0.5f;
+        return m_Container != null && m_Container.shape == TunnelContainer.Shape.Sphere
+            ? Mathf.Abs(half.x)
+            : Mathf.Abs(Vector3.Dot(t.right, direction)) * Mathf.Abs(half.x) + Mathf.Abs(Vector3.Dot(t.up, direction)) * Mathf.Abs(half.y)
+                + Mathf.Abs(Vector3.Dot(t.forward, direction)) * Mathf.Abs(half.z);
+    }
+
+    // Which way the controls on the box face (out of its front toward whoever looks at it), turning with them gently.
+    Vector3 m_BoxFacing;
+
+    /// <summary>
+    /// Where the controls on the box itself go (see <see cref="TunnelMovieTransport"/>): the strip of video buttons
+    /// beside the box's right edge and the Turn slider under its bottom edge, as whoever looks at its front sees them,
+    /// both on the plane of its front and facing them, this gap (meters) from the box; their middles are given, from
+    /// the strip's half width and the slider's half height. On a mixed reality box set into a wall they lie flat on the
+    /// wall just outside its opening, facing into the tunnel; on a free box they face whoever looks at it, turning
+    /// round with them gently (as the menu does). Also says how wide the box's front is (meters).
+    /// </summary>
+    public void BoxControlPoses(float stripHalfWidth, float turnHalfHeight, float gap, out Pose right, out Pose bottom, out float frontWidth)
+    {
+        var t = m_Container != null ? m_Container.transform : transform;
+        Vector3 facing;
+        float off;
+        if (m_Container != null && m_Container.isSetInWall)
+        {
+            facing = m_Container.frontNormal; // out of the wall, into the tunnel
+            off = 0.01f;
+            m_BoxFacing = facing;
+        }
+        else
+        {
+            var head = Camera.main != null ? Camera.main.transform.position : t.position - t.forward;
+            var toHead = head - t.position;
+            toHead.y = 0f;
+            if (toHead.sqrMagnitude > 1e-4f)
+            {
+                toHead.Normalize();
+                m_BoxFacing = m_BoxFacing == Vector3.zero || !Application.isPlaying
+                    ? toHead
+                    : Vector3.Slerp(m_BoxFacing, toHead, 1f - Mathf.Exp(-3f * Time.deltaTime)).normalized;
+            }
+            facing = m_BoxFacing != Vector3.zero ? m_BoxFacing : -t.forward;
+            off = 0.005f;
+        }
+        var up = Vector3.ProjectOnPlane(Vector3.up, facing);
+        up = up.sqrMagnitude > 1e-6f ? up.normalized : t.up;
+        var rightward = Vector3.Cross(facing, up).normalized; // their right, looking at the front
+        var front = t.position + facing * (Extent(facing) + off);
+        var rotation = Quaternion.LookRotation(-facing, up);
+        right = new Pose(front + rightward * (Extent(rightward) + gap + stripHalfWidth), rotation);
+        bottom = new Pose(front - up * (Extent(up) + gap + turnHalfHeight), rotation);
+        frontWidth = 2f * Extent(rightward);
     }
 
     #endregion

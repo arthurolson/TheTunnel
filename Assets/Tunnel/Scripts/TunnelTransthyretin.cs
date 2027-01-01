@@ -369,7 +369,7 @@ public class TunnelTransthyretin : NetworkBehaviour
 
     /// <summary>For the movie menu: a line on what tafamidis does now.</summary>
     public string note => full
-        ? "The amyloid fills the floor. Play again, with tafamidis in or out, and compare the two lines on the graph."
+        ? "The amyloid fills the floor. Play it again (|◄, the top button on the box's right), with tafamidis in or out, and compare the two lines on the graph."
         : drugIn
         ? "Tafamidis in: it goes between the two pairs and holds them together. Hardly any new amyloid; what is there already stays."
         : "No tafamidis: now and then a transthyretin falls apart; its copies lose their shape and join the amyloid.";

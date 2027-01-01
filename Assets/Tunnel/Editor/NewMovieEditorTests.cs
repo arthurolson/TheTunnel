@@ -129,18 +129,21 @@ static class NewMovieEditorTests
         Call(movie, "Update");
         var panel = movie.panel;
         Call(panel, "Update");
-        Press(panel, "m_NextMovieButton");
+        // The movie menu has no picker now (movies are chosen in TS Menu > Content > 3D movies); its StepMovie still
+        // goes along the list.
+        panel.StepMovie(1);
         Check(movie.definition.id == MovieDefinition.k_LigandBindingId && TunnelMoleculeMenu.currentMagnification == 20 && text.text.Contains("×20"),
-            $"► chooses Ligand binding, and the Molecules list goes to its ×20 ({text.text})");
+            $"the next movie is Ligand binding, and the Molecules list goes to its ×20 ({text.text})");
+        Field<TunnelMoviePanel, float>(panel, "m_NextRefresh", 0f);
         Call(panel, "Update");
-        string pickerText = Field<Button>(panel, "m_ScenarioRow").GetComponentInChildren<TMP_Text>(true).text;
-        Check(pickerText.Contains("Ligand binding ×20") && pickerText.Contains("2 of 2"), $"the picker shows its magnification ({pickerText})");
-        Press(panel, "m_NextMovieButton");
+        string titleText = Field<TMP_Text>(panel, "m_Title").text;
+        Check(titleText.Contains("Ligand binding"), $"the menu's title shows it ({titleText})");
+        panel.StepMovie(1);
         Check(movie.definition.id == MovieDefinition.k_AntibodyActionId && TunnelMoleculeMenu.currentMagnification == 1,
-            "► again goes round to Antibody action, and the list to its ×1");
+            "the next again goes round to Antibody action, and the list to its ×1");
 
-        // New movie...
-        Press(panel, "m_NewMovieRow");
+        // New movie (the movie menu's own row is gone; its New movie menu still opens from code).
+        panel.ToggleNewMovie();
         var menu = panel.newMovieMenu;
         Check(menu != null && menu.gameObject.activeSelf, "New movie... opens the New movie menu");
         if (menu == null)
@@ -251,10 +254,10 @@ static class NewMovieEditorTests
 
             // The picker stops it to choose another.
             Call(panel, "Update");
-            Press(panel, "m_NextMovieButton");
-            Check(movie.state == TunnelMovie.State.Ready && movie.definition.id == MovieDefinition.k_AntibodyActionId, "► while it plays stops it and chooses Antibody action");
-            Press(panel, "m_PrevMovieButton");
-            Check(movie.title == "Test movie", "◄ chooses Test movie again");
+            panel.StepMovie(1);
+            Check(movie.state == TunnelMovie.State.Ready && movie.definition.id == MovieDefinition.k_AntibodyActionId, "choosing another while it plays stops it and chooses Antibody action");
+            panel.StepMovie(-1);
+            Check(movie.title == "Test movie", "the one before is Test movie again");
 
             // A movie stored before movies had a magnification still loads, and uses the Molecules list's.
             File.WriteAllText(Path.Combine(testFolder, "user-old.json"),
@@ -271,14 +274,11 @@ static class NewMovieEditorTests
             MovieLibrary.Reload();
             Check(MovieLibrary.All().Any(m => m.name == "Test movie"), "after a restart it is still there");
 
-            // Delete: asks first, then deletes it for everyone; a built-in movie can't be.
-            Press(panel, "m_DeleteMovieRow");
-            Check(MovieLibrary.All().Count == 1, "the first tap of Delete only asks");
-            Press(panel, "m_DeleteMovieRow");
-            Check(MovieLibrary.All().Count == 0 && !Directory.GetFiles(testFolder).Any(), "the second deletes it");
+            // Delete (the movie's own call; the menu's Delete row is gone): deletes it for everyone; a built-in movie can't be.
+            movie.DeleteMovie(movie.definition.id);
+            Check(MovieLibrary.All().Count == 0 && !Directory.GetFiles(testFolder).Any(), "Delete deletes it");
             Check(movie.definition.id == MovieDefinition.k_AntibodyActionId && movie.movies.Count == 2, "the container goes back to Antibody action; two movies listed");
-            Press(panel, "m_DeleteMovieRow");
-            Press(panel, "m_DeleteMovieRow");
+            movie.DeleteMovie(movie.definition.id);
             Check(movie.movies.Count == 2 && movie.definition.id == MovieDefinition.k_AntibodyActionId, "Antibody action can't be deleted");
             TestMatchSize();
             Finish();
@@ -298,7 +298,7 @@ static class NewMovieEditorTests
             made.Add(egfrGo);
             var egfr = egfrGo.GetComponent<CapsidSites>();
             Physics.SyncTransforms();
-            Press(panel, "m_NextMovieButton");
+            panel.StepMovie(1);
             Call(egfr, "Update");
             Check(movie.definition.id == MovieDefinition.k_LigandBindingId && TunnelMoleculeMenu.currentMagnification == 20, "Ligand binding chosen: the list is ×20");
             Check(movie.sizeNote == "EGFR here is ×10; this movie is ×20." && movie.canMatchSize, $"the menu says so (\"{movie.sizeNote}\") and offers Match size");
@@ -306,11 +306,9 @@ static class NewMovieEditorTests
             Call(panel, "Update");
             Field<TunnelMoviePanel, float>(panel, "m_NextRefresh", 0f);
             Call(panel, "Update");
-            var matchRow = Field<Button>(panel, "m_MatchSizeRow");
-            Check(matchRow != null && matchRow.interactable && matchRow.GetComponentInChildren<TMP_Text>(true).text == "Match ×20"
-                && Field<TMP_Text>(panel, "m_Status").text.Contains("EGFR here is ×10"), "its Match size button and status line show it");
+            Check(Field<TMP_Text>(panel, "m_Status").text.Contains("EGFR here is ×10"), "its status line shows it");
             var offset = box.transform.InverseTransformPoint(egfrGo.transform.position);
-            matchRow.onClick.Invoke();
+            movie.MatchSize();
             Physics.SyncTransforms();
             Call(egfr, "Update");
             Check(Mathf.Abs(egfrGo.transform.localScale.x - Prefab("EGFR").transform.localScale.x * 20f) < 1e-4f, $"Match size makes EGFR ×20 ({movie.message})");

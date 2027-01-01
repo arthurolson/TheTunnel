@@ -1,4 +1,5 @@
-"""Finds where the spring movie's antibody sits (TunnelSpring's k_Fab constants).
+"""Found where the spring movie's antibody sat until 31.12.2026, on top of S2 (since then it binds S1's RBD: see
+rbd_fab_place.py, which sets TunnelSpring's k_Fab constants now).
 
     python3 fab_place.py            (in this folder; reads spike_meshes.bin and spring_path.bin; numpy and scipy)
 

@@ -11,7 +11,8 @@ using UnityEngine.XR.Templates.MRTTabletopAssets;
 /// at 1.2 m see different pictures; all the way round, it wraps. Then two new Viewers open the Mycoplasma look-around
 /// images from Spatial Images: the 90° one hangs flat like any picture, and renders differently seen from in front and
 /// from the side, with the cell solid in the middle and clear round it; the 360° one stands free with only its content,
-/// turns to face each of two cameras in turn, and renders the cell from in front and from behind. Works not
+/// turns to face each of two cameras in turn, and renders the cell from in front and from behind. Both have motion maps,
+/// and halfway between two pictures the 90° one slides between them, sharper than a plain fade. Works not
 /// connected and with this Editor hosting.
 /// </summary>
 public static class LookAroundEditorTests
@@ -144,6 +145,23 @@ public static class LookAroundEditorTests
             Check(a.solidMiddle && a.clearCorners, $"from in front: the cell solid in the middle, clear round it (middle alpha {a.middle:0.00}, corners {a.corners:0.00})");
             Check(b.solidMiddle, "from 35° to the side the cell still shows");
             Check(Vector3.Dot(-arc.transform.forward, f) > 0.9999f, "and the quad stays flat where the screen is, whoever looks (it doesn't turn)");
+
+            // Between two pictures it slides along their motion maps instead of only fading: from halfway between
+            // pictures 29 and 30 (or 30 and 31) the sliding view (close up, at about the pictures' own resolution) is sharper than a plain fade (which shows both, each thing twice).
+            Check(img.hasFlows && arc.sliding, $"it has motion maps ({img.flowSize}x{img.flowSize}, up to {img.flowRange * img.width:0} pixels), so it slides between pictures");
+            var halfway = center + Quaternion.AngleAxis(-img.step * 0.5f, arc.transform.up) * f * 1.2f;
+            float slice = arc.SliceFor(halfway);
+            var material = arc.GetComponent<Renderer>().sharedMaterial;
+            float range = material.GetFloat("_FlowRange");
+            var slid = Render(arc, halfway, center, 512, 12f);
+            material.SetFloat("_FlowRange", 0f);
+            var faded = Render(arc, halfway, center, 512, 12f);
+            material.SetFloat("_FlowRange", range);
+            float sharpSlid = Sharpness(slid.pixels, 512), sharpFaded = Sharpness(faded.pixels, 512);
+            SavePng(slid.pixels, 512, "Temp/LookAround halfway slid.png");
+            SavePng(faded.pixels, 512, "Temp/LookAround halfway faded.png");
+            Check(Mathf.Abs(slice - Mathf.Floor(slice) - 0.5f) < 0.05f && sharpSlid > sharpFaded * 1.2f,
+                $"halfway between two pictures ({slice:0.00}) sliding is sharper than fading ({sharpSlid:0.00000} against {sharpFaded:0.00000}; the two renders are in Temp)");
         }
 
         if (round != null)
@@ -185,9 +203,8 @@ public static class LookAroundEditorTests
 
     // Renders only the look-around quad from a camera there, looking at the centre: its alpha in the middle and at the
     // corners, and how squarely the quad faces the camera (after it has turned, for one all the way round).
-    static View Render(LookAroundScreen look, Vector3 from, Vector3 at)
+    static View Render(LookAroundScreen look, Vector3 from, Vector3 at, int size = 256, float fieldOfView = 40f)
     {
-        const int size = 256;
         const int layer = 31;
         var go = new GameObject("Look-around test camera");
         var cam = go.AddComponent<Camera>();
@@ -196,7 +213,7 @@ public static class LookAroundEditorTests
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = new Color(0, 0, 0, 0);
         cam.cullingMask = 1 << layer;
-        cam.fieldOfView = 40f;
+        cam.fieldOfView = fieldOfView;
         cam.nearClipPlane = 0.05f;
         int oldLayer = look.gameObject.layer;
         look.gameObject.layer = layer;
@@ -228,6 +245,33 @@ public static class LookAroundEditorTests
         look.gameObject.layer = oldLayer;
         look.viewer = oldViewer;
         return view;
+    }
+
+    // How much neighbouring pixels differ in the middle half of a square picture: a double image (two pictures faded
+    // together) is softer than one picture.
+    static float Sharpness(Color32[] p, int size)
+    {
+        double sum = 0;
+        int n = 0;
+        for (int y = size / 4; y < size * 3 / 4; y++)
+            for (int x = size / 4; x < size * 3 / 4; x++)
+            {
+                var a = p[y * size + x];
+                var b = p[y * size + x + 1];
+                // Squared, so one sharp edge counts for more than the same edge shown twice at half strength (a fade).
+                double d = (System.Math.Abs(a.r - b.r) + System.Math.Abs(a.g - b.g) + System.Math.Abs(a.b - b.b)) / 765.0;
+                sum += d * d;
+                n++;
+            }
+        return (float)(sum / n);
+    }
+
+    static void SavePng(Color32[] p, int size, string path)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.SetPixels32(p);
+        System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+        Object.DestroyImmediate(tex);
     }
 
     static float Difference(Color32[] a, Color32[] b)

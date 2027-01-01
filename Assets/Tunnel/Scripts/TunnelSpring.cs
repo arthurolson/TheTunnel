@@ -5,29 +5,32 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// The spike's spring, close up (chosen on the 3D movie menu's picker, see <see cref="MovieDefinition.SpikeSpring"/>):
+/// The spike's spring, close up (chosen in TS Menu > Content > 3D movies, see <see cref="MovieDefinition.SpikeSpring"/>):
 /// what makes the SARS-CoV-2 spike spring, and how two prolines stop it.
 /// The three S2 chains from residue 912 to 1146 are drawn as tubes through their Cα atoms, so a helix shows as a coil:
 /// HR1 (912-984) orange, the hinge (986-987) pale, the central helix CH (985-1034) blue, and below it, down to the stalk,
-/// grey. Before it springs, the three S1s sit on top, see-through, holding HR1 folded back down beside CH.
-/// Start: S1 lets go and drifts up and away; then, native, HR1 swings up at the hinge and joins CH in one long helix, a
-/// turn at a time from the hinge outward, until the end of HR1 (912, where the fusion peptide hangs on) stands about
-/// 200 Å above the base: the shape that, in a cell, throws the fusion peptide into the cell's membrane. That is the
-/// spring, and it goes off once.
+/// grey. Before it springs, the three S1s sit on top, see-through, their receptor-binding domains (RBDs) lying down,
+/// holding HR1 folded back down beside CH.
+/// Start: the antibody, if shown, comes in and binds an RBD; then, native, HR1 swings up at the hinge, pushing S1 and the
+/// antibody up and off (they fade away), and joins CH in one long helix, a turn at a time from the hinge outward, until
+/// the end of HR1 (912, where the fusion peptide hangs on) stands about 200 Å above the base: the shape that, in a cell,
+/// throws the fusion peptide into the cell's membrane. That is the spring, and it goes off once.
 /// With 2P (K986P, V987P, as in the vaccines) or HexaPro (four more prolines; one, A942P, is in HR1 here), the prolines
 /// flash magenta, and the hinge with them: a proline can't sit inside a helix, so the hinge can't straighten. HR1
-/// strains, three times, and falls back each time; the spike stays in its first shape.
-/// The antibody (the Spring menu's Antibody button, on by default): once S1 has gone, one Fab arm of an IgG (PDB 1IGT),
-/// drawn as its backbone (light chain pale green, heavy chain green, as the other movie's IgGs), comes in and binds the top of S2, just above the hinge, as it is in the first shape. Native, the spring then pushes it
-/// off: that shape, and the place it bound, are gone. With prolines it stays on through every strain. The Fab is drawn
-/// where such an antibody would bind, not from a structure of one bound.
+/// strains against it, three times, barely moving, and S1 stays on with the antibody on its RBD: the spike stays in its
+/// first shape.
+/// The antibody (the Spring menu's Antibody button, on by default): one Fab arm of an IgG (PDB 1IGT), drawn as its
+/// backbone (light chain pale green, heavy chain green, as the other movie's IgGs), on the front copy's RBD, at the top
+/// of its receptor-binding motif (where the other movie's IgGs land). The Fab is drawn where such an antibody would bind,
+/// not from a structure of one bound.
 /// The Spring menu: Prolines (none, 2P, HexaPro; each change makes a fresh spike, S1 back on), Spring (0 to 100%: how far
-/// along, by hand; with prolines, how hard it is pushed), Speed and Turn, and the Antibody button. The check row shows
-/// the parts' names.
+/// along, by hand; with prolines, how hard it is pushed; paused, or before Start, it moves the spring there and ▶ goes
+/// on from there), and the Antibody button. Speed is ⏪ ⏩ on the box, and Turn the slider under it. The check row
+/// shows the parts' names.
 /// The two paths are baked (Docs/Spike/spring_path.py, from PDB 6XKL and 6XRA): the motion between the two shapes is a
 /// drawing, not a simulation, though both ends are the structures.
-/// The settings, how far S1 has gone and how far along the spring is are shared from the host, and each headset eases
-/// to them. Works when not connected too. Log tag [Spring].
+/// The settings, how far along the spring is and how far in the antibody has come are shared from the host, and each
+/// headset eases to them (how far S1 has been pushed off follows from the spring). Works when not connected too. Log tag [Spring].
 /// </summary>
 public class TunnelSpring : NetworkBehaviour
 {
@@ -40,8 +43,8 @@ public class TunnelSpring : NetworkBehaviour
     /// <summary>The menu's settings until it says otherwise, and their limits.</summary>
     public const int k_DefaultSpeed = 50, k_MinSpeed = 10, k_MaxSpeed = 100, k_MinTurn = -180, k_MaxTurn = 180;
 
-    /// <summary>How long (s, at the default speed) S1 takes to let go, the spring to go off, and each strain with prolines (and the rest after it).</summary>
-    public const float k_ShedSeconds = 3f, k_SpringSeconds = 8f, k_StrainSeconds = 2.6f, k_RestSeconds = 1.4f;
+    /// <summary>How long (s, at the default speed) the spike waits after Start (and after the antibody binds) before HR1 moves, the spring takes to go off, and each strain with prolines (and the rest after it).</summary>
+    public const float k_PauseSeconds = 1f, k_SpringSeconds = 8f, k_StrainSeconds = 2.6f, k_RestSeconds = 1.4f;
 
     /// <summary>How many times HR1 strains against the prolines after Start.</summary>
     public const int k_Strains = 3;
@@ -49,21 +52,26 @@ public class TunnelSpring : NetworkBehaviour
     /// <summary>Where the parts are, by residue: HR1 ends at 984; the hinge is 986-987; CH ends at 1034.</summary>
     public const int k_Hr1Last = 984, k_HingeFirst = 986, k_HingeLast = 987, k_ChLast = 1034, k_A942 = 942;
 
-    /// <summary>How long (s, at the default speed) the antibody takes to come in and bind, once S1 has gone.</summary>
+    /// <summary>How long (s, at the default speed) the antibody takes to come in and bind S1's RBD, after Start.</summary>
     public const float k_FabSeconds = 2.2f;
 
-    // How S1 goes: it rises this far (Å) as it fades.
-    const float k_S1Rise = 90f;
+    // How S1 is pushed off, native: while HR1, swinging up, goes from k_Pushed[0] to k_Pushed[1] of the way along its
+    // path (where it reaches S1, Docs/Spike/rbd_fab_place.py's numbers), S1 and the antibody rise k_PushRise (Å) and
+    // fade away, the antibody drifting k_FabDrift farther out too (inside the box and the Sphere all the way).
+    static readonly float[] k_Pushed = { 0.12f, 0.34f };
+    const float k_PushRise = 22f, k_FabDrift = 8f;
 
-    // The antibody: on the first chain (A), its Fab tip (a point just beyond the ends of its loops' backbone) k_FabGap
-    // (Å) out from the middle of residues 984-989's Cα (less than none: the loops' tubes 5.5 Å from that chain's); the
-    // Fab leaning k_FabTilt from straight up, toward k_FabAround round the axis from that chain's own side (so to the
-    // front), and turned about itself by k_FabSpin (degrees; found by Docs/Spike/fab_place.py: clear of every chain as
-    // it strains, and inside the box and the Sphere). It comes in from k_FabArrive farther out, and leaves k_FabLeave
-    // farther out, fading, while the native spring goes from k_FabPushed[0] to k_FabPushed[1] of the way along.
-    const int k_FabChain = 0;
-    const float k_FabTilt = 20f, k_FabAround = 150f, k_FabSpin = 150f, k_FabGap = -2f, k_FabArrive = 25f, k_FabLeave = 25f;
-    static readonly float[] k_FabPushed = { 0.03f, 0.3f };
+    // With prolines, HR1 strains only this far along the held path (of the way): as far as it goes before it meets S1,
+    // which stays on.
+    const float k_HeldReach = 0.21f;
+
+    // The antibody: on copy k_FabCopy's RBD (the front one at Turn 0), its Fab tip (a point just beyond the ends of its
+    // loops' backbone) k_FabGap (Å) out from the RBD's epitope (less than none: the loops' tubes about 4.5 Å from the
+    // RBD's atoms); the Fab leaning k_FabTilt from the epitope's own way out, toward k_FabAround round it (0 toward up),
+    // and turned about itself by k_FabSpin (degrees; found by Docs/Spike/rbd_fab_place.py: clear of every S1 and RBD,
+    // and of S2 as it strains, and inside the box and the Sphere). It comes in from k_FabArrive higher up.
+    const int k_FabCopy = 2;
+    const float k_FabTilt = 20f, k_FabAround = 180f, k_FabSpin = 330f, k_FabGap = -6f, k_FabArrive = 20f;
 
     // The prolines flash this often (per second), their balls this big (Å across) between flashes and at a flash.
     const float k_FlashRate = 1.25f, k_BallDim = 6f, k_BallLit = 11f;
@@ -105,6 +113,9 @@ public class TunnelSpring : NetworkBehaviour
     [SerializeField]
     [Tooltip("The Fab's tip (Å, the IgG mesh's frame) and the way out of it.")]
     Vector3 m_FabTip, m_FabOut = Vector3.down;
+    [SerializeField]
+    [Tooltip("Where an antibody's Fab tip lands on the RBD (the top of its receptor-binding motif), and the way out of it, in the RBD mesh's frame.")]
+    Vector3 m_Epitope, m_EpitopeOut = Vector3.up;
 
     TunnelContainer m_Container;
     TunnelMovie m_Movie;
@@ -113,19 +124,19 @@ public class TunnelSpring : NetworkBehaviour
     readonly NetworkVariable<byte> m_Spring = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<byte> m_Speed = new(k_DefaultSpeed, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<short> m_Turn = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
-    readonly NetworkVariable<byte> m_Shed = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<bool> m_Antibody = new(true, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly NetworkVariable<byte> m_FabIn = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     readonly int[] m_LocalSettings = { 0, 0, k_DefaultSpeed, 0 };
-    int m_LocalShed;
     bool m_LocalAntibody = true;
     float m_LocalFab;
 
     // The host's own: time since Start (s, at the default speed), whether Start's program is still running it, how long
-    // it waits for the antibody to bind before the spring, and what it has said.
+    // it waits (for the antibody to bind, and a moment more) before HR1 moves, whether the antibody has been called in
+    // (at Start, or the spring moved by hand), and what it has said.
     float m_Clock;
     bool m_Running;
-    float m_FabWait;
+    float m_FabWait = k_PauseSeconds;
+    bool m_Called;
     bool m_SaidSprung, m_SaidHeld;
     float m_LastLog;
 
@@ -145,7 +156,7 @@ public class TunnelSpring : NetworkBehaviour
     readonly List<(TextMeshPro label, int residue, float lift)> m_Names = new();
     MaterialPropertyBlock m_Block;
     MeshRenderer m_FabShown;
-    Vector3 m_FabDir = Vector3.up;
+    Vector3 m_FabAnchor, m_FabDir = Vector3.up;
     Quaternion m_FabTurn = Quaternion.identity;
     float m_ShownFab, m_FabAlpha;
     bool m_HingeLit;
@@ -153,6 +164,8 @@ public class TunnelSpring : NetworkBehaviour
     int m_ShownProlines = -1;
     float m_DrawnSpring = -1f;
     int m_DrawnProlines = -1;
+    float m_PausedAt = -1f;            // the spring when it was paused (-1 while it isn't)
+    bool m_Scrubbed;                   // the spring has been moved since it was paused
     static Mesh s_Ball;
 
     /// <summary>The movie chosen is this one: the spring is shown here.</summary>
@@ -167,8 +180,12 @@ public class TunnelSpring : NetworkBehaviour
     /// <summary>How far along the spring is (0 to 1), as shared.</summary>
     public float spring => Get(Setting.Spring) / 100f;
 
-    /// <summary>How far S1 has gone (0 on, 1 gone), as shared.</summary>
-    public float shed => (IsSpawned ? m_Shed.Value : m_LocalShed) / 100f;
+    /// <summary>How far S1 (and the antibody on it) has been pushed off (0 on, 1 gone): native, as HR1 swings up into it; with prolines, never.</summary>
+    public float shed => Pushed(spring);
+
+    // How far S1 is pushed off with the spring this far along (0 to 1, as shared or drawn).
+    float Pushed(float along) => prolines != 0 ? 0f
+        : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(k_Pushed[0], k_Pushed[1], Mathf.SmoothStep(0f, 1f, along)));
 
     /// <summary>Whether the antibody is shown (the Spring menu's Antibody button, shared).</summary>
     public bool antibodyShown => IsSpawned ? m_Antibody.Value : m_LocalAntibody;
@@ -203,7 +220,6 @@ public class TunnelSpring : NetworkBehaviour
         m_Spring.Value = (byte)m_LocalSettings[1];
         m_Speed.Value = (byte)m_LocalSettings[2];
         m_Turn.Value = (short)m_LocalSettings[3];
-        m_Shed.Value = (byte)m_LocalShed;
         m_Antibody.Value = m_LocalAntibody;
         m_FabIn.Value = (byte)Mathf.RoundToInt(m_LocalFab * 100f);
     }
@@ -229,8 +245,8 @@ public class TunnelSpring : NetworkBehaviour
     };
 
     /// <summary>
-    /// Changes one of the menu's settings, for everyone. Prolines makes a fresh spike (S1 back on, not sprung). Spring by
-    /// hand stops Start's program: S1 goes at once, and the spring stays where it is put.
+    /// Changes one of the menu's settings, for everyone. Prolines makes a fresh spike (S1 back on, not sprung, no
+    /// antibody until Start). Spring by hand stops Start's program, and the spring stays where it is put.
     /// </summary>
     public void Set(Setting setting, int value)
     {
@@ -243,8 +259,8 @@ public class TunnelSpring : NetworkBehaviour
         }
         if (setting == Setting.Spring && value > 0)
         {
-            // By hand: S1 goes at once, and the antibody is on (the spring, native, then pushes it off).
-            SetShed(100);
+            // By hand: the antibody is on at once (the spring, native, then pushes it off with S1).
+            m_Called = true;
             if (antibodyShown)
                 SetFab(1f);
         }
@@ -255,7 +271,7 @@ public class TunnelSpring : NetworkBehaviour
         {
             m_Running = false;
             Write(Setting.Spring, 0);
-            SetShed(0);
+            m_Called = false;
             SetFab(0f);
             Debug.Log($"[Spring] {name}: a fresh spike, {ProlineWords(value)}");
         }
@@ -278,13 +294,6 @@ public class TunnelSpring : NetworkBehaviour
         }
     }
 
-    void SetShed(int value)
-    {
-        m_LocalShed = Mathf.Clamp(value, 0, 100);
-        if (IsSpawned && IsServer)
-            m_Shed.Value = (byte)m_LocalShed;
-    }
-
     void SetFab(float value)
     {
         m_LocalFab = Mathf.Clamp01(value);
@@ -292,7 +301,7 @@ public class TunnelSpring : NetworkBehaviour
             m_FabIn.Value = (byte)Mathf.RoundToInt(m_LocalFab * 100f);
     }
 
-    /// <summary>The Spring menu's Antibody button, for everyone: shown, it comes in once S1 has gone; hidden, it goes.</summary>
+    /// <summary>The Spring menu's Antibody button, for everyone: shown, it comes in to S1's RBD once Start has been pressed; hidden, it goes.</summary>
     public void SetAntibody(bool on)
     {
         if (IsSpawned && !IsServer)
@@ -319,20 +328,69 @@ public class TunnelSpring : NetworkBehaviour
         if (setting < m_LocalSettings.Length)
         {
             if (setting == (byte)Setting.Spring)
-                m_Running = false;
+                ByHand(value);
             Set((Setting)setting, value);
         }
     }
 
-    /// <summary>The menu's Spring slider: by hand, Start's program stops.</summary>
+    /// <summary>
+    /// The menu's Spring slider, by hand. While it plays, Start's program stops and the spring stays where it is put.
+    /// Paused, the spring moves there (back or on) and stays, and ▶ goes on from there; before Start, Start goes on
+    /// from there (see <see cref="Begin"/>).
+    /// </summary>
     public void SetByHand(Setting setting, int value)
     {
         if (setting == Setting.Spring && runsHere)
-            m_Running = false;
+            ByHand(value);
         Set(setting, value);
     }
 
-    /// <summary>On the host (or here, not connected), when the movie is chosen: a native spike, S1 on, not sprung, the antibody shown, at the default speed, its front to the front.</summary>
+    // On the host (or here, not connected): the Spring slider moved by hand (see SetByHand).
+    void ByHand(int value)
+    {
+        var state = m_Movie != null ? m_Movie.state : TunnelMovie.State.Ready;
+        if (state == TunnelMovie.State.Paused)
+        {
+            SeekTo(value);
+            Debug.Log($"[Spring] {name}: paused, the spring moved by hand to {Mathf.Clamp(value, 0, 100)}%: ▶ goes on from there");
+        }
+        else if (state != TunnelMovie.State.Ready && state != TunnelMovie.State.Ended)
+            m_Running = false;
+    }
+
+    // Start's program set to go on from this far along (0 to 100%): native, that far through the spring; with
+    // prolines, that hard into the strain it was on (or the last), pushing on up. It runs once the movie plays.
+    void SeekTo(int value)
+    {
+        value = Mathf.Clamp(value, 0, 100);
+        float start = m_FabWait;
+        // Back to nothing while the antibody is still coming in: the program goes on as it was.
+        if (value == 0 && m_Clock < start)
+            return;
+        // Moved on: the antibody, if shown, has come in, as it would have by then (and S1, native, is pushed off as far
+        // as the spring says).
+        if (value > 0)
+        {
+            m_Called = true;
+            if (antibodyShown && fabIn < 1f)
+                SetFab(1f);
+        }
+        if (prolines == 0)
+        {
+            m_Clock = start + value / 100f * k_SpringSeconds;
+            m_Running = value < 100;
+            if (value < 100)
+                m_SaidSprung = false;
+            return;
+        }
+        float cycle = k_StrainSeconds + k_RestSeconds;
+        int n = Mathf.Clamp(Mathf.FloorToInt(Mathf.Max(0f, m_Clock - start) / cycle), 0, k_Strains - 1);
+        m_Clock = start + n * cycle + Mathf.Asin(value / 100f) / Mathf.PI * k_StrainSeconds;
+        m_Running = true;
+        m_SaidHeld = false;
+    }
+
+    /// <summary>On the host (or here, not connected), when the movie is chosen: a native spike, S1 on, not sprung, the antibody shown (coming in at Start), at the default speed, its front to the front.</summary>
     public void UseDefaults()
     {
         if (!runsHere)
@@ -340,7 +398,7 @@ public class TunnelSpring : NetworkBehaviour
         m_Running = false;
         Set(Setting.Prolines, 0);
         Write(Setting.Spring, 0);
-        SetShed(0);
+        m_Called = false;
         SetAntibody(true);
         SetFab(0f);
         Set(Setting.Speed, k_DefaultSpeed);
@@ -358,24 +416,42 @@ public class TunnelSpring : NetworkBehaviour
         }
     }
 
-    /// <summary>On the host (or here, not connected), at Start and Play again: S1 back on, not sprung, and the program from the start.</summary>
-    public string Begin()
+    /// <summary>
+    /// On the host (or here, not connected), at Start and Play again: S1 back on, not sprung, and the program from the
+    /// start: the antibody, if shown, comes in and binds S1's RBD, and then HR1 moves. At Start (goOn), a spring set by
+    /// hand before it, part way, is kept: the antibody is on (native, pushed off as far as the spring says) and it goes on
+    /// from there.
+    /// </summary>
+    public string Begin(bool goOn = false)
     {
         if (!runsHere)
             return "";
+        int from = Get(Setting.Spring);
+        m_FabWait = (antibodyShown ? k_FabSeconds : 0f) + k_PauseSeconds;
+        m_SaidSprung = m_SaidHeld = false;
+        m_Called = true;
+        Warm();
+        if (goOn && from > 0 && (prolines > 0 || from < 100))
+        {
+            if (antibodyShown)
+                SetFab(1f);
+            m_Clock = 0f;
+            SeekTo(from);
+            m_Running = true;
+            Debug.Log($"[Spring] {name}: Start goes on from {from}%, where the Spring slider was left, {ProlineWords(prolines)}");
+            return prolines == 0
+                ? $"going on from {from}%, where Spring was left: HR1 swings on up to join the central helix."
+                : $"going on from {from}%, where Spring was left: HR1 pushes against the hinge, where the {(prolines == 1 ? "two" : "six")} prolines flash.";
+        }
         Write(Setting.Spring, 0);
-        SetShed(0);
         SetFab(0f);
         m_Clock = 0f;
         m_Running = true;
-        m_FabWait = antibodyShown ? k_FabSeconds : 0f;
-        m_SaidSprung = m_SaidHeld = false;
-        Warm();
         Debug.Log($"[Spring] {name}: Start, {ProlineWords(prolines)}{(antibodyShown ? ", with the antibody" : "")}");
-        string fab = antibodyShown ? " an antibody binds the top of S2," : "";
+        string fab = antibodyShown ? "An antibody binds S1's RBD; then " : "";
         return prolines == 0
-            ? $"S1 lets go,{fab} then HR1 swings up at the hinge and joins the central helix: the spring goes off."
-            : $"S1 lets go,{fab} then HR1 pushes against the hinge, where the {(prolines == 1 ? "two" : "six")} prolines flash. Watch it hold.";
+            ? $"{fab}HR1 swings up at the hinge, pushes S1{(antibodyShown ? " and the antibody" : "")} off and joins the central helix: the spring goes off."
+            : $"{fab}HR1 pushes against the hinge, where the {(prolines == 1 ? "two" : "six")} prolines flash. Watch it hold: S1{(antibodyShown ? " and the antibody" : "")} stay on.";
     }
 
     static string ProlineWords(int p) => p == 0 ? "native (K986, V987)" : p == 1 ? "2P (K986P, V987P)" : "HexaPro (2P and F817P, A892P, A899P, A942P)";
@@ -394,30 +470,38 @@ public class TunnelSpring : NetworkBehaviour
         }
     }
 
-    // What the antibody is doing, if it is shown and S1 has gone.
+    // What the antibody is doing, if it is shown and has been called in.
     string FabWords()
     {
-        if (!antibodyShown || shed < 0.98f)
+        if (!antibodyShown || fabIn <= 0f)
             return "";
-        if (prolines == 0 && spring > k_FabPushed[0])
-            return spring < k_FabPushed[1] ? "The antibody is pushed off: the shape it bound is going." : "The antibody has gone: the shape it bound is gone.";
-        return fabIn < 1f ? "An antibody comes in to the top of S2." : "The antibody holds the top of S2, as it is in the first shape.";
+        float off = shed;
+        if (off > 0f)
+            return off < 1f ? "The antibody goes with S1: the shape it bound is going." : "The antibody has gone with S1.";
+        return fabIn < 1f ? "An antibody comes in to S1's RBD." : "The antibody holds S1's RBD, on the spike in its first shape.";
     }
 
     string SpikeWords()
     {
         float p = spring;
-        if (shed < 0.02f && p <= 0f)
+        if (p <= 0f && fabIn <= 0f)
             return prolines == 0
-                ? "Prefusion: the three S1s sit on top and hold HR1 folded back down beside the central helix. Press Start."
-                : $"Prefusion, with {ProlineWords(prolines)}: the prolines sit at the hinge between HR1 and the central helix. Press Start.";
+                ? "Prefusion: the three S1s sit on top and hold HR1 folded back down beside the central helix. Press ► (play, on the box's right)."
+                : $"Prefusion, with {ProlineWords(prolines)}: the prolines sit at the hinge between HR1 and the central helix. Press ► (play, on the box's right).";
         if (p <= 0f)
-            return shed < 0.98f ? "S1 lets go and drifts away (on a cell, ACE2 and the cell's proteases set this off)." : "S1 is gone: nothing holds HR1 down now.";
+            return prolines == 0
+                ? "Prefusion: S1 sits on top and holds HR1 folded back down beside the central helix."
+                : $"Prefusion, with {ProlineWords(prolines)}: S1 sits on top, and the prolines sit at the hinge.";
         if (prolines == 0)
-            return p >= 1f
-                ? "Sprung (postfusion): HR1 and the central helix are one helix about 180 Å long, and the end of HR1, where the fusion peptide hangs, stands at the top."
+        {
+            if (p >= 1f)
+                return "Sprung (postfusion): HR1 and the central helix are one helix about 180 Å long, and the end of HR1, where the fusion peptide hangs, stands at the top. S1 is gone.";
+            float off = shed;
+            return off > 0f && off < 1f
+                ? $"Springing, {p * 100f:0}%: the hinge at 986-987 straightens and HR1 swings up, pushing S1 off (on a cell, ACE2 and the cell's proteases loosen it first)."
                 : $"Springing, {p * 100f:0}%: the hinge at 986-987 straightens and HR1 joins the central helix, a turn at a time.";
-        return $"Held, pushed {p * 100f:0}%: a proline can't sit inside a helix, so the hinge at 986-987 can't straighten, and HR1 falls back.";
+        }
+        return $"Held, pushed {p * 100f:0}%: a proline can't sit inside a helix, so the hinge at 986-987 can't straighten; HR1 stays folded down, and S1 stays on.";
     }
 
     /// <summary>The colours, for the menu.</summary>
@@ -492,24 +576,25 @@ public class TunnelSpring : NetworkBehaviour
         m_Reach = reach + k_TubeRadius;
         m_Bottom = bottom - k_TubeRadius;
         m_Top = top + k_TubeRadius;
-        // The antibody's way out from where it binds: up, leaning toward k_FabAround round from its chain's side in the
-        // first shape; the Fab's tip pointing back in along it, turned about it by k_FabSpin.
-        var anchor = FabAnchor(m_Springing[0]);
-        var radial = new Vector3(anchor.x, 0f, anchor.z);
-        radial = Quaternion.AngleAxis(k_FabAround, Vector3.up) * (radial.sqrMagnitude > 1f ? radial.normalized : Vector3.forward);
-        m_FabDir = Quaternion.AngleAxis(k_FabTilt, Vector3.Cross(Vector3.up, radial)) * Vector3.up;
+        // Where the antibody binds: the epitope of copy k_FabCopy's RBD, lying down. Its way out: the epitope's own,
+        // leaning k_FabTilt toward k_FabAround round it (0 toward up); the Fab's tip pointing back in along it, turned
+        // about it by k_FabSpin (as rbd_fab_place.py does it).
+        var rbdAt = k_FabCopy < m_RbdDownAt.Length ? m_RbdDownAt[k_FabCopy] : Vector3.zero;
+        var rbdTurn = k_FabCopy < m_RbdDownTurn.Length ? m_RbdDownTurn[k_FabCopy] : Quaternion.identity;
+        if (rbdTurn.x == 0f && rbdTurn.y == 0f && rbdTurn.z == 0f && rbdTurn.w == 0f)
+            rbdTurn = Quaternion.identity;
+        m_FabAnchor = rbdAt + rbdTurn * m_Epitope;
+        var way = rbdTurn * (m_EpitopeOut.sqrMagnitude > 1e-6f ? m_EpitopeOut.normalized : Vector3.up);
+        var side = Vector3.Cross(way, Vector3.up);
+        side = side.sqrMagnitude > 1e-6f ? side.normalized : Vector3.right;
+        var toward = Quaternion.AngleAxis(k_FabAround, way) * Vector3.Cross(side, way);
+        m_FabDir = (way * Mathf.Cos(k_FabTilt * Mathf.Deg2Rad) + toward * Mathf.Sin(k_FabTilt * Mathf.Deg2Rad)).normalized;
         m_FabTurn = Quaternion.AngleAxis(k_FabSpin, m_FabDir) * Quaternion.FromToRotation(m_FabOut, -m_FabDir);
         return true;
     }
 
-    // Where the antibody binds in this frame: the middle of residues 984-989's Cα in its chain (Å, the spike's frame).
-    Vector3 FabAnchor(Vector3[] frame)
-    {
-        var sum = Vector3.zero;
-        for (int n = 984; n <= 989; n++)
-            sum += frame[k_FabChain * m_Residues + n - m_First];
-        return sum / 6f;
-    }
+    /// <summary>For tests: where the antibody binds (the RBD's epitope, Å, the spike's frame) and its way out.</summary>
+    public (Vector3 anchor, Vector3 way) fabPlace => Load() ? (m_FabAnchor, m_FabDir) : (Vector3.zero, Vector3.up);
 
     /// <summary>For tests: frames in the springing and held paths, residues per chain, chains.</summary>
     public (int springing, int held, int residues, int chains) pathSize => Load() ? (m_Springing.Length, m_Held.Length, m_Residues, m_Chains) : (0, 0, 0, 0);
@@ -618,10 +703,11 @@ public class TunnelSpring : NetworkBehaviour
         Show();
     }
 
-    // The host's antibody: away while S1 is on or it is hidden; once S1 has gone, it comes in and binds.
+    // The host's antibody: away until Start (or the spring moved by hand), or while it is hidden; then it comes in and
+    // binds S1's RBD (and stays bound: native, it is drawn going off with S1 as the spring pushes it).
     void FabComes(float dt)
     {
-        if (!antibodyShown || shed < 0.999f)
+        if (!antibodyShown || !m_Called)
         {
             if (m_LocalFab > 0f)
                 SetFab(0f);
@@ -631,30 +717,30 @@ public class TunnelSpring : NetworkBehaviour
             return;
         SetFab(m_LocalFab + dt / k_FabSeconds);
         if (m_LocalFab >= 1f)
-            Debug.Log($"[Spring] {name}: the antibody has bound the top of S2");
+            Debug.Log($"[Spring] {name}: the antibody has bound S1's RBD");
     }
 
-    // The host's program after Start: S1 lets go; the antibody, if shown, binds; then the spring goes off (native) or
-    // strains and falls back (prolines).
+    // The host's program after Start: the antibody, if shown, binds S1's RBD; then the spring goes off, pushing S1 and
+    // the antibody off (native), or strains and falls back, S1 and the antibody staying on (prolines).
     void Run(float dt)
     {
         m_Clock += dt;
-        SetShed(Mathf.RoundToInt(Mathf.Clamp01(m_Clock / k_ShedSeconds) * 100f));
-        float t = m_Clock - k_ShedSeconds - m_FabWait;
+        float t = m_Clock - m_FabWait;
         if (t <= 0f)
             return;
         if (prolines == 0)
         {
             float p = Mathf.Clamp01(t / k_SpringSeconds);
             Write(Setting.Spring, Mathf.RoundToInt(p * 100f));
+            if (p >= 1f)
+                m_Running = false;
             if (p >= 1f && !m_SaidSprung)
             {
                 m_SaidSprung = true;
-                m_Running = false;
                 Debug.Log($"[Spring] {name}: sprung (postfusion)");
                 m_Movie.Announce("Sprung: HR1 and the central helix are one long helix now, the end of HR1 (912) at the top, where the fusion peptide would reach into the cell. " +
-                    (antibodyShown ? "The antibody was pushed off: the shape it bound is gone. " : "") +
-                    "It never goes back. Try 2P on the Spring menu, then Start again.");
+                    (antibodyShown ? "S1 was pushed off, and the antibody with it: the shape it bound is gone. " : "S1 was pushed off. ") +
+                    "It never goes back. Try 2P on the Spring menu, then play it again from the start (|◄, the top button on the box's right).");
             }
             return;
         }
@@ -663,13 +749,14 @@ public class TunnelSpring : NetworkBehaviour
         float u = t - n * cycle;
         float push = n < k_Strains && u < k_StrainSeconds ? Mathf.Sin(Mathf.PI * u / k_StrainSeconds) : 0f;
         Write(Setting.Spring, Mathf.RoundToInt(push * 100f));
+        if (n >= k_Strains)
+            m_Running = false;
         if (n >= k_Strains && !m_SaidHeld)
         {
             m_SaidHeld = true;
-            m_Running = false;
             Debug.Log($"[Spring] {name}: held by the prolines ({k_Strains} strains)");
             m_Movie.Announce($"Held: {k_Strains} times HR1 pushed, and {k_Strains} times the prolines at 986-987 kept the hinge bent. " +
-                (antibodyShown ? "The antibody is still on. " : "") +
+                (antibodyShown ? "S1 is still on, and the antibody on it. " : "S1 is still on. ") +
                 "This is the spike the vaccines carry: in its first shape, the shape antibodies need to learn.");
         }
     }
@@ -805,16 +892,27 @@ public class TunnelSpring : NetworkBehaviour
     {
         if (m_Root == null && !Make())
             return;
-        float dt = m_Movie != null && m_Movie.state == TunnelMovie.State.Paused ? 0f : Mathf.Min(Time.deltaTime, 0.1f);
-        // Ease toward what is shared: smooth on every headset, however often the host's numbers come.
+        // Ease toward what is shared: smooth on every headset, however often the host's numbers come. Paused, it holds
+        // still; but the spring moved while paused (by anyone) goes there, back or on, and stays until play goes on.
         float want = spring;
-        // A fresh spike (Play again, or new prolines): straight back to the first shape, S1 on, without unspringing.
-        // Shed only goes back down for a fresh spike, and by the time this is drawn the program may already have
-        // started shedding again, so a drop is the sign, not shed being 0.
-        if (want <= 0f && (shed <= 0f || shed < m_ShownShed - 0.001f))
-            m_ShownSpring = m_ShownShed = 0f;
+        bool paused = m_Movie != null && m_Movie.state == TunnelMovie.State.Paused;
+        if (!paused)
+        {
+            m_PausedAt = -1f;
+            m_Scrubbed = false;
+        }
+        else if (m_PausedAt < 0f)
+            m_PausedAt = want;
+        else if (!Mathf.Approximately(want, m_PausedAt))
+            m_Scrubbed = true;
+        float dt = paused && !m_Scrubbed ? 0f : Mathf.Min(Time.deltaTime, 0.1f);
+        // Back to nothing (a fresh spike: Play again, or new prolines): straight back to the first shape, S1 on, without
+        // unspringing. (Between the strains with prolines it has eased nearly there already.)
+        if (want <= 0f)
+            m_ShownSpring = 0f;
         m_ShownSpring = m_ShownSpring < 0f || prolines != m_ShownProlines ? want : Mathf.MoveTowards(m_ShownSpring, want, dt * 1.6f);
-        m_ShownShed = Mathf.MoveTowards(m_ShownShed, shed, dt * 1.2f);
+        // S1 (and the antibody) pushed off as far as HR1 has come up, as drawn.
+        m_ShownShed = Pushed(m_ShownSpring);
         float fab = antibodyShown ? fabIn : 0f;
         m_ShownFab = fab <= 0f ? 0f : Mathf.MoveTowards(m_ShownFab, fab, dt * 4f / k_FabSeconds);
         m_ShownProlines = prolines;
@@ -824,7 +922,8 @@ public class TunnelSpring : NetworkBehaviour
         {
             m_DrawnSpring = m_ShownSpring;
             m_DrawnProlines = prolines;
-            Pose(prolines == 0 ? m_Springing : m_Held, Mathf.SmoothStep(0f, 1f, m_ShownSpring));
+            // With prolines, HR1 strains only as far as S1, which stays on.
+            Pose(prolines == 0 ? m_Springing : m_Held, Mathf.SmoothStep(0f, 1f, m_ShownSpring) * (prolines == 0 ? 1f : k_HeldReach));
             BuildTube();
             ShowProlines();
         }
@@ -835,9 +934,9 @@ public class TunnelSpring : NetworkBehaviour
         m_Root.transform.SetPositionAndRotation(t.position + t.rotation * Origin(scale), turn);
         m_Root.transform.localScale = Vector3.one * scale;
 
-        // S1: see-through, so HR1 shows under it; rising and fading as it lets go.
-        float alpha = 0.42f * (1f - Mathf.SmoothStep(0f, 1f, m_ShownShed));
-        var rise = Vector3.up * (k_S1Rise * Mathf.SmoothStep(0f, 1f, m_ShownShed));
+        // S1: see-through, so HR1 shows under it; pushed up and fading as HR1 swings up into it.
+        float alpha = 0.42f * (1f - m_ShownShed);
+        var rise = Vector3.up * (k_PushRise * m_ShownShed);
         for (int i = 0; i < m_S1Shown.Count; i++)
         {
             var r = m_S1Shown[i];
@@ -994,29 +1093,23 @@ public class TunnelSpring : NetworkBehaviour
         m_Tube.SetColors(m_TubeColours);
     }
 
-    // The antibody: coming in once S1 has gone, its Fab tip on the top of S2 (following it as it strains); native, pushed
-    // off and fading as the spring goes.
+    // The antibody: coming down onto S1's RBD once called in, its Fab tip on the RBD's epitope; native, pushed up and
+    // off with S1, fading with it, as HR1 swings up.
     void ShowFab()
     {
         if (m_FabShown == null)
             return;
         float arrive = Mathf.SmoothStep(0f, 1f, m_ShownFab);
-        float leave = prolines == 0 ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(k_FabPushed[0], k_FabPushed[1], m_ShownSpring)) : 0f;
+        float leave = m_ShownShed;
         m_FabAlpha = antibodyShown ? Mathf.Min(Mathf.SmoothStep(0f, 1f, m_ShownFab / 0.4f), 1f - leave) : 0f;
         bool on = m_FabAlpha > 0.01f;
         if (m_FabShown.gameObject.activeSelf != on)
             m_FabShown.gameObject.SetActive(on);
         if (!on)
             return;
-        var anchor = Vector3.zero;
-        for (int n = 984; n <= 989; n++)
-            anchor += ShownCa(k_FabChain, n);
-        anchor /= 6f;
-        var away = m_FabDir * (k_FabGap + k_FabArrive * (1f - arrive) + k_FabLeave * leave);
-        // Pushed off, it turns a little as it goes.
-        var turn = Quaternion.AngleAxis(35f * leave, Vector3.Cross(m_FabDir, Vector3.up).normalized) * m_FabTurn;
-        m_FabShown.transform.localPosition = anchor + away - turn * m_FabTip;
-        m_FabShown.transform.localRotation = turn;
+        var away = m_FabDir * (k_FabGap + k_FabDrift * leave) + Vector3.up * (k_FabArrive * (1f - arrive) + k_PushRise * leave);
+        m_FabShown.transform.localPosition = m_FabAnchor + away - m_FabTurn * m_FabTip;
+        m_FabShown.transform.localRotation = m_FabTurn;
         bool solid = m_FabAlpha >= 0.99f || m_FadeMaterial == null;
         var material = solid ? m_Material : m_FadeMaterial;
         if (m_FabShown.sharedMaterial != material)
@@ -1079,7 +1172,7 @@ public class TunnelSpring : NetworkBehaviour
 
     #region For the Editor tests
 
-    /// <summary>How far along the spring is drawn here (0 to 1), and how far S1 has gone.</summary>
+    /// <summary>How far along the spring is drawn here (0 to 1), and how far S1 has been pushed off.</summary>
     public (float spring, float shed) shown => (m_ShownSpring, m_ShownShed);
 
     /// <summary>The glowing prolines drawn here.</summary>
@@ -1091,17 +1184,13 @@ public class TunnelSpring : NetworkBehaviour
     /// <summary>The prolines' balls as drawn now (Å across), and whether the hinge is lit.</summary>
     public (float across, bool hingeLit) flashShown => (m_ProlinesShown.Count > 0 ? m_ProlinesShown[0].transform.localScale.x : 0f, m_HingeLit);
 
-    /// <summary>For tests: how far the Fab's tip is drawn from where it binds (Å).</summary>
+    /// <summary>For tests: how far the Fab's tip is drawn from where it binds, the RBD's epitope as the RBD is drawn now (Å).</summary>
     public float FabTipGap()
     {
         if (m_FabShown == null || !m_FabShown.gameObject.activeSelf)
             return float.NaN;
-        var anchor = Vector3.zero;
-        for (int n = 984; n <= 989; n++)
-            anchor += ShownCa(k_FabChain, n);
-        anchor /= 6f;
         var tip = m_FabShown.transform.localPosition + m_FabShown.transform.localRotation * m_FabTip;
-        return (tip - anchor).magnitude;
+        return (tip - (m_FabAnchor + Vector3.up * (k_PushRise * m_ShownShed))).magnitude;
     }
 
     /// <summary>For tests: every point of the Fab drawn inside the container (its own frame, with this much to spare, metres)?</summary>

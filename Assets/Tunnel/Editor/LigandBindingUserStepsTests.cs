@@ -104,7 +104,7 @@ static class LigandBindingUserStepsTests
         empty.movie.StartMovie();
         string notReady = empty.movie.message;
         Check(!empty.movie.isPlaying && notReady.StartsWith("Ligand binding is chosen: it needs an EGFR and some EGFR ligands") && notReady.Contains("1 ligand is outside it")
-            && notReady.Contains("◄ ►"), $"Start in an empty box names the movie, what it needs, what is outside, and the picker (\"{notReady}\")");
+            && notReady.Contains("3D movies"), $"Start in an empty box names the movie, what it needs, what is outside, and where to choose another (\"{notReady}\")");
         foreach (var m in stray)
             Object.Destroy(m.gameObject);
         Object.Destroy(empty.gameObject);
@@ -205,7 +205,7 @@ static class LigandBindingUserStepsTests
                 }
                 if (frame == 6)
                 {
-                    // 3D movie controls, the picker to Ligand binding, the capture radius slider, Start.
+                    // 3D movie controls, Ligand binding chosen, the capture radius slider, then ▶ on the box.
                     Field<Button>(containers, "m_MovieRow").onClick.Invoke();
                     Call(movie, "Update");
                     var panel = movie.panel;
@@ -213,12 +213,12 @@ static class LigandBindingUserStepsTests
                     {
                         // Start with Antibody action still chosen: the container holds EGFR and its ligands, so
                         // Ligand binding is chosen for them.
-                        Field<Button>(panel, "m_StartRow").onClick.Invoke();
+                        panel.transport.Play();
                         Check(!movie.isPlaying && movie.definition.id == MovieDefinition.k_LigandBindingId && movie.message.Contains("Ligand binding is chosen now"),
                             $"{label}: Start with Antibody action chosen and EGFR and ligands in the box chooses Ligand binding (\"{movie.message}\")");
                     }
                     for (int i = 0; i < 5 && movie.definition.id != MovieDefinition.k_LigandBindingId; i++)
-                        Field<Button>(panel, "m_NextMovieButton").onClick.Invoke();
+                        panel.StepMovie(1);
                     Call(panel, "Update");
                     Field<Slider>(panel, "m_DiameterSlider").value = run.radius;
                     Check(movie.definition.id == MovieDefinition.k_LigandBindingId && Mathf.Approximately(movie.captureRadius, run.radius),
@@ -229,7 +229,7 @@ static class LigandBindingUserStepsTests
                 if (frame >= 8 && startedAt < 0f && !spraying)
                 {
                     var panel = movie.panel;
-                    Field<Button>(panel, "m_StartRow").onClick.Invoke();
+                    panel.transport.Play();
                     startedAt = Time.time;
                     Check(movie.isPlaying && container.temperature > 0f, $"{label}: Start plays it, the container warmed from absolute zero ({movie.message})");
                     Check(movie.CountCapsids() == 1 && movie.CountAntibodies() >= 14, $"{label}: the menu counts 1 EGFR and {movie.CountAntibodies()} free ligands in the box ({boxSize * 100f:0} cm)");

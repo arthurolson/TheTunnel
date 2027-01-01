@@ -467,10 +467,27 @@ public class TunnelSaveStateMenu : NetworkBehaviour
             return false;
         }
         int segment = TunnelSaveState.SegmentIndexOf(transform.position);
-        if (segment < 0)
+        var segments = TunnelSaveState.Segments();
+        if (segment < 0 || segment >= segments.Count)
             return false;
-        var part = MovieContexts.Place(context, segment);
-        return TunnelSaveState.PutOnWall(part, segment, context.rightWall, prefabs, report =>
+        // The TS Menu's wall (where this list is now), clear of its TS Menu button.
+        var frame = segments[segment].transform;
+        // The TS Menu is under this segment's root, where this sits (or above it, in older layouts).
+        var tsMenu = GetComponentInChildren<TunnelMenu>(true);
+        if (tsMenu == null)
+            tsMenu = GetComponentInParent<TunnelMenu>(true);
+        bool rightWall = tsMenu != null ? !tsMenu.onLeftWall : frame.InverseTransformPoint(transform.position).x > 0f;
+        Rect? keepClear = null;
+        if (tsMenu != null && tsMenu.menuButton != null)
+        {
+            var corners = new Vector3[4];
+            tsMenu.menuButton.GetWorldCorners(corners);
+            var local = corners.Select(c => frame.InverseTransformPoint(c)).ToArray();
+            float zMin = local.Min(c => c.z), zMax = local.Max(c => c.z), yMin = local.Min(c => c.y), yMax = local.Max(c => c.y);
+            keepClear = Rect.MinMaxRect(zMin - 0.03f, yMin - 0.03f, zMax + 0.03f, yMax + 0.03f);
+        }
+        var part = MovieContexts.Place(context, segment, rightWall, segments[segment].length, keepClear);
+        return TunnelSaveState.PutOnWall(part, segment, rightWall, prefabs, report =>
         {
             var menu = this != null && isActiveAndEnabled ? this : s_Menus.FirstOrDefault(m => m != null && m.isActiveAndEnabled);
             menu?.HudRpcOrLocal(report);

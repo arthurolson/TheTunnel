@@ -10,14 +10,22 @@ using UnityEngine;
 /// shows the arc's ends beyond it. Kept as a .lookaround file in the Viewer's Spatial Images (made by Tunnel > Viewer >
 /// Make Look-around Image from the frames Docs/LookAround/make_frames.py writes).
 ///
-/// The file: "LKAR", then little-endian int version (1), width, height, frame count, mip count, TextureFormat (a
-/// compressed one, ASTC on the headset), float step (degrees between pictures), float span (degrees covered), int wrap
-/// (1 = all the way round); then each picture's raw texture data, every mip, all the same length.
+/// Between two pictures it doesn't just fade (that shows both at once, each thing twice, which looks like a jump as you
+/// move): each picture has a motion map saying where its pixels go in the next picture and in the one before
+/// (Docs/LookAround/add_flows.py), and the shader moves both pictures part of the way toward each other along it, then
+/// fades.
+///
+/// The file: "LKAR", then little-endian int version (2; 1 has no motion maps), width, height, frame count, mip count,
+/// TextureFormat (a compressed one, ASTC on the headset), float step (degrees between pictures), float span (degrees
+/// covered), int wrap (1 = all the way round); in version 2 also int motion map size (0 for none) and float motion
+/// range; then each picture's raw texture data, every mip, all the same length; then each picture's motion map
+/// (RGBA32, size x size: red and green the motion to the next picture, blue and alpha to the one before, across and up
+/// in parts of the width, 0..255 for -range..+range).
 /// </summary>
 public class LookAroundImage
 {
     public const string Extension = ".lookaround";
-    const int k_Version = 1;
+    const int k_Version = 2;
 
     public int width, height, frames, mips;
     public TextureFormat format;
@@ -29,6 +37,15 @@ public class LookAroundImage
     public bool wraps;
     /// <summary>Each picture's raw data (every mip), in order.</summary>
     public byte[][] data;
+    /// <summary>The motion maps' width and height (0: none, so pictures only fade into each other).</summary>
+    public int flowSize;
+    /// <summary>The largest motion a map holds, in parts of the picture's width.</summary>
+    public float flowRange;
+    /// <summary>Each picture's motion map (RGBA32), in order, when <see cref="flowSize"/> isn't 0.</summary>
+    public byte[][] flows;
+
+    /// <summary>Whether it has motion maps, so it slides between pictures rather than only fading.</summary>
+    public bool hasFlows => flowSize > 0 && flows != null && flows.Length == frames;
 
     public static bool IsLookAround(string pathOrUrl) =>
         pathOrUrl != null && pathOrUrl.Split('?')[0].EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
@@ -47,8 +64,13 @@ public class LookAroundImage
         writer.Write(step);
         writer.Write(span);
         writer.Write(wraps ? 1 : 0);
+        writer.Write(hasFlows ? flowSize : 0);
+        writer.Write(hasFlows ? flowRange : 0f);
         foreach (var picture in data)
             writer.Write(picture);
+        if (hasFlows)
+            foreach (var flow in flows)
+                writer.Write(flow);
     }
 
     /// <summary>Reads a file's bytes; null (with the reason) if it isn't one.</summary>
@@ -64,7 +86,7 @@ public class LookAroundImage
                 return null;
             }
             int version = reader.ReadInt32();
-            if (version != k_Version)
+            if (version < 1 || version > k_Version)
             {
                 error = $"it's a newer kind of look-around image (version {version})";
                 return null;
@@ -80,8 +102,14 @@ public class LookAroundImage
                 span = reader.ReadSingle(),
                 wraps = reader.ReadInt32() != 0,
             };
-            long left = bytes.Length - reader.BaseStream.Position;
-            if (image.frames < 1 || image.width < 1 || image.height < 1 || left % image.frames != 0)
+            if (version >= 2)
+            {
+                image.flowSize = reader.ReadInt32();
+                image.flowRange = reader.ReadSingle();
+            }
+            long flowBytes = (long)image.flowSize * image.flowSize * 4;
+            long left = bytes.Length - reader.BaseStream.Position - flowBytes * Math.Max(image.frames, 0);
+            if (image.frames < 1 || image.width < 1 || image.height < 1 || image.flowSize < 0 || left <= 0 || left % image.frames != 0)
             {
                 error = "its pictures don't add up";
                 return null;
@@ -90,6 +118,12 @@ public class LookAroundImage
             image.data = new byte[image.frames][];
             for (int i = 0; i < image.frames; i++)
                 image.data[i] = reader.ReadBytes(each);
+            if (image.flowSize > 0)
+            {
+                image.flows = new byte[image.frames][];
+                for (int i = 0; i < image.frames; i++)
+                    image.flows[i] = reader.ReadBytes((int)flowBytes);
+            }
             return image;
         }
         catch (Exception e)
@@ -140,6 +174,18 @@ public class LookAroundImage
                 h = Mathf.Max(1, h / 2);
             }
         }
+        texture.Apply(false, true);
+        return texture;
+    }
+
+    /// <summary>The motion maps as one texture array (not colour, no mipmaps), or null if it has none.</summary>
+    public Texture2DArray MakeFlowTexture()
+    {
+        if (!hasFlows)
+            return null;
+        var texture = new Texture2DArray(flowSize, flowSize, frames, TextureFormat.RGBA32, false, true) { name = "Look-around motion", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        for (int i = 0; i < frames; i++)
+            texture.SetPixelData(flows[i], 0, i);
         texture.Apply(false, true);
         return texture;
     }

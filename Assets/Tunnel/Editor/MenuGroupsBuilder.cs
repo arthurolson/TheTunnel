@@ -6,8 +6,10 @@ using UnityEngine.UI;
 /// <summary>
 /// Tunnel > Menu > Build Menu Groups: gives the tunnel segment's TS Menu its three group buttons (Tunnel segment,
 /// Content, Global ops; see <see cref="TunnelMenuGroups"/>), the 3D movies button under Content, and the 3D movies list
-/// that opens beside the menu (see <see cref="TunnelMovieListMenu"/>). Every other button stays where the other builders
-/// put it, in the same menu panel, so running them again keeps the groups. Safe to run again: it replaces what it made.
+/// that opens beside the menu (see <see cref="TunnelMovieListMenu"/>), and the TS Menu button on the segment's other
+/// (left) wall, which brings the menu across (see <see cref="TunnelMenu"/>). Every other button stays where the other
+/// builders put it, in the same menu panel, so running them again keeps the groups. Safe to run again: it replaces what
+/// it made.
 /// </summary>
 static class MenuGroupsBuilder
 {
@@ -69,7 +71,7 @@ static class MenuGroupsBuilder
             statusText.fontSizeMax = 18f;
             statusText.textWrappingMode = TextWrappingModes.Normal;
             statusText.overflowMode = TextOverflowModes.Truncate;
-            statusText.text = "Press a movie: a box with it appears beside this list, its menu open. Then press Start.";
+            statusText.text = "Press a movie: a box with it appears beside this list, its controls beside it. Then press ► on the box.";
 
             var template = Object.Instantiate(rowSource.gameObject, list.transform, false);
             template.name = "Movie Row Template";
@@ -91,12 +93,13 @@ static class MenuGroupsBuilder
                 so.FindProperty("m_MoviesButton").objectReferenceValue = moviesButton;
                 so.FindProperty("m_MoviesLabel").objectReferenceValue = moviesButton.GetComponentInChildren<TMP_Text>(true);
                 so.FindProperty("m_MovieList").objectReferenceValue = movieList;
+                so.FindProperty("m_OtherWallButton").objectReferenceValue = OtherWallButton(root.transform, control);
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
 
             TunnelMenuLayout.Arrange(menuPanel);
             PrefabUtility.SaveAsPrefabAsset(root, k_SegmentPath);
-            return $"[TS Menu] Build Menu Groups: {string.Join(", ", TunnelMenuGroups.k_GroupTitles)} groups, the 3D movies button and list ({k_SegmentPath})";
+            return $"[TS Menu] Build Menu Groups: {string.Join(", ", TunnelMenuGroups.k_GroupTitles)} groups, the 3D movies button and list, the other wall's TS Menu button ({k_SegmentPath})";
         }
         finally
         {
@@ -118,5 +121,49 @@ static class MenuGroupsBuilder
         label.text = text;
         label.richText = true;
         return button;
+    }
+
+    const string k_OtherWallName = "Other Wall TS Menu";
+
+    // The TS Menu button on the other side wall: its own small canvas (a child of the segment, not of the menu), where
+    // the menu's own TS Menu button would be if the menu were mirrored across the tunnel. The menu moves it to the
+    // opposite wall from itself whenever it changes wall.
+    static Button OtherWallButton(Transform root, Transform control)
+    {
+        var old = root.Find(k_OtherWallName);
+        if (old != null)
+            Object.DestroyImmediate(old.gameObject);
+        var source = control.Find("TS Menu Button");
+        var other = new GameObject(k_OtherWallName, typeof(RectTransform));
+        other.layer = control.gameObject.layer;
+        var rect = (RectTransform)other.transform;
+        rect.SetParent(root, false);
+        foreach (var type in new[] { typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster) })
+        {
+            var component = control.GetComponent(type);
+            if (component != null && UnityEditorInternal.ComponentUtility.CopyComponent(component))
+                UnityEditorInternal.ComponentUtility.PasteComponentAsNew(other);
+        }
+        var controlRect = (RectTransform)control;
+        rect.anchorMin = controlRect.anchorMin;
+        rect.anchorMax = controlRect.anchorMax;
+        rect.pivot = controlRect.pivot;
+        rect.sizeDelta = controlRect.sizeDelta;
+        rect.localScale = controlRect.localScale;
+        var p = controlRect.localPosition;
+        rect.localPosition = new Vector3(-p.x, p.y, p.z);
+        rect.localRotation = Quaternion.Euler(0f, 180f, 0f) * controlRect.localRotation;
+
+        var button = Object.Instantiate(source.gameObject, rect, false);
+        button.name = "TS Menu Button";
+        var sourceRect = (RectTransform)source;
+        var buttonRect = (RectTransform)button.transform;
+        buttonRect.anchoredPosition = new Vector2(-sourceRect.anchoredPosition.x, sourceRect.anchoredPosition.y);
+        var made = button.GetComponent<Button>();
+        made.onClick = new Button.ButtonClickedEvent();
+        var label = button.GetComponentInChildren<TMP_Text>(true);
+        if (label != null)
+            label.text = "TS Menu";
+        return made;
     }
 }

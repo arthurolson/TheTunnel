@@ -7,25 +7,17 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 
 /// <summary>
-/// A container's 3D movie menu (see <see cref="TunnelMovie"/>), shown beside the container. Its top row chooses the
-/// movie from every one there is (the four built in, Antibody action, Ligand binding, Atorvastatin orbitals and
-/// Poliovirus assembly, then
-/// those people made), with ◄
-/// and ► (or a tap on the name for the next); choosing another while one plays stops it. Under it, New movie... opens
-/// the New movie menu beside this one, for everyone (see <see cref="TunnelNewMoviePanel"/>), and Delete movie deletes
-/// the movie chosen, for everyone, if someone made it (a second tap confirms; the built-in two can't be deleted). The
-/// picker shows each movie's magnification (Ligand binding ×20); choosing a movie sets the Molecules list's Magnification to it, and
-/// when molecules in the container are at another size the status says so ("EGFR here is ×10; this movie is ×20") and
-/// Match size, between New movie... and Delete, makes them the movie's size for everyone (before Start). Then Start,
-/// Pause, Play, Play again
-/// (everything bound lets go, and after a 5 second countdown it starts again from the starting state), Show binding
-/// sites (the capture spheres, in Ligand binding), a slider for the binding sites' diameter (2% to 30% of each
-/// capsid's) in Antibody action or the capture radius (2 to 30 Å) in Ligand binding, the binding time (10 s to 1 min,
-/// how long each antibody or ligand stays bound) and Save starting state (which asks for a name on its keyboard,
-/// then saves; the name offered is the movie's). Its status shows what is happening, what is in the container (viruses
-/// and antibodies, or EGFRs and ligands), and the latest message.
-/// With Atorvastatin orbitals chosen, Start, Pause, Play, Play again, the sites and both sliders don't apply and are
-/// greyed; the status says which orbital is shown, chosen on the orbital menu (see <see cref="TunnelOrbitalPanel"/>).
+/// A container's 3D movie menu (see <see cref="TunnelMovie"/>), shown beside the container. The movie itself is chosen
+/// in TS Menu > Content > 3D movies, and played from the controls on the box (see <see cref="TunnelMovieTransport"/>:
+/// play, pause, back to the start, slower and faster down its right side, and a Turn slider under it for the movies
+/// that turn), so this menu is small: its title (the movie and whether it plays), Show binding sites (or what the check
+/// row is for the movie chosen), a slider for the binding sites' diameter (2% to 30% of each capsid's) in Antibody
+/// action or the capture radius (2 to 30 Å) in Ligand binding, the binding time (10 s to 1 min, how long each antibody
+/// or ligand stays bound), Save starting state (which asks for a name on its keyboard, then saves; the name offered is
+/// the movie's) and its status: what is happening, what is in the container (viruses and antibodies, or EGFRs and
+/// ligands), and the latest message. Only what the movie chosen uses is shown, and the menu is as tall as that: the two
+/// sliders go for the movies that have their own menu, and Atorvastatin orbitals (nothing to play; the status says
+/// which orbital is shown, chosen on the orbital menu, see <see cref="TunnelOrbitalPanel"/>) shows only Save and its status.
 /// With Poliovirus assembly chosen, the sliders are the charges' size and how long a new edge holds fast, and its own
 /// menu stands beside this one: Original or Capped (12 plain pentamers, or 12 each with its own pattern of tubes), with
 /// Capped how their tubes are drawn (Pulses, DNA, RNA or ssRNA models in their place, or Snakes: see <see cref="PentamerTubes"/>), Add
@@ -33,7 +25,9 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 /// one in its place; see <see cref="PentamerAssembly"/>). HK97 assembly and Chiral separation have the same menu. Under
 /// it is the movie's leaderboard (see <see cref="AssemblyLeaderboard"/>): its header shows the best time, Original or
 /// Capped as chosen, and a tap opens it to the best runs (Chiral separation: each kind's capsid with its own time,
-/// loops and longest tube); it opens by itself when a run finishes.
+/// loops and longest tube); it opens by itself when a run finishes. The other movies with settings of their own (the
+/// Click reaction, the Piezo channel, transthyretin, the ribosome and the two spike movies) have their own menu beside
+/// this one too, without Speed and Turn, which are on the box.
 /// Anyone can take it by the bar along its top and move it, for everyone; let go of within 25 cm of a flat tunnel
 /// wall, it lies flat on the wall, like a sign. Hiding the controls (TS Menu > Containers) and showing them again
 /// puts it back beside the container.
@@ -42,50 +36,22 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.SpatialKeyboard;
 public class TunnelMoviePanel : MonoBehaviour
 {
     [SerializeField]
-    [Tooltip("Shows the movie chosen; a tap chooses the next.")]
-    Button m_ScenarioRow;
-
-    [SerializeField]
-    [Tooltip("Chooses the movie before this one in the list.")]
-    Button m_PrevMovieButton;
-
-    [SerializeField]
-    [Tooltip("Chooses the movie after this one in the list.")]
-    Button m_NextMovieButton;
-
-    [SerializeField]
-    [Tooltip("Opens the New movie menu beside this one.")]
-    Button m_NewMovieRow;
-
-    [SerializeField]
-    [Tooltip("Deletes the movie chosen, if someone made it (a second tap confirms).")]
-    Button m_DeleteMovieRow;
-
-    [SerializeField]
-    [Tooltip("Match size: makes the molecules in the container the movie's magnification, for everyone.")]
-    Button m_MatchSizeRow;
-
-    [SerializeField]
     [Tooltip("The New movie menu (made by Tunnel > Movie > Build 3D Movie).")]
     TunnelNewMoviePanel m_NewMoviePrefab;
 
     [SerializeField]
-    Button m_StartRow;
+    [Tooltip("The controls on the box itself: play, pause, back to the start, speed, and the Turn slider.")]
+    TunnelMovieTransport m_Transport;
 
     [SerializeField]
-    Button m_PauseRow;
-
-    [SerializeField]
-    Button m_PlayRow;
+    [Tooltip("The menu's background, as tall as the rows the movie chosen uses.")]
+    RectTransform m_Background;
 
     [SerializeField]
     Button m_SitesRow;
 
     [SerializeField]
     Button m_SaveRow;
-
-    [SerializeField]
-    Button m_PlayAgainRow;
 
     [SerializeField]
     Slider m_BindingTimeSlider;
@@ -254,11 +220,12 @@ public class TunnelMoviePanel : MonoBehaviour
     string m_MovieShown;
     bool m_PocketShown;
     TunnelNewMoviePanel m_NewMovie;
-    string m_DeleteArmedFor;
-    float m_DeleteArmedUntil;
     bool m_Holding;
     float m_OwnPoseUntil;
     float m_NextShare;
+    float m_ShownHeight;
+    bool m_LaidOutSites, m_LaidOutSliders;
+    bool m_LaidOut;
 
     public float height => m_Height;
 
@@ -285,10 +252,24 @@ public class TunnelMoviePanel : MonoBehaviour
     /// <summary>Whether its keyboard is out for a name (the panel then stays put).</summary>
     public bool typing => m_Saving != null && m_Keyboard != null && m_Keyboard.isOpen;
 
+    /// <summary>
+    /// How tall the menu shows now (meters, the bar not included): only the rows the movie chosen uses. Its top stays
+    /// where the top of the full-height menu (<see cref="height"/>) is.
+    /// </summary>
+    public float shownHeight => m_ShownHeight > 0f ? m_ShownHeight : m_Height;
+
+    /// <summary>The controls on the box (play, pause, back to the start, speed and Turn), once bound.</summary>
+    public TunnelMovieTransport transport => m_Transport;
+
     public void Bind(TunnelMovie movie)
     {
         m_Movie = movie;
         m_Movie.PlacePanel(true);
+        if (m_Transport != null)
+        {
+            m_Transport.Bind(movie);
+            m_Transport.gameObject.SetActive(isActiveAndEnabled);
+        }
     }
 
     /// <summary>Its New movie menu, once it has been opened on this headset.</summary>
@@ -309,18 +290,8 @@ public class TunnelMoviePanel : MonoBehaviour
 
     void Awake()
     {
-        m_ScenarioRow?.onClick.AddListener(() => StepMovie(1));
-        m_PrevMovieButton?.onClick.AddListener(() => StepMovie(-1));
-        m_NextMovieButton?.onClick.AddListener(() => StepMovie(1));
-        m_NewMovieRow?.onClick.AddListener(ToggleNewMovie);
-        m_DeleteMovieRow?.onClick.AddListener(DeleteMovie);
-        m_MatchSizeRow?.onClick.AddListener(() => m_Movie?.MatchSize());
-        m_StartRow?.onClick.AddListener(() => m_Movie?.StartMovie());
-        m_PauseRow?.onClick.AddListener(() => m_Movie?.Pause());
-        m_PlayRow?.onClick.AddListener(() => m_Movie?.Play());
         m_SitesRow?.onClick.AddListener(() => m_Movie?.SetShowSites(!m_Movie.showSites));
         m_SaveRow?.onClick.AddListener(StartSaving);
-        m_PlayAgainRow?.onClick.AddListener(() => m_Movie?.PlayAgain());
         m_OriginalRow?.onClick.AddListener(() => Assembly()?.SetCapped(false));
         m_CappedRow?.onClick.AddListener(() => Assembly()?.SetCapped(true));
         for (int i = 0; i < m_TubeRows.Length; i++)
@@ -467,13 +438,23 @@ public class TunnelMoviePanel : MonoBehaviour
     {
         if (m_Keyboard == null || m_Keyboard.transform.parent == null)
             return;
-        m_Keyboard.transform.parent.localPosition = new Vector3(0f, -m_Height * 0.5f - 0.2f, -forward);
+        m_Keyboard.transform.parent.localPosition = new Vector3(0f, m_Height * 0.5f - shownHeight - 0.2f, -forward);
+    }
+
+    void OnEnable()
+    {
+        // The controls on the box show with the menu (hiding the controls in TS Menu > Containers hides both).
+        if (m_Transport != null && m_Transport.movie != null)
+            m_Transport.gameObject.SetActive(true);
     }
 
     void OnDestroy()
     {
         if (m_NewMovie != null)
             Destroy(m_NewMovie.gameObject);
+        // Also when the movie went first (the whole box despawned at once): the controls were set free of this menu.
+        if (m_Transport != null)
+            Destroy(m_Transport.gameObject);
         if (m_Grab != null)
         {
             m_Grab.firstSelectEntered.RemoveListener(OnTaken);
@@ -492,6 +473,8 @@ public class TunnelMoviePanel : MonoBehaviour
         // Put away here only (the controls hidden for everyone close it for everyone; see TunnelMovie.SetControls).
         if (m_NewMovie != null)
             m_NewMovie.HideHere();
+        if (m_Transport != null && m_Transport.movie != null)
+            m_Transport.gameObject.SetActive(false);
         if (m_Keyboard != null && m_Keyboard.isOpen)
             m_Keyboard.Close(false);
         m_Saving = null;
@@ -578,7 +561,6 @@ public class TunnelMoviePanel : MonoBehaviour
         if (at < 0)
             at = 0;
         var next = list[((at + by) % list.Count + list.Count) % list.Count];
-        m_DeleteArmedFor = null;
         m_Movie.SetMovie(next);
         m_NextRefresh = 0f;
     }
@@ -623,31 +605,6 @@ public class TunnelMoviePanel : MonoBehaviour
             m_NewMovie.HideHere();
         else if (MakeNewMovie())
             m_NewMovie.ShowHere(m_Movie, this);
-        m_NextRefresh = 0f;
-    }
-
-    // A made movie: a first tap asks, a second within a few seconds deletes it for everyone.
-    void DeleteMovie()
-    {
-        if (m_Movie == null)
-            return;
-        var movie = m_Movie.definition;
-        if (movie.builtIn)
-        {
-            m_Note = $"{movie.name} is built in: it can't be deleted.";
-            m_NextRefresh = 0f;
-            return;
-        }
-        if (m_DeleteArmedFor != movie.id || Time.unscaledTime > m_DeleteArmedUntil)
-        {
-            m_DeleteArmedFor = movie.id;
-            m_DeleteArmedUntil = Time.unscaledTime + 4f;
-            m_Note = $"Tap Delete again to delete \"{movie.name}\" for everyone.";
-            m_NextRefresh = 0f;
-            return;
-        }
-        m_DeleteArmedFor = null;
-        m_Movie.DeleteMovie(movie.id);
         m_NextRefresh = 0f;
     }
 
@@ -765,46 +722,14 @@ public class TunnelMoviePanel : MonoBehaviour
         m_NextRefresh = Time.unscaledTime + 0.2f;
         var state = m_Movie.state;
         var movie = m_Movie.definition;
-        var list = m_Movie.movies;
-        int at = list.FindIndex(m => m.id == movie.id);
-        bool running = state == TunnelMovie.State.Playing || state == TunnelMovie.State.Paused || state == TunnelMovie.State.Restarting;
-        string where = at >= 0 ? $"{at + 1} of {list.Count}" : "deleted";
-        string size = movie.magnification > 0 ? $" {movie.sizeLabel}" : "";
-        SetRow(m_ScenarioRow, $"<b>{movie.name}{size}</b>  <color=#AAA>· {where}{(running ? ", ◄ ► stops it" : "")}</color>", list.Count > 1);
-        SetRow(m_PrevMovieButton, "◄", list.Count > 1);
-        SetRow(m_NextMovieButton, "►", list.Count > 1);
-        bool menuOpen = m_Movie.newMovieOpen;
-        SetRow(m_NewMovieRow, menuOpen ? "<color=#7F7>New movie...</color>" : "New movie...", true);
-        bool canMatch = m_Movie.canMatchSize;
-        SetRow(m_MatchSizeRow, canMatch ? $"Match {movie.sizeLabel}" : "Match size", canMatch);
-        bool armed = m_DeleteArmedFor == movie.id && Time.unscaledTime <= m_DeleteArmedUntil;
-        SetRow(m_DeleteMovieRow, armed ? "<color=#F55>Tap again</color>" : "Delete", !movie.builtIn);
         bool orbitals = movie.showsOrbitals;
-        if (orbitals)
-            SetRow(m_StartRow, "<color=#AAA>Nothing to start: use the orbital menu</color>", false);
-        else
-            SetRow(m_StartRow, $"{(state == TunnelMovie.State.Ended ? "Start again" : "Start")}  <color=#AAA>{movie.name}</color>", state == TunnelMovie.State.Ready || state == TunnelMovie.State.Ended);
-        SetRow(m_PauseRow, "Pause", state == TunnelMovie.State.Playing && !orbitals);
-        SetRow(m_PlayRow, "Play", state == TunnelMovie.State.Paused && !orbitals);
-        SetRow(m_PlayAgainRow, state == TunnelMovie.State.Restarting
-                ? $"Starting again in {m_Movie.countdown} s..."
-                : state == TunnelMovie.State.Ready
-                ? "Play again  <color=#AAA>(once it has started)</color>"
-                : "Play again  <color=#AAA>all let go, then from the start</color>",
-            m_Movie.canPlayAgain && !orbitals);
         bool clicks = movie.clicks, piezo = movie.piezo, ttr = movie.transthyretin, ribosome = movie.ribosome, spike = movie.spike, spring = movie.spring;
-        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (clicks ? "  Copper(I) catalyst" : piezo ? "  Piezo1 present  <color=#AAA>(off: its gene silenced)</color>" : ttr ? "  Tafamidis  <color=#AAA>(off: the disease)</color>" : ribosome ? "  Proteins' names" : spring ? "  Names of the parts" : spike ? "  Antibodies  <color=#AAA>(off: none in the box)</color>" : ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), !orbitals);
-        bool slidersOff = orbitals || clicks || piezo || ttr || ribosome || spike || spring;
-        if (m_DiameterSlider != null && m_DiameterSlider.interactable == slidersOff)
-            m_DiameterSlider.interactable = !slidersOff;
-        if (m_BindingTimeSlider != null && m_BindingTimeSlider.interactable == slidersOff)
-            m_BindingTimeSlider.interactable = !slidersOff;
-        // The Click reaction, the Piezo channel, transthyretin and the ribosome have neither binding sites nor a binding
-        // time: their sliders go (their own are on a menu of their own).
+        SetRow(m_SitesRow, (m_Movie.showSites ? "■" : "□") + (clicks ? "  Copper(I) catalyst" : piezo ? "  Piezo1 present  <color=#AAA>(off: its gene silenced)</color>" : ttr ? "  Tafamidis  <color=#AAA>(off: the disease)</color>" : ribosome ? "  Proteins' names" : spring ? "  Names of the parts" : spike ? "  Antibodies  <color=#AAA>(off: none in the box)</color>" : ligands ? "  Show capture spheres" : assembly ? "  Show charges (+ red, − blue)" : "  Show binding sites"), true);
+        // Only what the movie chosen uses is out: the Click reaction, the Piezo channel, transthyretin, the ribosome and
+        // the spike movies have neither binding sites nor a binding time (their own sliders are on their own menu), and
+        // Atorvastatin orbitals has nothing to show or time.
         bool ownMenu = clicks || piezo || ttr || ribosome || spike || spring;
-        foreach (var text in new[] { m_DiameterText, m_BindingTimeText })
-            if (text != null && text.transform.parent != null && text.transform.parent != transform && text.transform.parent.gameObject.activeSelf == ownMenu)
-                text.transform.parent.gameObject.SetActive(!ownMenu);
+        Layout(!orbitals, !(ownMenu || orbitals));
         SetRow(m_SaveRow, state == TunnelMovie.State.Ready ? "Save starting state..." : "Save starting state...  <color=#AAA>as it was at the start</color>", m_Saving == null);
 
         string stateText = state switch
@@ -902,11 +827,90 @@ public class TunnelMoviePanel : MonoBehaviour
             string sizeNote = m_Movie.sizeNote;
             string text = $"<color=#AAA>In the container:</color> {capsids} {movie.ReceptorWord(capsids)}{coveredText}, "
                 + $"{antibodies} free {movie.BinderWord(antibodies)}, {bound} bound\n"
-                + (sizeNote.Length > 0 ? $"<color=#FD6>{sizeNote}{(state == TunnelMovie.State.Ready || state == TunnelMovie.State.Ended ? " Match size resizes them." : "")}</color>\n" : "")
+                + (sizeNote.Length > 0 ? $"<color=#FD6>{sizeNote}</color>\n" : "")
                 + (m_Note.Length > 0 ? m_Note : m_Movie.message);
             if (m_Status.text != text)
                 m_Status.text = text;
         }
+    }
+
+    // Canvas units from the menu's top edge to the middle of each row, and the room under the last (the status).
+    const float k_TitleFromTop = 42f, k_SitesGap = 68f, k_FirstSliderGap = 100f, k_SliderGap = 140f, k_SaveAfterSliders = 110f,
+        k_StatusGap = 123f, k_StatusHalf = 85f, k_BottomMargin = 20f;
+
+    /// <summary>
+    /// Stacks the rows the movie chosen uses from the top down, with no gaps where a row is not used, and makes the
+    /// background only as tall as them (its top stays where it is, so the bar and the movie's own menu beside it don't
+    /// move): the title; the check row (Show binding sites or what it is for this movie) unless there is nothing to show;
+    /// the two sliders (binding sites' size and binding time) for the movies that use them; Save starting state; and the
+    /// status under it.
+    /// </summary>
+    void Layout(bool sites, bool sliders)
+    {
+        if (m_LaidOut && sites == m_LaidOutSites && sliders == m_LaidOutSliders)
+            return;
+        m_LaidOut = true;
+        m_LaidOutSites = sites;
+        m_LaidOutSliders = sliders;
+        var canvas = m_Title != null ? m_Title.transform.parent as RectTransform : null;
+        if (canvas == null)
+            return;
+        float half = canvas.rect.height * 0.5f;
+        float y = k_TitleFromTop;
+        Put(m_Title != null ? m_Title.rectTransform : null, half, y);
+        if (m_SitesRow != null)
+            m_SitesRow.gameObject.SetActive(sites);
+        if (sites)
+        {
+            y += k_SitesGap;
+            Put(m_SitesRow != null ? (RectTransform)m_SitesRow.transform : null, half, y);
+        }
+        var diameterGroup = Group(m_DiameterText);
+        var timeGroup = Group(m_BindingTimeText);
+        if (diameterGroup != null)
+            diameterGroup.gameObject.SetActive(sliders);
+        if (timeGroup != null)
+            timeGroup.gameObject.SetActive(sliders);
+        if (sliders)
+        {
+            y += k_FirstSliderGap;
+            Put(diameterGroup, half, y);
+            y += k_SliderGap;
+            Put(timeGroup, half, y);
+            y += k_SaveAfterSliders;
+        }
+        else
+            y += k_SitesGap;
+        Put(m_SaveRow != null ? (RectTransform)m_SaveRow.transform : null, half, y);
+        y += k_StatusGap;
+        Put(m_Status != null ? m_Status.rectTransform : null, half, y);
+        float shown = Mathf.Min(y + k_StatusHalf + k_BottomMargin, canvas.rect.height);
+        if (m_Background != null)
+        {
+            m_Background.anchorMin = new Vector2(0f, 1f);
+            m_Background.anchorMax = new Vector2(1f, 1f);
+            m_Background.pivot = new Vector2(0.5f, 1f);
+            m_Background.anchoredPosition = Vector2.zero;
+            m_Background.sizeDelta = new Vector2(0f, shown);
+        }
+        m_ShownHeight = shown * canvas.localScale.y;
+        PlaceKeyboard(0.12f);
+        Debug.Log($"[Movie] {name}: menu laid out{(sites ? "" : " without the check row")}{(sliders ? "" : " without the sliders")}, {m_ShownHeight * 100f:0} cm tall");
+    }
+
+    // A slider's group (its text, slider and ticks), found from its text.
+    RectTransform Group(TMP_Text text) =>
+        text != null && text.transform.parent != null && text.transform.parent != transform ? text.transform.parent as RectTransform : null;
+
+    // Puts a row's middle this far (canvas units) below the canvas's top edge.
+    static void Put(RectTransform row, float half, float fromTop)
+    {
+        if (row == null)
+            return;
+        row.anchorMin = row.anchorMax = new Vector2(0.5f, 0.5f);
+        var at = row.anchoredPosition;
+        if (!Mathf.Approximately(at.y, half - fromTop))
+            row.anchoredPosition = new Vector2(at.x, half - fromTop);
     }
 
     // The container's assembly for the movie chosen: its Poliovirus assembly or its HK97 assembly (or null).
@@ -1387,19 +1391,11 @@ public class TunnelMoviePanel : MonoBehaviour
 
 #if UNITY_EDITOR
     /// <summary>Set by Tunnel > Movie > Build 3D Movie.</summary>
-    public void Configure(Button start, Button pause, Button play, Button sites, Button save, Slider diameter, TMP_Text diameterText,
-        TMP_Text title, TMP_Text status, XRKeyboard keyboard, float width, float height,
-        Button playAgain, Slider bindingTime, TMP_Text bindingTimeText, XRGrabInteractable grab, float barSpace, Button scenario,
-        Button previousMovie, Button nextMovie, Button newMovie, Button deleteMovie, TunnelNewMoviePanel newMoviePrefab, Button matchSize)
+    public void Configure(Button sites, Button save, Slider diameter, TMP_Text diameterText, TMP_Text title, TMP_Text status,
+        XRKeyboard keyboard, float width, float height, Slider bindingTime, TMP_Text bindingTimeText, XRGrabInteractable grab,
+        float barSpace, TunnelNewMoviePanel newMoviePrefab, RectTransform background, TunnelMovieTransport transport)
     {
-        m_MatchSizeRow = matchSize;
-        m_ScenarioRow = scenario;
-        m_PrevMovieButton = previousMovie;
-        m_NextMovieButton = nextMovie;
-        m_NewMovieRow = newMovie;
-        m_DeleteMovieRow = deleteMovie;
         m_NewMoviePrefab = newMoviePrefab;
-        m_PlayAgainRow = playAgain;
         m_BindingTimeSlider = bindingTime;
         m_BindingTimeText = bindingTimeText;
         m_Grab = grab;
@@ -1407,15 +1403,14 @@ public class TunnelMoviePanel : MonoBehaviour
         m_DiameterSlider = diameter;
         m_DiameterText = diameterText;
         m_Width = width;
-        m_StartRow = start;
-        m_PauseRow = pause;
-        m_PlayRow = play;
         m_SitesRow = sites;
         m_SaveRow = save;
         m_Title = title;
         m_Status = status;
         m_Keyboard = keyboard;
         m_Height = height;
+        m_Background = background;
+        m_Transport = transport;
     }
 
     /// <summary>

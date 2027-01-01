@@ -12,15 +12,16 @@ using Setting = TunnelSpring.Setting;
 /// Sphere:
 /// <list type="bullet">
 /// <item>it is the thirteenth built-in movie, and the containers carry it with its two paths (from 6XKL to 6XRA, and held);</item>
-/// <item>choosing it brings out its menu with four sliders, the Antibody button (on) and the parts' names; it starts
-/// native, prefusion, S1 on, the end of HR1 low beside the central helix, no antibody yet;</item>
-/// <item>Start: S1 lets go, the antibody comes in and binds the top of S2 (its tip there, inside the container), then
-/// the spring goes off and pushes it off: HR1 joins the central helix, the hinge straightens, and the end of HR1 (912)
-/// stands high above it; the antibody has gone; it says so; all of it stays inside the container at every point and
-/// turn;</item>
+/// <item>choosing it brings out its menu with two sliders (Prolines and Spring; Speed and Turn are on the box), the Antibody button (on) and the parts' names; it starts
+/// native, prefusion, S1 on, the end of HR1 low beside the central helix, no antibody yet; the antibody's place is
+/// the one Docs/Spike/rbd_fab_place.py found;</item>
+/// <item>Start: the antibody comes in and binds S1's RBD (its tip there, inside the container, S1 on), then the spring
+/// goes off: HR1 swings up, pushing S1 and the antibody off together, joins the central helix, the hinge straightens,
+/// and the end of HR1 (912) stands high above it; S1 and the antibody have gone; it says so; all of it stays inside the
+/// container at every point and turn;</item>
 /// <item>the Spring slider by hand sets how far along it is;</item>
 /// <item>2P: a fresh spike, six prolines flashing at the hinge, the hinge flashing with them; Start: the antibody binds
-/// and stays on while HR1 strains and falls back three times, the hinge never straightens, 912 never rises far;
+/// S1's RBD, and S1 and the antibody stay on while HR1 strains three times, barely moving, the hinge never straightens;
 /// HexaPro: nine prolines;</item>
 /// <item>the Antibody button hides it and shows it again, for everyone;</item>
 /// <item>the Turn slider turns it round; Play again brings S1 back; choosing another movie takes it all away;</item>
@@ -159,15 +160,20 @@ static class SpringEditorTests
         Check(spring.active && spring.prolines == 0 && spring.spring == 0f && spring.shed == 0f && movie.state == TunnelMovie.State.Ready,
             on + $"chosen: ready, native, prefusion ({movie.message})");
         var panel = movie.panel;
-        string Labels() => panel != null ? string.Join(" | ", panel.GetComponentsInChildren<TMPro.TMP_Text>().Select(t => t.text)) : "";
+        // The menu's texts and the box's controls' (set free of the menu, beside the box: the Turn slider's label is there).
+        string Labels() => panel != null ? string.Join(" | ", panel.GetComponentsInChildren<TMPro.TMP_Text>()
+            .Concat(panel.transport != null ? panel.transport.GetComponentsInChildren<TMPro.TMP_Text>() : new TMPro.TMP_Text[0]).Select(t => t.text)) : "";
         Check(Labels().Contains("■  Names of the parts"), on + "the check row shows the parts' names");
         var menu = panel != null ? panel.transform.Find("Spring Menu") : null;
         var sliders = menu != null ? menu.GetComponentsInChildren<UnityEngine.UI.Slider>(true) : new UnityEngine.UI.Slider[0];
-        Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 4 && sliders.All(x => x.interactable), on + $"its menu is out with {sliders.Length} sliders");
+        Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 2 && sliders.All(x => x.interactable), on + $"its menu is out with {sliders.Length} sliders");
         var antibodyRow = menu != null ? menu.Find("Antibody Row")?.GetComponent<UnityEngine.UI.Button>() : null;
         Check(antibodyRow != null && antibodyRow.interactable && spring.antibodyShown && Labels().Contains("■  Antibody"),
             on + "and the Antibody button, on");
-        Check(spring.fabIn == 0f && spring.fabShown.alpha == 0f, on + "no antibody while S1 is on");
+        Check(spring.fabIn == 0f && spring.fabShown.alpha == 0f, on + "no antibody before Start");
+        var (fabAnchor, fabWay) = spring.fabPlace;
+        Check((fabAnchor - new Vector3(11.3f, 156.9f, 7.9f)).magnitude < 0.5f && (fabWay - new Vector3(-0.133f, 0.593f, 0.794f)).magnitude < 0.02f,
+            on + $"the antibody binds the front RBD's epitope at {fabAnchor:F1}, its way out {fabWay:F2} (as rbd_fab_place.py found it)");
         Check(new[] { "Spike Menu", "Click Menu", "Piezo Menu", "Transthyretin Menu", "Ribosome Menu" }.All(n => panel == null || panel.transform.Find(n) == null
             || !panel.transform.Find(n).gameObject.activeInHierarchy), on + "the other movies' menus are not");
 
@@ -179,11 +185,9 @@ static class SpringEditorTests
             on + $"prefusion: S1 on, {spring.namesShownCount} names, the end of HR1 {chTop.y - end0.y:0} Å below the top of the central helix");
         Check(spring.TubeInside(0f), on + $"drawn at {scale * 1000f:0.00} mm per Å, inside the container");
 
-        // Start, native: S1 goes, then it springs; always inside, whatever the turn.
-        if (sliders.Length == 4)
-            sliders[2].value = TunnelSpring.k_MaxSpeed;
-        else
-            spring.Set(Setting.Speed, TunnelSpring.k_MaxSpeed);
+        // Start, native: the antibody binds S1's RBD, then it springs, pushing S1 and the antibody off; always inside,
+        // whatever the turn.
+        spring.Set(Setting.Speed, TunnelSpring.k_MaxSpeed);
         movie.StartMovie();
         yield return Frames(3);
         Check(movie.state == TunnelMovie.State.Playing, on + $"Start: {movie.message}");
@@ -191,22 +195,32 @@ static class SpringEditorTests
         float worstBend = 0f;
         int turnAt = 0;
         int[] turns = { 0, 90, -135, 45 };
-        // The antibody binds once S1 has gone, before the spring starts.
+        // The antibody binds S1's RBD before the spring starts.
         float boundGap = float.NaN, springWhenBound = 1f;
+        float prefusionEnd = end0.y - chTop.y;
         yield return Until(() => spring.fabShown.arrive >= 0.999f, 20f, () => inside &= spring.TubeInside(0f));
         boundGap = spring.FabTipGap();
         springWhenBound = spring.shown.spring;
         fabInside &= spring.FabInside(0f);
-        Check(spring.shed >= 1f && spring.fabIn >= 1f && spring.fabShown.alpha > 0.99f && springWhenBound < 0.05f && boundGap < 8f,
-            on + $"S1 gone, the antibody comes in and binds the top of S2 before the spring (its tip {boundGap:0.0} Å from residues 984-989; spring {springWhenBound * 100f:0}%)");
-        Check(spring.status.Contains("antibody holds"), on + $"and the menu says so ({spring.status})");
-        float leftAt = -1f;
+        Check(spring.shed == 0f && spring.s1Shown == 6 && spring.fabIn >= 1f && spring.fabShown.alpha > 0.99f && springWhenBound < 0.05f && boundGap < 8f,
+            on + $"S1 on, the antibody comes in and binds its RBD before the spring (its tip {boundGap:0.0} Å from the epitope; spring {springWhenBound * 100f:0}%)");
+        Check(spring.status.Contains("antibody holds S1's RBD"), on + $"and the menu says so ({spring.status})");
+        float leftAt = -1f, s1GoneAt = -1f;
+        bool bothOnAsHr1Starts = true, togetherGone = true;
         yield return Until(() => spring.shown.spring >= 0.999f, 30f, () =>
         {
             inside &= spring.TubeInside(0f);
             fabInside &= spring.FabInside(0f);
+            var shownNow = spring.shown;
+            if (shownNow.spring > 0.05f && shownNow.spring < 0.2f)
+                bothOnAsHr1Starts &= spring.s1Shown == 6 && spring.fabShown.alpha > 0.99f;
             if (leftAt < 0f && spring.fabShown.alpha <= 0.01f)
-                leftAt = spring.shown.spring;
+                leftAt = shownNow.spring;
+            if (s1GoneAt < 0f && spring.s1Shown == 0)
+                s1GoneAt = shownNow.spring;
+            // The antibody goes with S1: never still solid once S1 is half gone.
+            if (shownNow.shed > 0.5f && spring.fabShown.alpha > 0.6f)
+                togetherGone = false;
             if (Time.frameCount % 40 == 0)
             {
                 turnAt = (turnAt + 1) % turns.Length;
@@ -219,15 +233,16 @@ static class SpringEditorTests
         chTop = spring.ShownCa(0, 1034);
         float bend = Enumerable.Range(0, 3).Max(spring.HingeBend);
         worstBend = Mathf.Max(worstBend, bend);
-        Check(spring.shed >= 1f && spring.s1Shown == 0, on + "S1 has let go and gone");
+        Check(spring.shed >= 1f && spring.s1Shown == 0 && bothOnAsHr1Starts, on + "S1 and the antibody stay on as HR1 starts up, and S1 is gone once it has sprung");
         Check(spring.spring >= 1f && end1.y > chTop.y + 120f && bend < 35f,
             on + $"sprung: the end of HR1 {end1.y - chTop.y:0} Å above the top of the central helix, the hinge bent by {bend:0}° at most");
         Check(movie.message.Contains("Sprung") && movie.message.Contains("pushed off"), on + "and it says so");
-        Check(leftAt > 0f && leftAt < 0.4f && spring.fabShown.alpha == 0f, on + $"the spring pushes the antibody off (gone by {leftAt * 100f:0}% of the way)");
+        Check(leftAt > 0.15f && leftAt < 0.5f && s1GoneAt > 0.15f && s1GoneAt < 0.5f && togetherGone && spring.fabShown.alpha == 0f,
+            on + $"HR1 swinging up pushes S1 and the antibody off together (the antibody gone by {leftAt * 100f:0}% of the way, S1 by {s1GoneAt * 100f:0}%)");
         Check(inside && fabInside, on + "all of it, the antibody too, stays inside the container as it springs, turned round");
 
         // By hand.
-        if (sliders.Length == 4)
+        if (sliders.Length == 2)
             sliders[1].value = 40f;
         else
             spring.SetByHand(Setting.Spring, 40);
@@ -236,8 +251,9 @@ static class SpringEditorTests
 
         // The Turn slider.
         var before = spring.shownRoot.transform.rotation;
-        if (sliders.Length == 4)
-            sliders[3].value = 90f;
+        var turnSlider = panel != null && panel.transport != null ? panel.transport.turnSlider : null;
+        if (turnSlider != null)
+            turnSlider.value = 90f; // the Turn slider along the box's bottom edge
         else
             spring.Set(Setting.Turn, 90);
         yield return Until(() => Quaternion.Angle(before, spring.shownRoot.transform.rotation) > 89f, 2f);
@@ -246,7 +262,7 @@ static class SpringEditorTests
         spring.Set(Setting.Turn, 0);
 
         // 2P: a fresh spike, held.
-        if (sliders.Length == 4)
+        if (sliders.Length == 2)
             sliders[0].value = 1f;
         else
             spring.Set(Setting.Prolines, 1);
@@ -271,7 +287,7 @@ static class SpringEditorTests
         yield return Frames(3);
         float most = 0f, highest = float.MinValue, leastFab = 1f;
         worstBend = float.MaxValue;
-        bool fellBack = false, fabStayed = true;
+        bool fellBack = false, fabStayed = true, s1Stayed = true;
         yield return Until(() => movie.message.StartsWith("Held"), 40f, () =>
         {
             most = Mathf.Max(most, spring.shown.spring);
@@ -279,6 +295,7 @@ static class SpringEditorTests
             worstBend = Mathf.Min(worstBend, Enumerable.Range(0, 3).Min(spring.HingeBend));
             inside &= spring.TubeInside(0f);
             fabInside &= spring.FabInside(0f);
+            s1Stayed &= spring.s1Shown == 6;
             if (spring.shown.spring > 0.02f)
             {
                 leastFab = Mathf.Min(leastFab, spring.fabShown.alpha);
@@ -288,13 +305,14 @@ static class SpringEditorTests
                 fellBack = true;
         });
         Check(most > 0.9f && fellBack, on + $"Start: HR1 strains (pushed {most * 100f:0}%) and falls back");
-        Check(leastFab > 0.99f && fabStayed && spring.fabShown.alpha > 0.99f, on + "and the antibody stays on through every strain, its tip on the top of S2");
-        Check(movie.message.Contains("still on"), on + "the message says the antibody is still on");
-        Check(worstBend > 50f && highest < 120f, on + $"the hinge stays bent ({worstBend:0}° at least) and the end of HR1 stays low ({highest:0} Å above the central helix at most)");
+        Check(leastFab > 0.99f && fabStayed && spring.fabShown.alpha > 0.99f && s1Stayed, on + "and S1 stays on through every strain, the antibody on its RBD");
+        Check(movie.message.Contains("still on") && movie.message.Contains("antibody"), on + "the message says S1 and the antibody are still on");
+        Check(worstBend > 50f && highest - prefusionEnd < 12f,
+            on + $"the hinge stays bent ({worstBend:0}° at least) and the end of HR1 barely moves ({highest - prefusionEnd:0.0} Å up at most)");
         Check(movie.message.StartsWith("Held"), on + $"and it says so ({movie.message})");
         Check(inside && fabInside, on + "all of it, the antibody too, stays inside the container");
 
-        // The Antibody button: hidden, then shown again (it comes back, S1 being gone).
+        // The Antibody button: hidden, then shown again (it comes back to S1's RBD).
         if (antibodyRow != null)
             antibodyRow.onClick.Invoke();
         else

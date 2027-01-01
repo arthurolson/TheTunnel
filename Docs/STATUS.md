@@ -53,6 +53,27 @@ What has been built, what is in progress, and where each build is. Updated as wo
   two-segment tunnel and checks each wall and that the other segment is untouched: passes not connected and as host;
   Test Saved States (its restore code was shared out for this) passes both ways. A tunnel with more boxes in walls than
   the occlusion list's 8 hides molecules in the extra ones where a real wall is behind them.
+- The TS Menu on both walls (31.12.2026.2): each segment has a "TS Menu" button on the other wall too. Pressing it
+  brings the menu there, open, for everyone, and leaves the button that brings it back on the first wall. Its lists,
+  and what they put in (molecules, containers, signs, paint, 3D movie boxes), come out beside it on that wall; a New
+  Browser or New Viewer goes on the wall the person faces. Which wall it is on is shared. TunnelMenu.BringToOtherWall,
+  made by Tunnel > Menu > Build Menu Groups ("Other Wall TS Menu").
+- A 3D movie's wall setup goes on the TS Menu's wall (31.12.2026.2), and a pair (Click reaction and Click DNA labelling;
+  the two spike movies) goes up together on that one wall: both boxes, all the slides and the signs. Where the setup
+  as saved doesn't fit beside the TS Menu's button, the boxes go in a row from the far end and the slides (and their
+  title signs) are made smaller to fit the rest, down to 55 cm wide. A pair's rows in the 3D movies list say "with
+  ..., one wall". MovieContexts.Place. Test Menu Groups ticks the spike pair with the menu on the right wall and the
+  click pair with it on the left, and checks nothing covers anything else or the TS Menu's button: passes not
+  connected and as host; Test Saved States passes as host. Test New Movie (9) and Test Ligand Binding as a Person
+  Would (7) still fail their magnification-slider checks, as before these changes.
+- The 3D movies' controls on the box (31.12.2026.2): |◄ (play again), ►, ⏸ and ◄◄ / ►► (speed, with its readout, for
+  the movies that have Speed) on a strip at the box's right side, and for Ribosome assembly and the two spike movies a
+  Turn slider along the bottom of the box's front. Set in a wall they lie flat on the wall; on a free box they face
+  the viewer. The movie menu is smaller (80%) and shows only the rows the movie uses: no picker (the movie is chosen in
+  TS Menu > Content > 3D movies), no New movie, Match size or Delete, no Start, Pause or Play again rows. Paused, a
+  movie's own slider (the ribosome's Step, the spring's Spring) moves it there and it stays paused until ►.
+  TunnelMovieTransport, made inside the movie menu by Tunnel > Movie > Build Movie Panel; Tunnel > Movie > Test Box
+  Controls (in Play mode) passes not connected and as host.
 - TS Menu > Clear all (pressed twice within 4 s) takes away, for everyone, everything not on a tunnel wall: molecules
   (except inside a box set into a wall), containers and splat-boxes not set into a wall, Viewers and browsers not
   hanging on a wall, signs, palettes and painting copies not lying on a wall, and the spawn nozzle
@@ -899,6 +920,16 @@ What has been built, what is in progress, and where each build is. Updated as wo
   about 20,800 triangles each instead of 9,900 (10 by default: some 110,000 more at most, fewer at a distance, where
   their simpler versions are drawn). Their Fab tip, measured on the new surface, is about 6 Å further in. Test Spring
   and Test Spike pass again, not connected and as host; both looked at in Editor renders. Not in a build yet.
+- The close-up's antibody now binds S1's RBD, 31.12.2026 (the user's request): at Start one Fab comes down onto the
+  front RBD, lying down, at the epitope the many-spike movie's IgGs use. Native, HR1 swinging up pushes S1 (22 Å up)
+  and the antibody off together, both fading, as it reaches S1; with 2P or HexaPro S1 and the antibody stay on, and HR1
+  strains only a few Å (the first fifth of the held path, before it would meet S1) while the prolines flash. Where the
+  Fab sits was found by Docs/Spike/rbd_fab_place.py (clear of every S1 and RBD atom and of S2, inside the box and the
+  Sphere coming and going; the box did not need to be taller). How far S1 has gone is no longer shared on its own: it
+  follows from the spring. Build Spike run; Test Spring passes every spring check, not connected and as host (the
+  antibody binds 6.0 Å from the epitope; S1 and it are gone by 38-39% of the way; with 2P HR1's end moves 2.9 Å at
+  most). With Build Movie Panel run, the menu's 2-slider check passes too. Looked at in Editor renders. In
+  31.12.2026.2.
 
 ### Painting
 - The TS Menu's Paint button places a palette and a marker:
@@ -944,6 +975,14 @@ What has been built, what is in progress, and where each build is. Updated as wo
   Made by Docs/LookAround/make_frames.py and Tunnel > Viewer > Make Look-around Image (README there). Tunnel >
   Viewer > Test Look-around (in Play mode) checks the picture sums, opens both, and renders them from several places:
   passes not connected and as host. Not yet seen in a headset: the depth, whether it looks round, and the frame rate.
+- Look-around images slide between pictures instead of fading (31.12.2026.2; the user saw a jump as they moved). Each
+  picture is now made at its exact angle (make_frames.py blends the two nearest movie frames along their optical flow,
+  so the steps are even), and the file carries a motion map per picture (Docs/LookAround/add_flows.py: 256 x 256,
+  where each part goes in the next picture and the one before). Between two pictures the shader moves both part of the
+  way along those maps, then fades, so each molecule shows once instead of twice. New files: "Mycoplasma look-around
+  90" (52 MB) and "360" (102 MB); the old ones are kept as "... (fade only)" to compare. Test Look-around renders from
+  halfway between two pictures: sliding is 1.75 times as sharp as fading (Docs/LookAround/halfway slid vs faded.png);
+  passes not connected and as host. Older builds can't read the new files (version 2).
 - Lists the media built into the app and the headset's own captures by date, with < and > to step through them.
 - Save, Delete and Rename.
 - Video controls, including seeking, kept in step for every player.

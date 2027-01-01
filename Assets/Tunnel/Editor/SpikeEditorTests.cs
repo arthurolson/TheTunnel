@@ -13,7 +13,7 @@ using Stage = TunnelSpike.Stage;
 /// <list type="bullet">
 /// <item>it is the twelfth built-in movie, and the Box and Sphere containers carry it with its meshes;</item>
 /// <item>each RBD's swing up ends where the RBD is up in the structure (PDB 6XKL);</item>
-/// <item>choosing it leaves the antibodies out (the check row says so) and brings out its menu with five sliders;</item>
+/// <item>choosing it leaves the antibodies out (the check row says so) and brings out its menu with three sliders (Speed and Turn are on the box);</item>
 /// <item>Start stands four native spikes on the membrane (a lipid bilayer curved as a large virion is, 120 nm across), with no
 /// prolines shown, apart from each other, each standing on the envelope and tilting by up to 15°; the Turn slider turns
 /// them round; one that springs sheds S1 and becomes a rod, and is heard;</item>
@@ -171,11 +171,13 @@ static class SpikeEditorTests
         Check(spikes.active && !spikes.antibodiesIn && spikes.prolines == TunnelSpike.Prolines.Native && movie.state == TunnelMovie.State.Ready,
             on + $"chosen: ready, native, no antibodies ({movie.message})");
         var panel = movie.panel;
-        string Labels() => panel != null ? string.Join(" | ", panel.GetComponentsInChildren<TMPro.TMP_Text>().Select(t => t.text)) : "";
+        // The menu's texts and the box's controls' (set free of the menu, beside the box: the Turn slider's label is there).
+        string Labels() => panel != null ? string.Join(" | ", panel.GetComponentsInChildren<TMPro.TMP_Text>()
+            .Concat(panel.transport != null ? panel.transport.GetComponentsInChildren<TMPro.TMP_Text>() : new TMPro.TMP_Text[0]).Select(t => t.text)) : "";
         Check(Labels().Contains("□  Antibodies"), on + "the check row reads Antibodies, off");
         var menu = panel != null ? panel.transform.Find("Spike Menu") : null;
         var sliders = menu != null ? menu.GetComponentsInChildren<UnityEngine.UI.Slider>(true) : new UnityEngine.UI.Slider[0];
-        Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 5 && sliders.All(x => x.interactable), on + $"its menu is out with {sliders.Length} sliders");
+        Check(menu != null && menu.gameObject.activeInHierarchy && sliders.Length == 3 && sliders.All(x => x.interactable), on + $"its menu is out with {sliders.Length} sliders");
         Check(new[] { "Click Menu", "Piezo Menu", "Transthyretin Menu", "Ribosome Menu", "Spring Menu" }.All(n => panel == null || panel.transform.Find(n) == null
             || !panel.transform.Find(n).gameObject.activeInHierarchy), on + "the other movies' menus are not");
 
@@ -244,25 +246,28 @@ static class SpikeEditorTests
                 return Mathf.Atan2(foot.x, foot.z) * Mathf.Rad2Deg;
             }
             float before = Bearing();
-            if (sliders.Length == 5)
-                sliders[4].value = 90f;
+            var turnSlider = panel != null && panel.transport != null ? panel.transport.turnSlider : null;
+            if (turnSlider != null)
+                turnSlider.value = 90f; // the Turn slider along the box's bottom edge
             else
                 spikes.Set(Setting.Turn, 90);
             yield return new WaitForSecondsRealtime(1.2f);
             float turned = Mathf.Abs(Mathf.DeltaAngle(before, Bearing()));
             Check(spikes.Get(Setting.Turn) == 90 && Mathf.Abs(turned - 90f) < 3f && Labels().Contains("Turn: 90°"), on + $"the Turn slider at 90° turns the spikes round by {turned:0}°");
         }
+        // One still standing (native spikes also spring by themselves, so the first may have gone already).
+        int one = Mathf.Max(0, Enumerable.Range(0, spikes.spikes.Count).FirstOrDefault(i => spikes.spikes[i].stage == (byte)Stage.Prefusion));
         int heard = spikes.springsHeard, sprungBefore = spikes.sprung;
-        spikes.SpringNowAt(0);
-        yield return Until(() => spikes.spikes[0].stage == (byte)Stage.Postfusion && spikes.ShownAsRod(0), TunnelSpike.k_Shed + TunnelSpike.k_Refold + 3f);
-        Check(spikes.spikes[0].stage == (byte)Stage.Postfusion && spikes.ShownAsRod(0), on + "one that springs sheds S1 and becomes a rod");
+        spikes.SpringNowAt(one);
+        yield return Until(() => spikes.spikes[one].stage == (byte)Stage.Postfusion && spikes.ShownAsRod(one), TunnelSpike.k_Shed + TunnelSpike.k_Refold + 3f);
+        Check(spikes.spikes[one].stage == (byte)Stage.Postfusion && spikes.ShownAsRod(one), on + "one that springs sheds S1 and becomes a rod");
         Check(spikes.springsHeard > heard && spikes.sprung > sprungBefore, on + $"and it is heard and counted ({spikes.sprung} sprung)");
 
         // The prolines.
         float none = spikes.SpringRate(0, 0), twoP = spikes.SpringRate(1, 0), hexa = spikes.SpringRate(2, 0);
         Check(Mathf.Abs(none / twoP - 25f) < 0.01f && hexa < twoP && spikes.SpringRate(0, 3) > none, on +
             $"2P holds a spike 25 times longer than none, HexaPro longer still, and up RBDs make it spring sooner ({none * 60f:0.00}, {twoP * 60f:0.000}, {hexa * 60f:0.0000} a minute)");
-        if (sliders.Length == 5)
+        if (sliders.Length == 3)
             sliders[0].value = 1f;
         else
             spikes.Set(Setting.Prolines, 1);
@@ -378,7 +383,7 @@ static class SpikeEditorTests
         yield return Until(() => spikes.shownAntibodies == 0, 3f);
         Check(spikes.antibodies.Count == 0 && spikes.shownAntibodies == 0, on + "taken away, all the antibodies go");
         // The most spikes: all on the envelope, apart, and in the container.
-        if (sliders.Length == 5)
+        if (sliders.Length == 3)
             sliders[1].value = TunnelSpike.k_MaxSpikes;
         else
             spikes.Set(Setting.Spikes, TunnelSpike.k_MaxSpikes);
@@ -396,7 +401,7 @@ static class SpikeEditorTests
             float farthest = Enumerable.Range(0, list.Count).Max(i => spikes.SiteOf(i).magnitude);
             Check(farthest <= spikes.patchReach - 30f, on + $"each stands on the patch ({farthest:0} Å from its top at most, its rim {spikes.patchReach:0} Å)");
         }
-        if (sliders.Length == 5)
+        if (sliders.Length == 3)
             sliders[1].value = 2f;
         else
             spikes.Set(Setting.Spikes, 2);

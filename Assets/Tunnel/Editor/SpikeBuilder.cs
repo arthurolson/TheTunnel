@@ -182,6 +182,9 @@ static class SpikeBuilder
         so.FindProperty("m_Fab").objectReferenceValue = meshes.TryGetValue("Fab", out var fab) ? fab : null;
         so.FindProperty("m_FabTip").vector3Value = places.fabTip;
         so.FindProperty("m_FabOut").vector3Value = places.fabOut;
+        // Where it binds: the RBD's epitope (the one the other movie's IgGs land on), in the RBD mesh's frame.
+        so.FindProperty("m_Epitope").vector3Value = places.epitope;
+        so.FindProperty("m_EpitopeOut").vector3Value = places.epitopeOut;
         so.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(spring);
     }

@@ -10,9 +10,10 @@ using UnityEngine.UI;
 /// chosen and its menu showing, so Start is the next press (see <see cref="TunnelContainerMenu.PlaceWithMovie"/>).
 /// The list is made when it opens, so a new built-in movie or one someone just made shows without rebuilding the menu.
 /// A movie with a wall setup (see <see cref="MovieContexts"/>) has a check box beside it: ticked, pressing the movie
-/// puts its whole setup, the box set into the wall with its slides and signs, on its wall of this segment instead
-/// (see <see cref="TunnelSaveStateMenu.PutMovieOnWall"/>), and its row says which wall and, for a pair of movies that
-/// share a segment, that the other goes on the opposite wall. The ticks are each person's own.
+/// puts its whole setup, the box set into the wall with its slides and signs, on this wall (the TS Menu's) of this
+/// segment instead (see <see cref="TunnelSaveStateMenu.PutMovieOnWall"/>). A pair of movies that share a setup (the
+/// two click chemistry movies, the two spike movies) go up together, on one wall, whichever is pressed, and their rows
+/// say so. The ticks are each person's own.
 /// Opened and closed for everyone with the rest of the menu (see <see cref="TunnelMenu"/>); its panel and row template
 /// are made by Tunnel > Menu > Build Menu Groups. Works locally when not connected.
 /// </summary>
@@ -96,8 +97,8 @@ public class TunnelMovieListMenu : MonoBehaviour
             return;
         Refresh();
         if (m_StatusText != null)
-            m_StatusText.text = "Press a movie: a box with it appears beside this list, its menu open. Then press Start.\n" +
-                "Tick its box first to set it into this segment's wall instead, with its slides and signs.";
+            m_StatusText.text = "Press a movie: a box with it appears beside this list, its controls beside it. Then press ► on the box.\n" +
+                "Tick its box first to set it into this wall instead, with its slides and signs (a pair goes up together).";
     }
 
     /// <summary>Every movie there is: the built-in ones, then those people made (the host's, in a session), A to Z.</summary>
@@ -134,12 +135,14 @@ public class TunnelMovieListMenu : MonoBehaviour
         var panel = (RectTransform)m_ListPanel.transform;
         int columns = Mathf.Max(1, Mathf.CeilToInt(movies.Count / (float)m_RowsPerColumn));
         int rows = Mathf.Min(movies.Count, m_RowsPerColumn);
-        // Its top and its edge nearest the menu stay where they are.
+        // Its top and its edge nearest the menu stay where they are (its right edge when it's left of the menu, its
+        // left edge when the menu is on the other wall and the list is on its right).
         float oldTop = panel.anchoredPosition.y + panel.sizeDelta.y * 0.5f;
-        float oldRight = panel.anchoredPosition.x + panel.sizeDelta.x * 0.5f;
+        bool leftOfMenu = panel.anchoredPosition.x <= 0f;
+        float nearEdge = panel.anchoredPosition.x + (leftOfMenu ? 0.5f : -0.5f) * panel.sizeDelta.x;
         var size = new Vector2(40f + column * columns, m_RowsTop + m_RowStep * rows + 20f);
         panel.sizeDelta = size;
-        panel.anchoredPosition = new Vector2(oldRight - size.x * 0.5f, oldTop - size.y * 0.5f);
+        panel.anchoredPosition = new Vector2(nearEdge + (leftOfMenu ? -0.5f : 0.5f) * size.x, oldTop - size.y * 0.5f);
         // The title and line at the top stay at the top.
         foreach (Transform child in panel)
             if (child.name == "Title" || child.name == "Status")
@@ -169,7 +172,7 @@ public class TunnelMovieListMenu : MonoBehaviour
             {
                 label.richText = true;
                 label.text = !movie.builtIn ? $"{movie.name}  <color=#AAA>made here</color>"
-                    : context != null ? $"{movie.name}\n<size=75%><color=#AAA>{context.note}</color></size>" : movie.name;
+                    : context != null && context.note.Length > 0 ? $"{movie.name}\n<size=75%><color=#AAA>{context.note}</color></size>" : movie.name;
                 label.alignment = TextAlignmentOptions.Center;
                 label.enableAutoSizing = true;
                 label.fontSizeMin = 12f;
@@ -229,7 +232,7 @@ public class TunnelMovieListMenu : MonoBehaviour
             Place(movie);
     }
 
-    /// <summary>Puts a movie's whole wall setup on its wall of this segment, for everyone.</summary>
+    /// <summary>Puts a movie's whole wall setup (with its pair's) on this wall of this segment, for everyone.</summary>
     public void PutOnWall(MovieDefinition movie)
     {
         var savedStates = GetComponentInParent<TunnelSaveStateMenu>(true);
@@ -243,7 +246,7 @@ public class TunnelMovieListMenu : MonoBehaviour
             return;
         }
         if (m_StatusText != null)
-            m_StatusText.text = $"Setting up {movie.name} on this segment's {(context.rightWall ? "right" : "left")} wall: press Start on its menu.";
+            m_StatusText.text = $"Setting up {context.group.name} on this wall: press ► on its box.";
         savedStates.PutMovieOnWall(movie.id);
     }
 
@@ -256,7 +259,7 @@ public class TunnelMovieListMenu : MonoBehaviour
             return;
         }
         if (m_StatusText != null)
-            m_StatusText.text = $"Placing a box for {movie.name}: press Start on its menu.";
+            m_StatusText.text = $"Placing a box for {movie.name}: press ► on its box.";
         m_Containers.PlaceWithMovie(movie);
     }
 }

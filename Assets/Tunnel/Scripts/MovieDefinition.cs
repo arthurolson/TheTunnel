@@ -353,9 +353,10 @@ public class MovieDefinition
     /// <summary>
     /// Spike: the spring, close up. What makes the SARS-CoV-2 spike spring, and how two prolines stop it: the three S2
     /// chains from residue 912 to 1146 as tubes through their Cα (HR1 orange, the hinge at 986-987, the central helix
-    /// blue). Start: S1 lets go, then HR1 swings up at the hinge and joins the central helix in one long helix (PDB 6XKL
-    /// to 6XRA). With 2P or HexaPro on the Spring menu, the prolines glow at the hinge, which can't straighten: HR1 strains
-    /// and falls back. The check row shows the parts' names. See <see cref="TunnelSpring"/>.
+    /// blue). Start: an antibody binds S1's RBD, then HR1 swings up at the hinge, pushing S1 and the antibody off, and
+    /// joins the central helix in one long helix (PDB 6XKL to 6XRA). With 2P or HexaPro on the Spring menu, the prolines
+    /// glow at the hinge, which can't straighten: HR1 strains and falls back, and S1 and the antibody stay on. The check
+    /// row shows the parts' names. See <see cref="TunnelSpring"/>.
     /// </summary>
     public static MovieDefinition SpikeSpring => new()
     {

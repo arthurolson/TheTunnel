@@ -14,9 +14,11 @@ using UnityEngine.UI;
 /// closes it; the Align to QR line shows only with Tunnel segment; changing group closes a list open beside the menu.
 /// Then Content's 3D movies button opens the list of every movie, and pressing a movie's row puts a box beside the
 /// list with that movie chosen and its menu open. Only movies with a wall setup have a check box, and a pair's rows say
-/// which wall each goes on. Ticked, the spike movies go onto this segment's walls with their slides and signs (the
-/// locked-or-sprung one on the left, the spring on the right), Click DNA labelling is mirrored onto the right wall in place
-/// of the spring, and the other segments keep what they had. Works not connected and with this Editor hosting.
+/// the two go up together. Ticked, Spike: locked or sprung puts the spike pair (both boxes, the slides and three signs)
+/// onto the TS Menu's wall (the right), in a row that doesn't cover itself or the menu's button. Then the left wall's TS
+/// Menu button brings the menu across, open, with its lists on its other side; a movie pressed there stands on the left;
+/// ticked, Click DNA labelling puts the click pair on the left wall while the right keeps the spikes; the right wall's
+/// button brings the menu home. The other segments keep what they had. Works not connected and with this Editor hosting.
 /// </summary>
 static class MenuGroupsEditorTests
 {
@@ -225,8 +227,9 @@ static class MenuGroupsEditorTests
         Check(withSetup.Count == 8 && checks.Select(c => c.name.Substring("Wall Check ".Length)).SequenceEqual(withSetup),
             $"only the movies with a wall setup have a check box ({checks.Count}: {string.Join(", ", withSetup)})");
         string RowText(string id) => rows[movieList.listed.FindIndex(m => m.id == id)].GetComponentInChildren<TMP_Text>(true).text;
-        Check(RowText("spike-spring").Contains("right wall, opposite Spike: locked or sprung") && RowText("spike-locked-or-sprung").Contains("left wall, opposite Spike: the spring")
-            && RowText("click-dna-labelling").Contains("right wall, opposite Click reaction"), "a pair's rows say which wall each goes on, opposite the other");
+        Check(RowText("spike-spring").Contains("with Spike: locked or sprung, one wall") && RowText("spike-locked-or-sprung").Contains("with Spike: the spring")
+            && RowText("click-dna-labelling").Contains("with Click reaction, one wall") && !RowText("piezo-channel").Contains("one wall"),
+            "a pair's rows say the two go up together on one wall");
 
         int index = movieList.listed.FindIndex(m => m.name.Contains("spring"));
         if (index < 0)
@@ -291,35 +294,138 @@ static class MenuGroupsEditorTests
         TunnelContainer BoxOn(bool right) => Wall(right).Select(g => g.GetComponentInChildren<TunnelContainer>(true)).FirstOrDefault(c => c != null);
         string MovieIn(TunnelContainer box) => box != null && box.movie != null && box.movie.definition != null ? box.movie.definition.id : "none";
 
-        yield return Ticked("spike-locked-or-sprung", false, 4);
-        var left = Wall(false);
-        var leftBox = BoxOn(false);
-        var viewer = left.Select(g => g.GetComponentInChildren<ViewerPanel>(true)).FirstOrDefault(v => v != null);
-        Check(left.Count == 4 && MovieIn(leftBox) == "spike-locked-or-sprung" && leftBox.isMixedReality && leftBox.isSetInWall,
-            $"ticked, Spike: locked or sprung goes into segment {segment + 1}'s left wall, a mixed reality box set into it ({left.Count} things there, box has {MovieIn(leftBox)}, set in wall {leftBox != null && leftBox.isSetInWall})");
-        Check(viewer != null && viewer.slides.Count == 5, $"with its Viewer of 5 slides ({(viewer != null ? viewer.slides.Count : 0)})");
-        Check(left.Count(g => g.GetComponentInChildren<TunnelSign>(true) != null) == 2, "and its two signs");
-        Check(leftBox != null && leftBox.movie.controlsShown, "its movie menu is open, ready for Start");
+        var frame = TunnelSaveState.Segments()[segment].transform;
+        float Across(Component c) => frame.InverseTransformPoint(c.transform.position).x;
+        // Along the tunnel and up, in the segment's frame: a thing's extent there (boxes by their size, panels by their
+        // canvases, signs by their size), to check nothing covers anything else or the TS Menu's button.
+        (float lo, float hi, float bottom, float top) Extent(GameObject go)
+        {
+            var bounds = new Bounds(frame.InverseTransformPoint(go.transform.position), Vector3.zero);
+            var box = go.GetComponentInChildren<TunnelContainer>(true);
+            if (box != null)
+            {
+                var c = frame.InverseTransformPoint(box.transform.position);
+                var half = box.transform.lossyScale * 0.5f;
+                bounds = new Bounds(c, new Vector3(0f, half.y * 2f, Mathf.Abs(frame.InverseTransformDirection(box.transform.right).z) * half.x * 2f + Mathf.Abs(frame.InverseTransformDirection(box.transform.forward).z) * half.z * 2f));
+            }
+            else
+            {
+                var rects = go.GetComponentsInChildren<RectTransform>(false).Where(r => r.GetComponent<Canvas>() != null).ToList();
+                foreach (var rect in rects.Take(1))
+                {
+                    var corners = new Vector3[4];
+                    rect.GetWorldCorners(corners);
+                    bounds = new Bounds(frame.InverseTransformPoint(corners[0]), Vector3.zero);
+                    foreach (var corner in corners)
+                        bounds.Encapsulate(frame.InverseTransformPoint(corner));
+                }
+            }
+            return (bounds.min.z, bounds.max.z, bounds.min.y, bounds.max.y);
+        }
+        bool Covers((float lo, float hi, float bottom, float top) a, (float lo, float hi, float bottom, float top) b) =>
+            a.lo < b.hi - 0.01f && b.lo < a.hi - 0.01f && a.bottom < b.top - 0.01f && b.bottom < a.top - 0.01f;
+        (float, float, float, float) ButtonExtent()
+        {
+            var corners = new Vector3[4];
+            ((RectTransform)Get<Button>(menu, "m_MenuButton").transform).GetWorldCorners(corners);
+            var local = corners.Select(c => frame.InverseTransformPoint(c)).ToArray();
+            return (local.Min(c => c.z), local.Max(c => c.z), local.Min(c => c.y), local.Max(c => c.y));
+        }
+        string Clash(List<GameObject> things)
+        {
+            var boxes = things.Where(g => g.GetComponentInChildren<TunnelContainer>(true) != null || g.GetComponentInChildren<ViewerPanel>(true) != null).ToList();
+            float half = TunnelSaveState.Segments()[segment].length * 0.5f + 0.05f;
+            foreach (var a in boxes)
+            {
+                var ea = Extent(a);
+                if (ea.lo < -half || ea.hi > half)
+                    return $"{a.name} runs past the segment's end ({ea.lo:0.00} to {ea.hi:0.00})";
+                if (Covers(ea, ButtonExtent()))
+                    return $"{a.name} covers the TS Menu button";
+                foreach (var b in boxes)
+                    if (a != b && Covers(ea, Extent(b)))
+                        return $"{a.name} covers {b.name}";
+            }
+            return null;
+        }
 
-        yield return Ticked("spike-spring", true, 2);
+        // The menu starts on the right wall: a ticked spike movie puts the spike pair there, together.
+        Check(!menu.onLeftWall && Across(menu) > 0f, $"the TS Menu starts on the right wall ({Across(menu):0.00} m across)");
+        int leftBefore = Wall(false).Count;
+        yield return Ticked("spike-locked-or-sprung", true, 6);
         var right = Wall(true);
-        var rightBox = BoxOn(true);
-        Check(right.Count == 2 && MovieIn(rightBox) == "spike-spring" && rightBox.isSetInWall && right.Any(g => g.GetComponentInChildren<TunnelSign>(true) != null),
-            $"Spike: the spring goes onto the opposite, right wall with its sign ({right.Count} things, box has {MovieIn(rightBox)})");
-        Check(Wall(false).Count == 4 && MovieIn(BoxOn(false)) == "spike-locked-or-sprung", "and the left wall keeps Spike: locked or sprung");
+        var rightBoxes = right.Select(g => g.GetComponentInChildren<TunnelContainer>(true)).Where(c => c != null).ToList();
+        var viewer = right.Select(g => g.GetComponentInChildren<ViewerPanel>(true)).FirstOrDefault(v => v != null);
+        Check(right.Count == 6 && rightBoxes.Select(MovieIn).OrderBy(n => n).SequenceEqual(new[] { "spike-locked-or-sprung", "spike-spring" })
+            && rightBoxes.All(b => b.isMixedReality && b.isSetInWall),
+            $"ticked, Spike: locked or sprung puts both spike boxes into segment {segment + 1}'s right wall, the TS Menu's ({right.Count} things: {string.Join(", ", rightBoxes.Select(MovieIn))})");
+        Check(viewer != null && viewer.slides.Count == 5, $"with the Viewer of 5 slides ({(viewer != null ? viewer.slides.Count : 0)})");
+        Check(right.Count(g => g.GetComponentInChildren<TunnelSign>(true) != null) == 3, "and the three signs");
+        string clash = Clash(right);
+        Check(clash == null, clash ?? "nothing covers anything else or the TS Menu's button, and all of it is within the segment");
+        Check(Wall(false).Count == leftBefore, $"the left wall is as it was ({Wall(false).Count} things)");
+        Check(rightBoxes.All(b => b.movie.controlsShown), "their movie menus are open, ready for Start");
 
-        yield return Ticked("click-dna-labelling", true, 1);
-        right = Wall(true);
-        rightBox = BoxOn(true);
-        Check(right.Count == 1 && MovieIn(rightBox) == "click-dna-labelling" && rightBox.isSetInWall,
-            $"Click DNA labelling, on the left wall in its own segment, is mirrored onto the right wall, in place of the spring ({right.Count} things, box has {MovieIn(rightBox)}, set in wall {rightBox != null && rightBox.isSetInWall})");
+        // The left wall's TS Menu button brings the menu across.
+        var otherButton = menu.otherWallButton;
+        Check(otherButton != null && otherButton.gameObject.activeInHierarchy && Across(otherButton) < 0f,
+            $"the left wall has a TS Menu button ({(otherButton != null ? Across(otherButton).ToString("0.00") : "none")} m across)");
+        if (otherButton != null)
+        {
+            otherButton.onClick.Invoke();
+            yield return Frames(5);
+        }
+        Check(menu.onLeftWall && Across(menu) < 0f && Get<bool>(menu, "isOpen"), $"pressing it brings the TS Menu, open, to the left wall ({Across(menu):0.00} m across)");
+        Check(otherButton != null && Across(otherButton) > 0f, "and the right wall now has the button that brings it back");
+        Press(groupButtons[1]);
+        yield return Frames(5);
+        Press(moviesButton);
+        yield return Frames(5);
+        Check(movieList.shown && Across(movieList.transform) < 0f, "its 3D movies list opens on the left wall");
+        float listZ = frame.InverseTransformPoint(movieList.transform.position).z, menuZ = frame.InverseTransformPoint(menu.transform.position).z;
+        Check(listZ > menuZ, $"beside the menu, the same way along the tunnel as on the right wall ({listZ:0.00} against the menu's {menuZ:0.00})");
+        rows = movieList.transform.Cast<Transform>().Where(t => t.name.StartsWith("Movie Row ") && t.gameObject.activeSelf).ToList();
+        checks = movieList.transform.Cast<Transform>().Where(t => t.name.StartsWith("Wall Check ") && t.gameObject.activeSelf).ToList();
+        before = new HashSet<TunnelMovie>(Object.FindObjectsByType<TunnelMovie>(FindObjectsSortMode.None));
+        rows[movieList.listed.FindIndex(m => m.id == "piezo-channel")].GetComponent<Button>().onClick.Invoke();
+        TunnelMovie onLeft = null;
+        for (int i = 0; i < 120 && (onLeft == null || !onLeft.controlsShown); i++)
+        {
+            yield return null;
+            onLeft = Object.FindObjectsByType<TunnelMovie>(FindObjectsSortMode.None).FirstOrDefault(m => !before.Contains(m));
+        }
+        if (onLeft != null)
+            made.Add(onLeft.gameObject);
+        Check(onLeft != null && Across(onLeft) < 0f, $"a movie pressed there stands by the left wall ({(onLeft != null ? Across(onLeft).ToString("0.00") : "none")} m across)");
+
+        yield return Ticked("click-dna-labelling", false, 5);
+        var left = Wall(false);
+        var leftBoxes = left.Select(g => g.GetComponentInChildren<TunnelContainer>(true)).Where(c => c != null).ToList();
+        Check(leftBoxes.Select(MovieIn).OrderBy(n => n).SequenceEqual(new[] { "click-dna-labelling", "click-reaction" }) && leftBoxes.All(b => b.isSetInWall),
+            $"ticked, Click DNA labelling puts both click boxes into the left wall ({left.Count} things: {string.Join(", ", leftBoxes.Select(MovieIn))})");
+        clash = Clash(left);
+        Check(clash == null, clash ?? "nothing there covers anything else or the TS Menu's button");
+        Check(Wall(true).Count == 6, $"and the right wall keeps the spike pair ({Wall(true).Count} things)");
         Check(Elsewhere() == others, $"the other segments' walls are as they were (left/right counts {others})");
-        Check(!movieList.IsInWall("spike-spring") && !movieList.IsInWall("click-dna-labelling"), "pressing a check box again clears it");
+        Check(!movieList.IsInWall("spike-locked-or-sprung") && !movieList.IsInWall("click-dna-labelling"), "pressing a check box again clears it");
         made.AddRange(Wall(false));
         made.AddRange(Wall(true));
-        foreach (var box in new[] { leftBox, rightBox })
+        foreach (var box in leftBoxes.Concat(rightBoxes))
             if (box != null)
                 made.AddRange(Object.FindObjectsByType<MoleculeGravity>(FindObjectsSortMode.None).Where(m => box.Contains(m.transform.position)).Select(m => m.gameObject));
+
+        // Home again.
+        if (otherButton != null)
+        {
+            otherButton.onClick.Invoke();
+            yield return Frames(5);
+        }
+        Check(!menu.onLeftWall && Across(menu) > 0f && otherButton != null && Across(otherButton) < 0f, "the right wall's button brings the TS Menu home, and the left wall's button is back");
+        Press(groupButtons[1]);
+        yield return Frames(5);
+        Press(moviesButton);
+        yield return Frames(5);
+        Check(movieList.shown && Across(movieList.transform) > 0f, "its 3D movies list opens on the right wall again");
 
         Press(moviesButton);
         yield return Frames(5);

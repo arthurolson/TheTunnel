@@ -17,15 +17,21 @@ public class LookAroundScreen : MonoBehaviour
     static readonly int k_Center = Shader.PropertyToID("_Center");
     static readonly int k_Front = Shader.PropertyToID("_Front");
     static readonly int k_Right = Shader.PropertyToID("_Right");
+    static readonly int k_Flows = Shader.PropertyToID("_Flows");
+    static readonly int k_FlowRange = Shader.PropertyToID("_FlowRange");
 
     Transform m_Screen;
     Renderer m_Renderer;
     Material m_Material;
     LookAroundImage m_Image;
     Texture2DArray m_Texture;
+    Texture2DArray m_Flows;
 
     /// <summary>The image showing, or null.</summary>
     public LookAroundImage image => m_Image;
+
+    /// <summary>Whether it slides between pictures along their motion maps (rather than only fading).</summary>
+    public bool sliding => m_Flows != null;
 
     /// <summary>The camera it faces and picks pictures for (the headset's; a test may set another).</summary>
     public Camera viewer { get; set; }
@@ -68,6 +74,10 @@ public class LookAroundScreen : MonoBehaviour
         m_Material.SetFloat(k_Step, image.step);
         m_Material.SetFloat(k_Span, image.span);
         m_Material.SetFloat(k_Wrap, image.wraps ? 1f : 0f);
+        // With motion maps it slides between pictures; without, it only fades.
+        m_Flows = image.MakeFlowTexture();
+        m_Material.SetTexture(k_Flows, m_Flows);
+        m_Material.SetFloat(k_FlowRange, m_Flows != null ? image.flowRange : 0f);
         gameObject.SetActive(true);
         LateUpdate();
         return true;
@@ -77,10 +87,17 @@ public class LookAroundScreen : MonoBehaviour
     public void Clear()
     {
         if (m_Material != null)
+        {
             m_Material.SetTexture(k_Frames, null);
+            m_Material.SetTexture(k_Flows, null);
+            m_Material.SetFloat(k_FlowRange, 0f);
+        }
         if (m_Texture != null)
             Destroy(m_Texture);
+        if (m_Flows != null)
+            Destroy(m_Flows);
         m_Texture = null;
+        m_Flows = null;
         m_Image = null;
         gameObject.SetActive(false);
     }
@@ -123,6 +140,8 @@ public class LookAroundScreen : MonoBehaviour
     {
         if (m_Texture != null)
             Destroy(m_Texture);
+        if (m_Flows != null)
+            Destroy(m_Flows);
         if (m_Material != null)
             Destroy(m_Material);
     }

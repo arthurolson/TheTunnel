@@ -176,8 +176,8 @@ static class MovieEditorTests
         {
             Call(panel, "Update");
             Check(Field<TMP_Text>(panel, "m_Title").text.StartsWith(TunnelMovie.k_Title), $"the menu is called \"{TunnelMovie.k_Title}\"");
-            Check(Field<Button>(panel, "m_PlayAgainRow") != null && Field<Slider>(panel, "m_BindingTimeSlider") != null && Field<XRGrabInteractable>(panel, "m_Grab") != null,
-                "it has Play again, the Binding time slider and a bar to carry it by");
+            Check(panel.transport != null && panel.transport.movie == movie && Field<Slider>(panel, "m_BindingTimeSlider") != null && Field<XRGrabInteractable>(panel, "m_Grab") != null,
+                "its play controls are on the box, and it has the Binding time slider and a bar to carry it by");
             var geometry = segment.GetComponentInChildren<UnityEngine.XR.Templates.MRTTabletopAssets.TunnelSegmentGeometry>();
             var frame = geometry.transform;
             panel.transform.SetPositionAndRotation(frame.TransformPoint(new Vector3(geometry.width * 0.5f - 0.15f, 1.3f, 0f)), Quaternion.Euler(10f, 50f, 5f));

@@ -11,7 +11,7 @@ using Debug = UnityEngine.Debug;
 /// <list type="bullet">
 /// <item>it is the seventh built-in movie, and the Box and Sphere containers carry it;</item>
 /// <item>choosing it turns Copper(I) catalyst on and the menu row says so; the Click menu comes out beside the movie
-/// menu with its four sliders, and the movie menu's binding-site and binding-time sliders go; Start puts in 8 azides,
+/// menu with its three sliders (Speed is ◄◄ ►► on the box), and the movie menu's binding-site and binding-time sliders go; Start puts in 8 azides,
 /// 8 alkynes and 4 copper pairs, all shown, at about 1 cm per ångström in a 45 cm box;</item>
 /// <item>a copper pair put on an alkyne is taken up; an azide pushed onto that alkyne by hand clicks into one 1,4
 /// triazole, with a click and a flash, and the copper pair moves on;</item>
@@ -170,8 +170,8 @@ static class ClickEditorTests
         Check(labels.Contains("Copper(I) catalyst"), "the movie menu's check row reads Copper(I) catalyst");
         var clickMenu = panel != null ? panel.transform.Find("Click Menu") : null;
         var clickSliders = clickMenu != null ? clickMenu.GetComponentsInChildren<UnityEngine.UI.Slider>(true) : new UnityEngine.UI.Slider[0];
-        Check(clickMenu != null && clickMenu.gameObject.activeInHierarchy && clickSliders.Length == 4 && clickSliders.All(x => x.interactable),
-            $"the Click menu is out beside it with {clickSliders.Length} sliders that can be moved");
+        Check(clickMenu != null && clickMenu.gameObject.activeInHierarchy && clickSliders.Length == 3 && clickSliders.All(x => x.interactable),
+            $"the Click menu is out beside it with {clickSliders.Length} sliders that can be moved (speed is on the box)");
         var deadGroups = panel != null ? new[] { "Site Diameter", "Binding Time" }.Select(n => panel.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == n)).ToArray() : new Transform[0];
         Check(deadGroups.Length == 2 && deadGroups.All(g => g != null && !g.gameObject.activeSelf), "the movie menu's binding-site and binding-time sliders are put away for it");
         Check(click.Get(TunnelClick.Setting.Azides) == 8 && click.Get(TunnelClick.Setting.Alkynes) == 8 && click.Get(TunnelClick.Setting.CopperPairs) == TunnelClick.k_CopperPairs
@@ -221,7 +221,7 @@ static class ClickEditorTests
         int CopperInAll() => click.Count(TunnelClick.Kind.Copper) + click.alkynesWithCopper;
         int triazoles = Triazoles();
         Check(triazoles == 1, $"the triazole is in the container ({triazoles})");
-        if (clickSliders.Length == 4)
+        if (clickSliders.Length == 3)
         {
             clickSliders[0].value = 3; // azides: 8 → 3, but one has reacted: 7 free become 2
             yield return Frames(2);

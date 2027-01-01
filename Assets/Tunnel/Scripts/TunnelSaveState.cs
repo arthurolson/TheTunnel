@@ -676,7 +676,7 @@ public class TunnelSaveState : MonoBehaviour
         FinishViewers(viewers);
 
         string report = $"Set up {part.name} on segment {segment + 1}'s {wall} wall: {made} thing{(made == 1 ? "" : "s")}" +
-            (missing > 0 ? $"; {missing} couldn't be made (see the log)" : "") + ". Press Start on its menu.";
+            (missing > 0 ? $"; {missing} couldn't be made (see the log)" : "") + ". Press ► on its box to start it.";
         Debug.Log($"[SaveState] {report}");
         LogWhereThingsAre($"after setting up {part.name}");
         done?.Invoke(report);

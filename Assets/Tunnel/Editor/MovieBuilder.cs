@@ -38,7 +38,9 @@ static class MovieBuilder
     const float k_SiteDiameterFraction = 0.1f;   // of the capsid's diameter
 
     const float k_CanvasScale = 0.0004f;                   // meters per canvas unit, as the palette
-    static readonly Vector2 k_CanvasSize = new(620f, 1060f); // 25 x 42 cm
+    const float k_MenuScale = k_CanvasScale * 0.8f;        // the movie menu and the movies' own menus: 0.8 of that
+    static readonly Vector2 k_CanvasSize = new(620f, 700f);  // 20 x 22 cm with every row out (it shows only the rows used)
+    const string k_TrianglePath = k_Folder + "/PlayTriangle.png";
     static readonly Vector2 k_NewMovieCanvasSize = new(1200f, 1000f); // 48 x 40 cm, two columns
 
     // The bar along the menu's top that hands take it by (meters): its size, and the room it takes above the canvas.
@@ -844,18 +846,25 @@ static class MovieBuilder
                     UnityEditorInternal.ComponentUtility.PasteComponentAsNew(canvasObject);
             }
             canvas.sizeDelta = k_CanvasSize;
-            canvas.localScale = Vector3.one * k_CanvasScale;
+            canvas.localScale = Vector3.one * k_MenuScale;
             canvas.localPosition = Vector3.zero;
             canvas.localRotation = Quaternion.identity;
 
             var menuPanel = control.Find("Menu Panel").GetComponent<Image>();
             var background = UiObject("Background", canvas, Vector2.zero, k_CanvasSize).gameObject.AddComponent<Image>();
+            // Its top edge stays put as the menu grows or shrinks to the rows the movie uses.
+            var backgroundRect = background.rectTransform;
+            backgroundRect.anchorMin = new Vector2(0f, 1f);
+            backgroundRect.anchorMax = new Vector2(1f, 1f);
+            backgroundRect.pivot = new Vector2(0.5f, 1f);
+            backgroundRect.anchoredPosition = Vector2.zero;
+            backgroundRect.sizeDelta = new Vector2(0f, k_CanvasSize.y);
             background.sprite = menuPanel.sprite;
             background.type = menuPanel.type;
             background.color = menuPanel.color;
 
             var titleTemplate = control.Find("Container List/Title").gameObject;
-            var title = Text(titleTemplate, canvas, "Title", TunnelMovie.k_Title, new Vector2(0f, 478f), new Vector2(560f, 64f));
+            var title = Text(titleTemplate, canvas, "Title", TunnelMovie.k_Title, new Vector2(0f, k_CanvasSize.y * 0.5f - 42f), new Vector2(560f, 64f));
             title.alignment = TextAlignmentOptions.Left;
 
             var rowTemplate = control.Find("Container List/Box Row").gameObject;
@@ -879,24 +888,18 @@ static class MovieBuilder
                 }
                 return button;
             }
-            // The movie picker (◄ name ►), then New movie... and Delete movie.
-            var previousMovie = Row("Previous Movie", new Vector2(-250f, 410f), 60f, "◄", true);
-            var scenario = Row("Scenario Row", new Vector2(0f, 410f), 420f, $"<b>{TunnelMovie.k_Title}</b>", false);
-            var nextMovie = Row("Next Movie", new Vector2(250f, 410f), 60f, "►", true);
-            var newMovie = Row("New Movie Row", new Vector2(-188f, 345f), 184f, "New movie...", true);
-            var matchSize = Row("Match Size Row", new Vector2(0f, 345f), 184f, "Match size", true);
-            var deleteMovie = Row("Delete Movie Row", new Vector2(188f, 345f), 184f, "Delete", true);
-            var start = Row("Start Row", new Vector2(0f, 280f), 560f, "Start", true);
-            var pause = Row("Pause Row", new Vector2(-142f, 215f), 276f, "Pause", true);
-            var play = Row("Play Row", new Vector2(142f, 215f), 276f, "Play", true);
-            var playAgain = Row("Play Again Row", new Vector2(0f, 150f), 560f, "Play again", false);
-            var sites = Row("Sites Row", new Vector2(0f, 85f), 560f, "□  Show binding sites", false);
+            // The rows, from the top: the check row (Show binding sites, or what it is for the movie chosen), the two
+            // sliders, Save starting state and the status. The movie is chosen in TS Menu > Content > 3D movies and
+            // played from the controls on the box, so there is no picker and no Start here. The menu stacks only the
+            // rows the movie uses at run time (see TunnelMoviePanel.Layout); these are the places with every row out.
+            float half = k_CanvasSize.y * 0.5f;
+            var sites = Row("Sites Row", new Vector2(0f, half - 110f), 560f, "□  Show binding sites", false);
 
             // The sites' diameter: the Containers list's viscosity slider, 2% to 30% of the capsid's diameter.
             var diameterGroup = Object.Instantiate(control.Find("Container List/Viscosity").gameObject, canvas, false);
             diameterGroup.name = "Site Diameter";
             var diameterRect = (RectTransform)diameterGroup.transform;
-            diameterRect.anchoredPosition = new Vector2(0f, -10f);
+            diameterRect.anchoredPosition = new Vector2(0f, half - 210f);
             diameterRect.sizeDelta = new Vector2(540f, 60f);
             var diameter = diameterGroup.GetComponentInChildren<Slider>(true);
             diameter.name = "Site Diameter Slider";
@@ -931,7 +934,7 @@ static class MovieBuilder
             var timeGroup = Object.Instantiate(control.Find("Container List/Viscosity").gameObject, canvas, false);
             timeGroup.name = "Binding Time";
             var timeRect = (RectTransform)timeGroup.transform;
-            timeRect.anchoredPosition = new Vector2(0f, -150f);
+            timeRect.anchoredPosition = new Vector2(0f, half - 350f);
             timeRect.sizeDelta = new Vector2(540f, 60f);
             var bindingTime = timeGroup.GetComponentInChildren<Slider>(true);
             bindingTime.name = "Binding Time Slider";
@@ -962,8 +965,8 @@ static class MovieBuilder
                 tick.GetComponent<TMP_Text>().text = $"{timeValues[i]} s";
             }
 
-            var save = Row("Save Row", new Vector2(0f, -265f), 560f, "Save starting state...", false);
-            var status = Text(titleTemplate, canvas, "Status", "", new Vector2(0f, -430f), new Vector2(560f, 170f));
+            var save = Row("Save Row", new Vector2(0f, half - 460f), 560f, "Save starting state...", false);
+            var status = Text(titleTemplate, canvas, "Status", "", new Vector2(0f, half - 583f), new Vector2(560f, 170f));
             status.fontSize = 22f;
             status.fontStyle = FontStyles.Normal;
             status.alignment = TextAlignmentOptions.TopLeft;
@@ -974,7 +977,7 @@ static class MovieBuilder
             var keys = browser.transform.Find("Keyboard").GetComponentInChildren<XRKeyboard>(true);
             var keyboardRoot = new GameObject("Keyboard").transform;
             keyboardRoot.SetParent(panel.transform, false);
-            keyboardRoot.localPosition = new Vector3(0f, -k_CanvasSize.y * k_CanvasScale * 0.5f - 0.06f, -0.14f);
+            keyboardRoot.localPosition = new Vector3(0f, -k_CanvasSize.y * k_MenuScale * 0.5f - 0.06f, -0.14f);
             keyboardRoot.localRotation = Quaternion.Euler(40f, 0f, 0f);
             var keyboardObject = Object.Instantiate(keys.gameObject, keyboardRoot, false);
             keyboardObject.name = keys.gameObject.name;
@@ -986,12 +989,9 @@ static class MovieBuilder
             keyboardObject.SetActive(false);
 
             // The bar along its top, which hands take it by (one hand moves it, kept upright; two don't scale it).
-            var grab = BuildBar(panel, title.font, k_CanvasSize.y);
+            var grab = BuildBar(panel, title.font, k_CanvasSize.y, k_MenuScale);
 
             var component = panel.AddComponent<TunnelMoviePanel>();
-            component.Configure(start, pause, play, sites, save, diameter, diameterText, title, status, keyboard,
-                k_CanvasSize.x * k_CanvasScale, k_CanvasSize.y * k_CanvasScale, playAgain, bindingTime, bindingTimeText, grab, k_BarSpace, scenario,
-                previousMovie, nextMovie, newMovie, deleteMovie, AssetDatabase.LoadAssetAtPath<TunnelNewMoviePanel>(k_NewMoviePath), matchSize);
 
             // The assembly movies' own menu, beside this one at its top (out only for them): Original or Capped,
             // Add pentamer, the pegs' length and the magnets' strength, and a box or a sphere (see PentamerAssembly).
@@ -1007,8 +1007,8 @@ static class MovieBuilder
             }
             var assemblySize = new Vector2(k_CanvasSize.x, 705f);
             assemblyCanvas.sizeDelta = assemblySize;
-            assemblyCanvas.localScale = Vector3.one * k_CanvasScale;
-            assemblyCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - assemblySize.y) * 0.5f * k_CanvasScale, 0f);
+            assemblyCanvas.localScale = Vector3.one * k_MenuScale;
+            assemblyCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_MenuScale, (k_CanvasSize.y - assemblySize.y) * 0.5f * k_MenuScale, 0f);
             assemblyCanvas.localRotation = Quaternion.identity;
             var assemblyBackground = UiObject("Background", assemblyCanvas, Vector2.zero, assemblySize).gameObject.AddComponent<Image>();
             assemblyBackground.sprite = menuPanel.sprite;
@@ -1148,25 +1148,24 @@ static class MovieBuilder
                 if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
                     UnityEditorInternal.ComponentUtility.PasteComponentAsNew(clickMenu);
             }
-            var clickSize = new Vector2(k_CanvasSize.x, 680f);
+            var clickSize = new Vector2(k_CanvasSize.x, 540f);
             clickCanvas.sizeDelta = clickSize;
-            clickCanvas.localScale = Vector3.one * k_CanvasScale;
-            clickCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - clickSize.y) * 0.5f * k_CanvasScale, 0f);
+            clickCanvas.localScale = Vector3.one * k_MenuScale;
+            clickCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_MenuScale, (k_CanvasSize.y - clickSize.y) * 0.5f * k_MenuScale, 0f);
             clickCanvas.localRotation = Quaternion.identity;
             var clickBackground = UiObject("Background", clickCanvas, Vector2.zero, clickSize).gameObject.AddComponent<Image>();
             clickBackground.sprite = menuPanel.sprite;
             clickBackground.type = menuPanel.type;
             clickBackground.color = menuPanel.color;
-            var clickTitle = Text(titleTemplate, clickCanvas, "Title", "Click reaction", new Vector2(0f, 290f), new Vector2(560f, 64f));
+            var clickTitle = Text(titleTemplate, clickCanvas, "Title", "Click reaction", new Vector2(0f, 220f), new Vector2(560f, 64f));
             clickTitle.alignment = TextAlignmentOptions.Left;
-            var (azides, azidesText) = AssemblySlider("Azides", 170f, 0f, TunnelClick.k_MaxEach, TunnelClick.k_Pairs, new[] { 0, 5, 10, 15, 20 }, "", 1f, clickCanvas);
-            var (alkynes, alkynesText) = AssemblySlider("Alkynes", 30f, 0f, TunnelClick.k_MaxEach, TunnelClick.k_Pairs, new[] { 0, 5, 10, 15, 20 }, "", 1f, clickCanvas);
-            var (copperPairs, copperText) = AssemblySlider("Copper Pairs", -110f, TunnelClick.k_MinCopperPairs, TunnelClick.k_MaxCopperPairs, TunnelClick.k_CopperPairs,
+            var (azides, azidesText) = AssemblySlider("Azides", 100f, 0f, TunnelClick.k_MaxEach, TunnelClick.k_Pairs, new[] { 0, 5, 10, 15, 20 }, "", 1f, clickCanvas);
+            var (alkynes, alkynesText) = AssemblySlider("Alkynes", -40f, 0f, TunnelClick.k_MaxEach, TunnelClick.k_Pairs, new[] { 0, 5, 10, 15, 20 }, "", 1f, clickCanvas);
+            var (copperPairs, copperText) = AssemblySlider("Copper Pairs", -180f, TunnelClick.k_MinCopperPairs, TunnelClick.k_MaxCopperPairs, TunnelClick.k_CopperPairs,
                 new[] { 1, 4, 7, 10 }, "", 1f, clickCanvas);
-            var (speed, speedText) = AssemblySlider("Speed", -250f, TunnelClick.k_MinSpeed, TunnelClick.k_MaxSpeed, TunnelClick.k_DefaultSpeed,
-                new[] { 10, 30, 50, 75, 100 }, "%", 1f, clickCanvas);
             clickMenu.SetActive(false);
-            component.ConfigureClick(clickMenu, new[] { azides, alkynes, copperPairs, speed }, new[] { azidesText, alkynesText, copperText, speedText });
+            // Speed is ⏪ ⏩ on the box (TunnelMovieTransport): no slider for it here.
+            component.ConfigureClick(clickMenu, new[] { azides, alkynes, copperPairs, null }, new[] { azidesText, alkynesText, copperText, null });
 
             // The Piezo channel's own menu, in the same place (out only for that movie): the membrane's tension, how
             // many ions, and how fast (see TunnelPiezo).
@@ -1180,24 +1179,22 @@ static class MovieBuilder
                 if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
                     UnityEditorInternal.ComponentUtility.PasteComponentAsNew(piezoMenu);
             }
-            var piezoSize = new Vector2(k_CanvasSize.x, 680f);
+            var piezoSize = new Vector2(k_CanvasSize.x, 540f);
             piezoCanvas.sizeDelta = piezoSize;
-            piezoCanvas.localScale = Vector3.one * k_CanvasScale;
-            piezoCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - piezoSize.y) * 0.5f * k_CanvasScale, 0f);
+            piezoCanvas.localScale = Vector3.one * k_MenuScale;
+            piezoCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_MenuScale, (k_CanvasSize.y - piezoSize.y) * 0.5f * k_MenuScale, 0f);
             piezoCanvas.localRotation = Quaternion.identity;
             var piezoBackground = UiObject("Background", piezoCanvas, Vector2.zero, piezoSize).gameObject.AddComponent<Image>();
             piezoBackground.sprite = menuPanel.sprite;
             piezoBackground.type = menuPanel.type;
             piezoBackground.color = menuPanel.color;
-            var piezoTitle = Text(titleTemplate, piezoCanvas, "Title", "Piezo channel", new Vector2(0f, 290f), new Vector2(560f, 64f));
+            var piezoTitle = Text(titleTemplate, piezoCanvas, "Title", "Piezo channel", new Vector2(0f, 220f), new Vector2(560f, 64f));
             piezoTitle.alignment = TextAlignmentOptions.Left;
-            var (tension, tensionText) = AssemblySlider("Tension", 170f, 0f, 100f, 0f, new[] { 0, 25, 50, 75, 100 }, "%", 1f, piezoCanvas);
-            var (ions, ionsText) = AssemblySlider("Ions", 30f, 0f, TunnelPiezo.k_MaxIons, TunnelPiezo.k_DefaultIons, new[] { 0, 10, 20, 30, 40 }, "", 1f, piezoCanvas);
-            var (piezoSpeed, piezoSpeedText) = AssemblySlider("Speed", -110f, TunnelPiezo.k_MinSpeed, TunnelPiezo.k_MaxSpeed, TunnelPiezo.k_DefaultSpeed,
-                new[] { 10, 30, 50, 75, 100 }, "%", 1f, piezoCanvas);
-            var (piezoCut, piezoCutText) = AssemblySlider("Cut", -250f, 0f, 100f, TunnelPiezo.k_DefaultCut, new[] { 0, 25, 50, 75, 100 }, "%", 1f, piezoCanvas);
+            var (tension, tensionText) = AssemblySlider("Tension", 100f, 0f, 100f, 0f, new[] { 0, 25, 50, 75, 100 }, "%", 1f, piezoCanvas);
+            var (ions, ionsText) = AssemblySlider("Ions", -40f, 0f, TunnelPiezo.k_MaxIons, TunnelPiezo.k_DefaultIons, new[] { 0, 10, 20, 30, 40 }, "", 1f, piezoCanvas);
+            var (piezoCut, piezoCutText) = AssemblySlider("Cut", -180f, 0f, 100f, TunnelPiezo.k_DefaultCut, new[] { 0, 25, 50, 75, 100 }, "%", 1f, piezoCanvas);
             piezoMenu.SetActive(false);
-            component.ConfigurePiezo(piezoMenu, new[] { tension, ions, piezoSpeed, piezoCut }, new[] { tensionText, ionsText, piezoSpeedText, piezoCutText });
+            component.ConfigurePiezo(piezoMenu, new[] { tension, ions, null, piezoCut }, new[] { tensionText, ionsText, null, piezoCutText });
 
             // Tafamidis and transthyretin's own menu, in the same place (out only for that movie): how much of each,
             // how easily transthyretin falls apart, and how fast it goes (see TunnelTransthyretin).
@@ -1211,26 +1208,24 @@ static class MovieBuilder
                 if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
                     UnityEditorInternal.ComponentUtility.PasteComponentAsNew(ttrMenu);
             }
-            var ttrSize = new Vector2(k_CanvasSize.x, 680f);
+            var ttrSize = new Vector2(k_CanvasSize.x, 540f);
             ttrCanvas.sizeDelta = ttrSize;
-            ttrCanvas.localScale = Vector3.one * k_CanvasScale;
-            ttrCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - ttrSize.y) * 0.5f * k_CanvasScale, 0f);
+            ttrCanvas.localScale = Vector3.one * k_MenuScale;
+            ttrCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_MenuScale, (k_CanvasSize.y - ttrSize.y) * 0.5f * k_MenuScale, 0f);
             ttrCanvas.localRotation = Quaternion.identity;
             var ttrBackground = UiObject("Background", ttrCanvas, Vector2.zero, ttrSize).gameObject.AddComponent<Image>();
             ttrBackground.sprite = menuPanel.sprite;
             ttrBackground.type = menuPanel.type;
             ttrBackground.color = menuPanel.color;
-            var ttrTitle = Text(titleTemplate, ttrCanvas, "Title", "Transthyretin", new Vector2(0f, 290f), new Vector2(560f, 64f));
+            var ttrTitle = Text(titleTemplate, ttrCanvas, "Title", "Transthyretin", new Vector2(0f, 220f), new Vector2(560f, 64f));
             ttrTitle.alignment = TextAlignmentOptions.Left;
-            var (tetramers, tetramersText) = AssemblySlider("Transthyretin", 170f, 1f, TunnelTransthyretin.k_MaxTetramers, TunnelTransthyretin.k_DefaultTetramers,
+            var (tetramers, tetramersText) = AssemblySlider("Transthyretin", 100f, 1f, TunnelTransthyretin.k_MaxTetramers, TunnelTransthyretin.k_DefaultTetramers,
                 new[] { 1, 4, 7, 10 }, "", 1f, ttrCanvas);
-            var (drugs, drugsText) = AssemblySlider("Tafamidis", 30f, 1f, TunnelTransthyretin.k_MaxDrugs, TunnelTransthyretin.k_DefaultDrugs, new[] { 1, 5, 10, 15, 20 }, "", 1f, ttrCanvas);
-            var (unsteady, unsteadyText) = AssemblySlider("Falls Apart", -110f, TunnelTransthyretin.k_MinPercent, TunnelTransthyretin.k_MaxPercent, TunnelTransthyretin.k_DefaultUnsteady,
+            var (drugs, drugsText) = AssemblySlider("Tafamidis", -40f, 1f, TunnelTransthyretin.k_MaxDrugs, TunnelTransthyretin.k_DefaultDrugs, new[] { 1, 5, 10, 15, 20 }, "", 1f, ttrCanvas);
+            var (unsteady, unsteadyText) = AssemblySlider("Falls Apart", -180f, TunnelTransthyretin.k_MinPercent, TunnelTransthyretin.k_MaxPercent, TunnelTransthyretin.k_DefaultUnsteady,
                 new[] { 10, 40, 70, 100 }, "%", 1f, ttrCanvas);
-            var (ttrSpeed, ttrSpeedText) = AssemblySlider("Speed", -250f, TunnelTransthyretin.k_MinPercent, TunnelTransthyretin.k_MaxPercent, TunnelTransthyretin.k_DefaultSpeed,
-                new[] { 10, 30, 50, 75, 100 }, "%", 1f, ttrCanvas);
             ttrMenu.SetActive(false);
-            component.ConfigureTransthyretin(ttrMenu, new[] { tetramers, drugs, unsteady, ttrSpeed }, new[] { tetramersText, drugsText, unsteadyText, ttrSpeedText });
+            component.ConfigureTransthyretin(ttrMenu, new[] { tetramers, drugs, unsteady, null }, new[] { tetramersText, drugsText, unsteadyText, null });
 
             // Ribosome assembly's own menu, in the same place (out only for that movie): the step (how many proteins have
             // bound), how fast Start goes through the steps, and the turn (see TunnelRibosome).
@@ -1244,23 +1239,21 @@ static class MovieBuilder
                 if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
                     UnityEditorInternal.ComponentUtility.PasteComponentAsNew(ribosomeMenu);
             }
-            var ribosomeSize = new Vector2(k_CanvasSize.x, 540f);
+            var ribosomeSize = new Vector2(k_CanvasSize.x, 260f);
             ribosomeCanvas.sizeDelta = ribosomeSize;
-            ribosomeCanvas.localScale = Vector3.one * k_CanvasScale;
-            ribosomeCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - ribosomeSize.y) * 0.5f * k_CanvasScale, 0f);
+            ribosomeCanvas.localScale = Vector3.one * k_MenuScale;
+            ribosomeCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_MenuScale, (k_CanvasSize.y - ribosomeSize.y) * 0.5f * k_MenuScale, 0f);
             ribosomeCanvas.localRotation = Quaternion.identity;
             var ribosomeBackground = UiObject("Background", ribosomeCanvas, Vector2.zero, ribosomeSize).gameObject.AddComponent<Image>();
             ribosomeBackground.sprite = menuPanel.sprite;
             ribosomeBackground.type = menuPanel.type;
             ribosomeBackground.color = menuPanel.color;
-            var ribosomeTitle = Text(titleTemplate, ribosomeCanvas, "Title", "Ribosome", new Vector2(0f, 220f), new Vector2(560f, 64f));
+            var ribosomeTitle = Text(titleTemplate, ribosomeCanvas, "Title", "Ribosome", new Vector2(0f, 80f), new Vector2(560f, 64f));
             ribosomeTitle.alignment = TextAlignmentOptions.Left;
-            var (ribosomeStep, ribosomeStepText) = AssemblySlider("Step", 100f, 0f, TunnelRibosome.steps, 0f, new[] { 0, 5, 10, 15, 20 }, "", 1f, ribosomeCanvas);
-            var (ribosomeSpeed, ribosomeSpeedText) = AssemblySlider("Speed", -40f, TunnelRibosome.k_MinSpeed, TunnelRibosome.k_MaxSpeed, TunnelRibosome.k_DefaultSpeed,
-                new[] { 10, 30, 50, 75, 100 }, "%", 1f, ribosomeCanvas);
-            var (ribosomeTurn, ribosomeTurnText) = AssemblySlider("Turn", -180f, TunnelRibosome.k_MinTurn, TunnelRibosome.k_MaxTurn, 0f, new[] { -180, -90, 0, 90, 180 }, "°", 1f, ribosomeCanvas);
+            var (ribosomeStep, ribosomeStepText) = AssemblySlider("Step", -40f, 0f, TunnelRibosome.steps, 0f, new[] { 0, 5, 10, 15, 20 }, "", 1f, ribosomeCanvas);
             ribosomeMenu.SetActive(false);
-            component.ConfigureRibosome(ribosomeMenu, new[] { ribosomeStep, ribosomeSpeed, ribosomeTurn }, new[] { ribosomeStepText, ribosomeSpeedText, ribosomeTurnText });
+            // Speed is ⏪ ⏩ on the box, and Turn the slider under it (TunnelMovieTransport).
+            component.ConfigureRibosome(ribosomeMenu, new[] { ribosomeStep, null, null }, new[] { ribosomeStepText, null, null });
 
             // Spike: locked or sprung's own menu, in the same place (out only for that movie): the prolines, how many
             // spikes and antibodies, how fast it goes, and how far the patch of envelope is turned (see TunnelSpike).
@@ -1274,27 +1267,24 @@ static class MovieBuilder
                 if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
                     UnityEditorInternal.ComponentUtility.PasteComponentAsNew(spikeMenu);
             }
-            var spikeSize = new Vector2(k_CanvasSize.x, 820f);
+            var spikeSize = new Vector2(k_CanvasSize.x, 540f);
             spikeCanvas.sizeDelta = spikeSize;
-            spikeCanvas.localScale = Vector3.one * k_CanvasScale;
-            spikeCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - spikeSize.y) * 0.5f * k_CanvasScale, 0f);
+            spikeCanvas.localScale = Vector3.one * k_MenuScale;
+            spikeCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_MenuScale, (k_CanvasSize.y - spikeSize.y) * 0.5f * k_MenuScale, 0f);
             spikeCanvas.localRotation = Quaternion.identity;
             var spikeBackground = UiObject("Background", spikeCanvas, Vector2.zero, spikeSize).gameObject.AddComponent<Image>();
             spikeBackground.sprite = menuPanel.sprite;
             spikeBackground.type = menuPanel.type;
             spikeBackground.color = menuPanel.color;
-            var spikeTitle = Text(titleTemplate, spikeCanvas, "Title", "Spike", new Vector2(0f, 360f), new Vector2(560f, 64f));
+            var spikeTitle = Text(titleTemplate, spikeCanvas, "Title", "Spike", new Vector2(0f, 220f), new Vector2(560f, 64f));
             spikeTitle.alignment = TextAlignmentOptions.Left;
-            var (spikeProlines, spikeProlinesText) = AssemblySlider("Prolines", 240f, 0f, 2f, 0f, new[] { 0, 1, 2 }, "", 1f, spikeCanvas);
-            var (spikeCount, spikeCountText) = AssemblySlider("Spikes", 100f, 1f, TunnelSpike.k_MaxSpikes, TunnelSpike.k_DefaultSpikes, new[] { 1, 4, 8, 12 }, "", 1f, spikeCanvas);
-            var (spikeAntibodies, spikeAntibodiesText) = AssemblySlider("Antibodies", -40f, 1f, TunnelSpike.k_MaxAntibodies, TunnelSpike.k_DefaultAntibodies,
+            var (spikeProlines, spikeProlinesText) = AssemblySlider("Prolines", 100f, 0f, 2f, 0f, new[] { 0, 1, 2 }, "", 1f, spikeCanvas);
+            var (spikeCount, spikeCountText) = AssemblySlider("Spikes", -40f, 1f, TunnelSpike.k_MaxSpikes, TunnelSpike.k_DefaultSpikes, new[] { 1, 4, 8, 12 }, "", 1f, spikeCanvas);
+            var (spikeAntibodies, spikeAntibodiesText) = AssemblySlider("Antibodies", -180f, 1f, TunnelSpike.k_MaxAntibodies, TunnelSpike.k_DefaultAntibodies,
                 new[] { 1, 5, 10, 15, 20 }, "", 1f, spikeCanvas);
-            var (spikeSpeed, spikeSpeedText) = AssemblySlider("Speed", -180f, TunnelSpike.k_MinPercent, TunnelSpike.k_MaxPercent, TunnelSpike.k_DefaultSpeed,
-                new[] { 10, 30, 50, 75, 100 }, "%", 1f, spikeCanvas);
-            var (spikeTurn, spikeTurnText) = AssemblySlider("Turn", -320f, TunnelSpike.k_MinTurn, TunnelSpike.k_MaxTurn, 0f, new[] { -180, -90, 0, 90, 180 }, "°", 1f, spikeCanvas);
             spikeMenu.SetActive(false);
-            component.ConfigureSpike(spikeMenu, new[] { spikeProlines, spikeCount, spikeAntibodies, spikeSpeed, spikeTurn },
-                new[] { spikeProlinesText, spikeCountText, spikeAntibodiesText, spikeSpeedText, spikeTurnText });
+            component.ConfigureSpike(spikeMenu, new[] { spikeProlines, spikeCount, spikeAntibodies, null, null },
+                new[] { spikeProlinesText, spikeCountText, spikeAntibodiesText, null, null });
 
             // Spike: the spring, close up's own menu, in the same place (out only for that movie): the prolines, how far
             // along the spring is, how fast Start goes, the turn, and the Antibody button (see TunnelSpring).
@@ -1308,27 +1298,24 @@ static class MovieBuilder
                 if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
                     UnityEditorInternal.ComponentUtility.PasteComponentAsNew(springMenu);
             }
-            var springSize = new Vector2(k_CanvasSize.x, 780f);
+            var springSize = new Vector2(k_CanvasSize.x, 500f);
             springCanvas.sizeDelta = springSize;
-            springCanvas.localScale = Vector3.one * k_CanvasScale;
-            springCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_CanvasScale, (k_CanvasSize.y - springSize.y) * 0.5f * k_CanvasScale, 0f);
+            springCanvas.localScale = Vector3.one * k_MenuScale;
+            springCanvas.localPosition = new Vector3((k_CanvasSize.x + 30f) * k_MenuScale, (k_CanvasSize.y - springSize.y) * 0.5f * k_MenuScale, 0f);
             springCanvas.localRotation = Quaternion.identity;
             var springBackground = UiObject("Background", springCanvas, Vector2.zero, springSize).gameObject.AddComponent<Image>();
             springBackground.sprite = menuPanel.sprite;
             springBackground.type = menuPanel.type;
             springBackground.color = menuPanel.color;
-            var springTitle = Text(titleTemplate, springCanvas, "Title", "Spring", new Vector2(0f, 340f), new Vector2(560f, 64f));
+            var springTitle = Text(titleTemplate, springCanvas, "Title", "Spring", new Vector2(0f, 200f), new Vector2(560f, 64f));
             springTitle.alignment = TextAlignmentOptions.Left;
-            var (springProlines, springProlinesText) = AssemblySlider("Prolines", 220f, 0f, 2f, 0f, new[] { 0, 1, 2 }, "", 1f, springCanvas);
-            var (springAlong, springAlongText) = AssemblySlider("Spring", 80f, 0f, 100f, 0f, new[] { 0, 25, 50, 75, 100 }, "%", 1f, springCanvas);
-            var (springSpeed, springSpeedText) = AssemblySlider("Speed", -60f, TunnelSpring.k_MinSpeed, TunnelSpring.k_MaxSpeed, TunnelSpring.k_DefaultSpeed,
-                new[] { 10, 30, 50, 75, 100 }, "%", 1f, springCanvas);
-            var (springTurn, springTurnText) = AssemblySlider("Turn", -200f, TunnelSpring.k_MinTurn, TunnelSpring.k_MaxTurn, 0f, new[] { -180, -90, 0, 90, 180 }, "°", 1f, springCanvas);
+            var (springProlines, springProlinesText) = AssemblySlider("Prolines", 80f, 0f, 2f, 0f, new[] { 0, 1, 2 }, "", 1f, springCanvas);
+            var (springAlong, springAlongText) = AssemblySlider("Spring", -60f, 0f, 100f, 0f, new[] { 0, 25, 50, 75, 100 }, "%", 1f, springCanvas);
             var springAntibody = Object.Instantiate(rowTemplate, springCanvas, false);
             springAntibody.name = "Antibody Row";
             var springAntibodyRect = (RectTransform)springAntibody.transform;
             springAntibodyRect.anchorMin = springAntibodyRect.anchorMax = springAntibodyRect.pivot = new Vector2(0.5f, 0.5f);
-            springAntibodyRect.anchoredPosition = new Vector2(0f, -330f);
+            springAntibodyRect.anchoredPosition = new Vector2(0f, -190f);
             springAntibodyRect.sizeDelta = new Vector2(560f, 56f);
             var springAntibodyButton = springAntibody.GetComponent<Button>();
             springAntibodyButton.onClick = new Button.ButtonClickedEvent();
@@ -1336,8 +1323,144 @@ static class MovieBuilder
             springAntibodyLabel.text = "■  Antibody";
             springAntibodyLabel.richText = true;
             springMenu.SetActive(false);
-            component.ConfigureSpring(springMenu, new[] { springProlines, springAlong, springSpeed, springTurn },
-                new[] { springProlinesText, springAlongText, springSpeedText, springTurnText }, springAntibodyButton);
+            component.ConfigureSpring(springMenu, new[] { springProlines, springAlong, null, null },
+                new[] { springProlinesText, springAlongText, null, null }, springAntibodyButton);
+
+            // The controls on the box itself (see TunnelMovieTransport), set free of this menu when it is shown: a strip
+            // of video buttons down the box's right side, and a Turn slider along its bottom edge. Each is a canvas of
+            // its own, at the TS Menu's size (they are pressed with a finger), its place set each frame from the box.
+            var boxControls = new GameObject("Box Controls");
+            boxControls.transform.SetParent(panel.transform, false);
+            RectTransform BoxCanvas(string name, Vector2 size)
+            {
+                var go = new GameObject(name, typeof(RectTransform));
+                go.layer = canvasObject.layer;
+                var rect = (RectTransform)go.transform;
+                rect.SetParent(boxControls.transform, false);
+                foreach (var type in new[] { typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster) })
+                {
+                    var source = control.GetComponent(type);
+                    if (source != null && UnityEditorInternal.ComponentUtility.CopyComponent(source))
+                        UnityEditorInternal.ComponentUtility.PasteComponentAsNew(go);
+                }
+                rect.sizeDelta = size;
+                rect.localScale = Vector3.one * k_CanvasScale;
+                rect.localRotation = Quaternion.identity;
+                var back = UiObject("Background", rect, Vector2.zero, size).gameObject.AddComponent<Image>();
+                back.rectTransform.anchorMin = Vector2.zero;
+                back.rectTransform.anchorMax = Vector2.one;
+                back.rectTransform.sizeDelta = Vector2.zero;
+                back.sprite = menuPanel.sprite;
+                back.type = menuPanel.type;
+                back.color = menuPanel.color;
+                return rect;
+            }
+
+            // The strip: ⏮ back to the start, ▶ play, ⏸ pause, then ⏪ slower, the speed and ⏩ faster. Each symbol is
+            // drawn with shapes (a triangle sprite and bars) named Icon, which TunnelMovieTransport tints.
+            var stripSize = new Vector2(110f, 560f);
+            var strip = BoxCanvas("Transport Strip", stripSize);
+            strip.localPosition = new Vector3(-(k_CanvasSize.x * 0.5f * k_MenuScale) - 0.05f, 0f, 0f);
+            var triangle = TriangleSprite();
+            Button VideoButton(string name, float y)
+            {
+                var row = Object.Instantiate(rowTemplate, strip, false);
+                row.name = name;
+                var rect = (RectTransform)row.transform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.anchoredPosition = new Vector2(0f, y);
+                rect.sizeDelta = new Vector2(84f, 84f);
+                var button = row.GetComponent<Button>();
+                button.onClick = new Button.ButtonClickedEvent();
+                var label = row.GetComponentInChildren<TMP_Text>(true);
+                if (label != null)
+                {
+                    label.text = "";
+                    label.gameObject.SetActive(false);
+                }
+                return button;
+            }
+            void Icon(Button button, string name, Vector2 position, Vector2 size, bool isTriangle, bool pointsLeft = false)
+            {
+                var icon = UiObject($"Icon {name}", (RectTransform)button.transform, position, size).gameObject.AddComponent<Image>();
+                icon.raycastTarget = false;
+                icon.color = Color.white;
+                if (isTriangle)
+                {
+                    icon.sprite = triangle;
+                    icon.preserveAspect = false;
+                    if (pointsLeft)
+                        icon.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 180f);
+                }
+            }
+            var restart = VideoButton("Restart Button", 222f);
+            Icon(restart, "Bar", new Vector2(-15f, 0f), new Vector2(7f, 36f), false);
+            Icon(restart, "Triangle", new Vector2(5f, 0f), new Vector2(30f, 36f), true, true);
+            var play = VideoButton("Play Button", 130f);
+            Icon(play, "Triangle", new Vector2(3f, 0f), new Vector2(38f, 44f), true);
+            var pause = VideoButton("Pause Button", 38f);
+            Icon(pause, "Bar Left", new Vector2(-10f, 0f), new Vector2(12f, 40f), false);
+            Icon(pause, "Bar Right", new Vector2(10f, 0f), new Vector2(12f, 40f), false);
+            var slower = VideoButton("Slower Button", -70f);
+            Icon(slower, "Triangle Left", new Vector2(-11f, 0f), new Vector2(24f, 32f), true, true);
+            Icon(slower, "Triangle Right", new Vector2(11f, 0f), new Vector2(24f, 32f), true, true);
+            var speedShown = Text(titleTemplate, strip, "Speed Text", "50%", new Vector2(0f, -140f), new Vector2(104f, 40f));
+            speedShown.fontSize = 22f;
+            speedShown.fontStyle = FontStyles.Bold;
+            speedShown.alignment = TextAlignmentOptions.Center;
+            speedShown.textWrappingMode = TextWrappingModes.NoWrap;
+            speedShown.raycastTarget = false;
+            var faster = VideoButton("Faster Button", -210f);
+            Icon(faster, "Triangle Left", new Vector2(-11f, 0f), new Vector2(24f, 32f), true);
+            Icon(faster, "Triangle Right", new Vector2(11f, 0f), new Vector2(24f, 32f), true);
+
+            // The Turn slider's strip: the Containers list's slider, stretched across it (TunnelMovieTransport makes the
+            // strip as wide as the box's front).
+            var turnSize = new Vector2(600f, 150f);
+            var turnStrip = BoxCanvas("Turn Strip", turnSize);
+            turnStrip.localPosition = new Vector3(0f, -(k_CanvasSize.y * 0.5f * k_MenuScale) - 0.05f, 0f);
+            var turnGroup = Object.Instantiate(control.Find("Container List/Viscosity").gameObject, turnStrip, false);
+            turnGroup.name = "Turn";
+            var turnRect = (RectTransform)turnGroup.transform;
+            turnRect.anchorMin = new Vector2(0f, 0.5f);
+            turnRect.anchorMax = new Vector2(1f, 0.5f);
+            turnRect.pivot = new Vector2(0.5f, 0.5f);
+            turnRect.sizeDelta = new Vector2(-60f, 60f);
+            turnRect.anchoredPosition = new Vector2(0f, -10f);
+            var turn = turnGroup.GetComponentInChildren<Slider>(true);
+            turn.name = "Turn Slider";
+            turn.onValueChanged = new Slider.SliderEvent();
+            turn.minValue = TunnelRibosome.k_MinTurn;
+            turn.maxValue = TunnelRibosome.k_MaxTurn;
+            turn.wholeNumbers = true;
+            turn.SetValueWithoutNotify(0f);
+            foreach (var labelName in new[] { "Value Text", "Type Text" })
+            {
+                var label = turn.transform.Find(labelName);
+                if (label != null)
+                    label.GetComponent<TMP_Text>().text = "";
+            }
+            var turnText = turnGroup.transform.Find("Viscosity Text").GetComponent<TMP_Text>();
+            turnText.name = "Turn Text";
+            turnText.text = "Turn: 0°";
+            var turnTicks = turnGroup.transform.Find("Ticks");
+            var turnValues = new[] { -180, -90, 0, 90, 180 };
+            while (turnTicks.childCount > turnValues.Length)
+                Object.DestroyImmediate(turnTicks.GetChild(turnTicks.childCount - 1).gameObject);
+            for (int i = 0; i < turnValues.Length && i < turnTicks.childCount; i++)
+            {
+                var tick = (RectTransform)turnTicks.GetChild(i);
+                float at = (turnValues[i] - turn.minValue) / (turn.maxValue - turn.minValue);
+                tick.name = $"Tick {turnValues[i]}";
+                tick.anchorMin = tick.anchorMax = new Vector2(at, 0.5f);
+                tick.GetComponent<TMP_Text>().text = $"{turnValues[i]}°";
+            }
+            var transport = boxControls.AddComponent<TunnelMovieTransport>();
+            transport.Configure(strip, restart, play, pause, slower, faster, speedShown, turnStrip, turn, turnText);
+
+            component.Configure(sites, save, diameter, diameterText, title, status, keyboard,
+                k_CanvasSize.x * k_MenuScale, k_CanvasSize.y * k_MenuScale, bindingTime, bindingTimeText, grab, k_BarSpace,
+                AssetDatabase.LoadAssetAtPath<TunnelNewMoviePanel>(k_NewMoviePath), backgroundRect, transport);
 
             assemblyMenu.SetActive(false);
             component.ConfigureAssembly(assemblyMenu, original, cappedRow, addPiece, chargeLength, chargeLengthText, magnetStrength, magnetStrengthText, boxRow, sphereRow,
@@ -1550,7 +1673,7 @@ static class MovieBuilder
     /// still (kinematic) body and a grab interactable whose only collider is the bar's, moved by the hand where it took
     /// it, kept upright and never scaled.
     /// </summary>
-    internal static XRGrabInteractable BuildBar(GameObject panel, TMP_FontAsset font, float canvasHeight)
+    internal static XRGrabInteractable BuildBar(GameObject panel, TMP_FontAsset font, float canvasHeight, float canvasScale = k_CanvasScale)
     {
         string path = $"{k_Folder}/MoveBar.mat";
         var material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -1564,7 +1687,7 @@ static class MovieBuilder
         material.SetFloat("_Metallic", 0f);
         EditorUtility.SetDirty(material);
 
-        float top = canvasHeight * k_CanvasScale * 0.5f;
+        float top = canvasHeight * canvasScale * 0.5f;
         var bar = new GameObject("Move Bar", typeof(MeshFilter), typeof(MeshRenderer));
         bar.transform.SetParent(panel.transform, false);
         bar.transform.localPosition = new Vector3(0f, top + k_BarSpace * 0.5f, k_BarSize.z * 0.5f);
@@ -1612,6 +1735,55 @@ static class MovieBuilder
         generalSo.ApplyModifiedPropertiesWithoutUndo();
         panel.AddComponent<UnityEngine.XR.Templates.MRTTabletopAssets.UprightGrabTransformer>();
         return grab;
+    }
+
+    /// <summary>
+    /// The ▶ the box's video buttons are drawn with (see TunnelMovieTransport): a white triangle pointing right, with
+    /// soft edges, in Assets/Tunnel/Movie/PlayTriangle.png (made the first time, then kept). Turned half round, it points left.
+    /// </summary>
+    static Sprite TriangleSprite()
+    {
+        if (!System.IO.File.Exists(k_TrianglePath))
+        {
+            const int size = 64;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var corners = new[] { new Vector2(6f, 4f), new Vector2(6f, 60f), new Vector2(60f, 32f) };
+            var middle = (corners[0] + corners[1] + corners[2]) / 3f;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    float inside = float.MaxValue;
+                    for (int e = 0; e < 3; e++)
+                    {
+                        var a = corners[e];
+                        var b = corners[(e + 1) % 3];
+                        var edge = (b - a).normalized;
+                        var normal = new Vector2(-edge.y, edge.x);
+                        if (Vector2.Dot(middle - a, normal) < 0f)
+                            normal = -normal;
+                        inside = Mathf.Min(inside, Vector2.Dot(p - a, normal));
+                    }
+                    byte alpha = (byte)Mathf.RoundToInt(Mathf.Clamp01(inside + 0.5f) * 255f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, alpha);
+                }
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            System.IO.File.WriteAllBytes(k_TrianglePath, texture.EncodeToPNG());
+            Object.DestroyImmediate(texture);
+            AssetDatabase.ImportAsset(k_TrianglePath, ImportAssetOptions.ForceSynchronousImport);
+        }
+        if (AssetImporter.GetAtPath(k_TrianglePath) is TextureImporter importer
+            && (importer.textureType != TextureImporterType.Sprite || importer.mipmapEnabled || !importer.alphaIsTransparency))
+        {
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.mipmapEnabled = false;
+            importer.alphaIsTransparency = true;
+            importer.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Sprite>(k_TrianglePath);
     }
 
     static RectTransform UiObject(string name, RectTransform parent, Vector2 position, Vector2 size)

@@ -266,13 +266,11 @@ static class LigandBindingEditorTests
                 if (panel != null)
                 {
                     Call(panel, "Update");
-                    var scenarioRow = Field<Button>(panel, "m_ScenarioRow");
                     var slider = Field<Slider>(panel, "m_DiameterSlider");
                     var sliderText = Field<TMP_Text>(panel, "m_DiameterText");
                     Check(Field<TMP_Text>(panel, "m_Title").text.StartsWith("Ligand binding"), "the menu is called Ligand binding");
-                    string rowText = scenarioRow != null ? scenarioRow.GetComponentInChildren<TMP_Text>(true).text : "";
-                    Check(rowText.Contains("Ligand binding") && rowText.Contains("stops it"),
-                        $"its movie picker shows Ligand binding, and that choosing another stops it ({rowText})");
+                    Check(panel.transport != null && panel.transport.movie == movie && panel.transport.strip.gameObject.activeInHierarchy,
+                        "its play controls are on the box");
                     Check(slider != null && Mathf.Approximately(slider.minValue, 2f) && Mathf.Approximately(slider.maxValue, 30f) && Mathf.Approximately(slider.value, 10f)
                         && sliderText.text.StartsWith("Capture radius: 10 Å"), $"its slider is the capture radius, 2 to 30 Å ({sliderText?.text})");
                     movie.SetControls(false);
